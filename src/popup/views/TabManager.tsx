@@ -2,7 +2,7 @@ import {getLocalStorage, setLocalStorage, getLocalStorageMap} from "@helpers/sto
 import {readSettings, writeBootCache, SETTING_DEFAULTS, Settings, Layout, LAYOUT, getSetting, saveSetting} from "@helpers/settings";
 import {sortWindows} from "@helpers/windows";
 import {groupSelection, buildSavedWindow, newSessionId, savedText} from "@helpers/sessions";
-import {parseQuery, matchTab, matchTyped, shownCount, searchable, queryReach} from "../search";
+import {parseQuery, matchTab, matchTyped, selectsAllOpen, shownCount, searchable, queryReach} from "../search";
 import {SAVED_SEARCH_TIP, searchHelpIntro, searchHelpRows, searchTips} from "../searchHelp";
 import {duplicatesTitle, findDuplicates} from "../duplicates";
 import {recentTabs, recentText, recentTitle, RecentTabs, RECENT_LEVELS} from "../recent";
@@ -1982,6 +1982,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			// never mixes them, see ../searchPicks.ts)
 			this.searchPicks.unpickSaved(this.state.selection);
 			const selects = searchSelects(this.state.selection, parsed.scopeOnly);
+			// only spaces: every open tab (of the highlighted ones, when a
+			// highlight is on), as in 6.x; no saved tab
+			const allOpen = selectsAllOpen(searchQuery);
 			let openMatches = 0;
 			let idList : number[] = [ ...this.state.tabsbyid.keys() ];
 			if(this.state.dupTabs) {
@@ -1994,7 +1997,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			}
 			for (const id of idList) {
 				const tab = this.state.tabsbyid.get(id);
-				const match = matchTyped(searchable(tab.title, tab.url || tab.pendingUrl), parsed);
+				const match = allOpen || matchTyped(searchable(tab.title, tab.url || tab.pendingUrl), parsed);
 				if (match) {
 					openMatches++;
 					hiddenCount -= this.state.hiddenTabs.has(id) ? 1 : 0;
@@ -2051,10 +2054,13 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 				openWindows = shown.size;
 			} else if (reach.saved && !reach.open) kind = "saved";
 			const summary = searchSummary(searchQuery, matches, saved, kind, openWindows, savedPicked);
+			// only spaces: the header of a selection ("Selected 12 tabs"), not
+			// of a search for nothing
+			const picked = selectsAllOpen(searchQuery) && this.state.selection.size > 0 ? this.selectionText(0) : null;
 			this.setState({
-				topText: summary.top,
+				topText: picked ? picked.topText : summary.top,
 				// tabs selected by hand go along with Enter: say what Enter does
-				bottomText: keptByHand(this.state.selection, this.searchPicks) ? this.selectionText().bottomText : summary.bottom
+				bottomText: picked ? picked.bottomText : keptByHand(this.state.selection, this.searchPicks) ? this.selectionText().bottomText : summary.bottom
 			});
 		}
 	}
