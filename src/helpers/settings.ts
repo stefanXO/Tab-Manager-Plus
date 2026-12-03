@@ -46,7 +46,9 @@ export interface Settings {
 }
 
 export const SETTING_DEFAULTS : Settings = {
-	layout: LAYOUT.blocks,
+	// List since 7.0.1, for new installs: every earlier version wrote its
+	// layout to storage, so nobody's layout changes with an update
+	layout: LAYOUT.list,
 	tabLimit: 0,
 	tabWidth: 800,
 	tabHeight: 600,
