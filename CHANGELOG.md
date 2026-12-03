@@ -4,6 +4,12 @@
 - Limit Tabs Per Window no longer pulls your windows apart. When the browser brought your tabs back (after a restart, or when you reopened a closed window), every tab could end up in a window of its own. Restored tabs and saved windows you open are now left where they are
 - Limit Tabs Per Window counts the tabs of the window a new tab opens in. It used to count the window that had the focus, so a new tab could be moved out of a small window, or stay in a full one
 - The number options (tab limit, popup width and height) no longer change when you scroll the options with the mouse over them. A field you had clicked into counted up or down with the mouse wheel, and the new number was saved without you noticing
+- Pressing Space in the empty search box selects every open tab again, as in 6.x, so Space and then Enter moves all your tabs into one window. Saved tabs are not selected (#295)
+- Two new switches in the options, under Window style: "Tab info on hover" and "Window info on hover". Turn one off when its card gets in the way; the tab's title and address still show at the top (#296, #306)
+- New installs start in List view. If you already use Tab Manager Plus, your layout stays as it is
+- Tabs in incognito windows show their favicon again in Chrome. Sites you had only opened in an incognito window showed a blank page icon (#308)
+- Importing a sessions file no longer replaces a saved window you changed since the backup. The one from the file is added next to yours
+- Dragging a link, an image or text from a web page onto Tab Manager Plus no longer moves your selected tabs
 
 7.0.0 (2026-10-09)
 =====
