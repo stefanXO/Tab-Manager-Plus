@@ -45,3 +45,20 @@ test("the frame's fixed parts take the popup's width, not the viewport's", () =>
 	}
 	assert.match(readFileSync(new URL("../src/helpers/popup_size.ts", import.meta.url), "utf8"), /setProperty\("--popup-width"/);
 });
+
+// Above 100% browser zoom, or on a screen without the room, Chrome shows the
+// popup smaller than the page (at most 800x600 px of the screen) and puts the
+// page's scrollbars around the frame. The page has nothing to scroll: they
+// take no room, and the frame follows the viewport (frameWidth) (#297).
+test("the action popup's page shows no scrollbars of its own", () => {
+	const frame = read("layout/frame.css");
+	const at = frame.indexOf("html.action-popup {");
+	assert.ok(at > -1, "html.action-popup rule");
+	const rule = frame.slice(at, frame.indexOf("}", at));
+	assert.match(rule, /overflow: hidden;/);
+	assert.match(rule, /scrollbar-width: none;/);
+	assert.match(frame, /html\.action-popup::-webkit-scrollbar \{\s*display: none;/);
+	const size = readFileSync(new URL("../src/helpers/popup_size.ts", import.meta.url), "utf8");
+	assert.match(size, /classList\.add\("action-popup"\)/);
+	assert.match(size, /setProperty\("--popup-width", frameWidth\(/);
+});
