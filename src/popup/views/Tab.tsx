@@ -13,7 +13,7 @@ import {sendAndWait} from "../messaging";
 import {isSavedWindowDrag} from "../sessionOrder";
 import {SAVED_TAB_DRAG, isSavedTabDrag} from "../savedDrag";
 import {OPEN_TAB_DRAG, isOpenTabDrag} from "../savedAdd";
-import {readTabDrag} from "../dragPayload";
+import {readTabDrag, isTabDrag} from "../dragPayload";
 import {tabDropBefore} from "../tabDropSide";
 import {batchedTimeout} from "../batchedTimer";
 
@@ -282,6 +282,8 @@ export class Tab extends React.Component<ITab, ITabState> {
 		if (!this.props.draggable) return false;
 		// a saved window card being reordered: no drop marker on open tabs
 		if (isSavedWindowDrag(e.dataTransfer?.types)) return false;
+		// not a drag of ours (a link, an image, text): no marker, no drop
+		if (!isTabDrag(e.dataTransfer?.types)) return false;
 
 		let favicon = this.context.dragFavicon();
 		let draggingover;
@@ -330,6 +332,7 @@ export class Tab extends React.Component<ITab, ITabState> {
 	}
 	drop = (e : React.DragEvent<HTMLDivElement>) => {
 		if (!this.props.draggable) return false;
+		if (!isTabDrag(e.dataTransfer?.types)) return false;
 
 		this.stopProp(e);
 

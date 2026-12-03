@@ -2744,12 +2744,14 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	}
 	// The open tabs a drop on an open window or tab moves: the ones the drop
 	// carries (dragstart took the selected open tabs); without that, what the
-	// popup remembers of the drag, else the selection. This also covers a drag that started
-	// in another Tab Manager page, whose tabs are not this page's selection.
+	// popup remembers of the drag. This also covers a drag that started in
+	// another Tab Manager page, whose tabs are not this page's selection.
+	// Never the selection: a drag that is not ours (a link, an image, text
+	// from a web page) would move the selected tabs.
 	// `asked`: how many were dragged; the ones closed since are not in `tabs`.
 	private movedTabs(dragged? : TabDrag | null) : { tabs : browser.Tabs.Tab[], asked : number } {
 		if (dragged && dragged.kind === "open") return { tabs: this.openTabsById(dragged.ids), asked: dragged.ids.length };
-		const tabs = this.draggingOpen ?? this.selectedTabs();
+		const tabs = this.draggingOpen ?? [];
 		return { tabs, asked: tabs.length };
 	}
 	// the saved tab keys a drop on an open window opens: the ones the drop

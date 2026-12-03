@@ -71,6 +71,13 @@ export function decodeIds(text : string | null | undefined) : number[] {
 	return out;
 }
 
+// A drag of Tab Manager's own tabs, open or saved. Anything else (a link, an
+// image, text from a web page, a file) is not for the open windows and tabs:
+// they take no drop from it and show no marker.
+export function isTabDrag(types : ArrayLike<string> | null | undefined) : boolean {
+	return isSavedTabDrag(types) || isOpenTabDrag(types);
+}
+
 // The tabs a dropped drag carries. Null when it is no tab drag of Tab Manager,
 // or carries nothing usable (data the browser did not keep): the drop then
 // falls back on what the page remembers of the drag.
