@@ -163,6 +163,18 @@ describe("importSessions", () => {
 		assert.deepEqual(r.added.map((s) => s.id), ["fresh"]);
 		assert.deepEqual(Object.keys(r.stored).sort(), ["fresh", "s1", "s2"]);
 	});
+	test("a number as id is the stored key of the same digits: no way around the check", () => {
+		const stored = { "1": win("1", ["a"]) };
+		const r = importSessions(stored, [{ ...win("x", ["z"]), id: 1 as unknown as string }], stored, () => "fresh");
+		assert.equal(r.stored["1"], stored["1"]);
+		assert.deepEqual(r.added.map((s) => s.id), ["fresh"]);
+		assert.deepEqual(r.stored.fresh.tabs.map((t) => t.url), ["z"]);
+	});
+	test("a number as id that is free is stored as text", () => {
+		const r = importSessions({}, [{ ...win("x", ["z"]), id: 7 as unknown as string }]);
+		assert.deepEqual(r.added.map((s) => s.id), ["7"]);
+		assert.deepEqual(Object.keys(r.stored), ["7"]);
+	});
 	test("two windows of the file with one id both go in", () => {
 		const r = importSessions({}, [win("x1", ["a"]), win("x1", ["b"])], undefined, () => "fresh");
 		assert.deepEqual(r.added.map((s) => s.id), ["x1", "fresh"]);

@@ -110,12 +110,14 @@ export interface ImportResult<T> {
 // out. An import never replaces a saved window: one of the file whose id is
 // in use (by a stored saved window with other tabs, changed since the backup,
 // or by an earlier one of the same file) comes in under a new id (`newId`),
-// beside it. Never changes either.
+// beside it. An id that is not text (a number in a hand-made file) is taken
+// as the text storage would make of it. Never changes either.
 export function importSessions<T extends StoredWindow & { tabs : { url? : string }[] }>(stored : Readonly<Record<string, T>>, added : readonly T[], existing : Readonly<Record<string, T>> = stored, newId : () => string = newSessionId) : ImportResult<T> {
 	const there = Object.values(existing).filter(isSavedWindow) as T[];
 	const used = new Set(Object.keys(stored));
 	const kept = added.filter((s) => !there.some((e) => sameTabUrls(e.tabs, s.tabs))).map((s) => {
-		let id = s.id;
+		// storage keys are text: a file's id 1 is the stored "1"
+		let id = String(s.id);
 		while (used.has(id)) id = newId();
 		used.add(id);
 		return id === s.id ? s : { ...s, id };
