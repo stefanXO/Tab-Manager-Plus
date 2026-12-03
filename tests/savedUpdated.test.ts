@@ -175,6 +175,12 @@ describe("importSessions", () => {
 		assert.deepEqual(r.added.map((s) => s.id), ["7"]);
 		assert.deepEqual(Object.keys(r.stored), ["7"]);
 	});
+	test("the id __proto__ is no key of a plain object: such a window comes in under a new id", () => {
+		const r = importSessions({}, [win("__proto__", ["z"])], undefined, () => "fresh");
+		assert.deepEqual(r.added.map((s) => s.id), ["fresh"]);
+		assert.deepEqual(Object.keys(r.stored), ["fresh"]);
+		assert.deepEqual(r.stored.fresh.tabs.map((t) => t.url), ["z"]);
+	});
 	test("two windows of the file with one id both go in", () => {
 		const r = importSessions({}, [win("x1", ["a"]), win("x1", ["b"])], undefined, () => "fresh");
 		assert.deepEqual(r.added.map((s) => s.id), ["x1", "fresh"]);

@@ -114,7 +114,9 @@ export interface ImportResult<T> {
 // as the text storage would make of it. Never changes either.
 export function importSessions<T extends StoredWindow & { tabs : { url? : string }[] }>(stored : Readonly<Record<string, T>>, added : readonly T[], existing : Readonly<Record<string, T>> = stored, newId : () => string = newSessionId) : ImportResult<T> {
 	const there = Object.values(existing).filter(isSavedWindow) as T[];
-	const used = new Set(Object.keys(stored));
+	// "__proto__" counts as in use: written to a plain object it sets the
+	// prototype instead of a key, and the saved window would be lost
+	const used = new Set([...Object.keys(stored), "__proto__"]);
 	const kept = added.filter((s) => !there.some((e) => sameTabUrls(e.tabs, s.tabs))).map((s) => {
 		// storage keys are text: a file's id 1 is the stored "1"
 		let id = String(s.id);
