@@ -1,3 +1,7 @@
+7.0.1
+=====
+- Sleeping tabs show their favicon in grey again, as in 6.x, so you can tell at a glance which tabs the browser has put to sleep (#311)
+
 7.0.0 (2026-10-09)
 =====
 A Brand New Look!
