@@ -43,6 +43,10 @@ export interface Settings {
 	// Chrome: "Show all monitors", see ./monitors.ts
 	showMonitors : ShowMonitors;
 	"filter-tabs" : boolean;
+	// the cards that open on hover (popup/statsHover.ts): a tab's (open or
+	// saved), a window's (open or saved). The buttons' help card always shows
+	tabCard : boolean;
+	windowCard : boolean;
 }
 
 export const SETTING_DEFAULTS : Settings = {
@@ -61,7 +65,9 @@ export const SETTING_DEFAULTS : Settings = {
 	hideWindows: false,
 	supportLinks: true,
 	showMonitors: "unset",
-	"filter-tabs": false
+	"filter-tabs": false,
+	tabCard: true,
+	windowCard: true
 };
 
 // 6.x kept the theme as a boolean `dark`; it is only read, for the move to

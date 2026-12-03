@@ -434,6 +434,18 @@ export const family : IconFamily = {
 			line("M3.8 4H9.8", "ink", 1.5),
 			line("M4 9.5H12M4 12H9.5", "grey", 1),
 		] },
+		"tab-card": { parts: [
+			// a tab tile, and the card that opens over it
+			fill(rr(1, 1, 7, 7, 1.2), "blue-soft"), ink(rr(1, 1, 7, 7, 1.2)),
+			fill(rr(5, 6, 10, 8.5, 1.2), "cream"), ink(rr(5, 6, 10, 8.5, 1.2)),
+			line("M7.2 9H12.8M7.2 11.5H11", "grey", 1),
+		] },
+		"window-card": { parts: [
+			// a window, and the card that opens over it
+			...win(0.5, 0.5, 11, 9.5, 3.5, "steel", "white", 1),
+			fill(rr(5, 6, 10, 8.5, 1.2), "cream"), ink(rr(5, 6, 10, 8.5, 1.2)),
+			line("M7.2 9H12.8M7.2 11.5H11", "grey", 1),
+		] },
 		"support-links": { parts: [
 			// donate (a coffee cup) and rate (a heart, its steam)
 			fill(circ(11.3, 10.3, 2.5) + circ(11.3, 10.3, 1), "blue-soft"), ink(circ(11.3, 10.3, 2.5) + circ(11.3, 10.3, 1), 0.9),

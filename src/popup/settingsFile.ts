@@ -65,6 +65,8 @@ export const SETTING_RULES : { [K in keyof Settings] : SettingRule } = {
 	supportLinks: { label: "Donate and Rate buttons" },
 	showMonitors: { label: "Show all monitors", choices: ["unset", "on", "off"], chromeOnly: true, needsDisplay: (v) => v === "on" },
 	"filter-tabs": { label: "Hide non-matching tabs" },
+	tabCard: { label: "Tab info on hover" },
+	windowCard: { label: "Window info on hover" },
 };
 
 const NEEDS_PERMISSION = "needs permission, turn it on in the options";

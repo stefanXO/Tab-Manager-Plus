@@ -18,7 +18,7 @@ import { settingsExportNote } from "../src/popup/exportNotes.ts";
 const DEFAULTS = {
 	layout: "blocks", tabLimit: 0, tabWidth: 800, tabHeight: 600, animations: true, windowTitles: true,
 	tabactions: true, badge: true, openInOwnTab: false, compact: false, theme: "system", sessionsFeature: true,
-	hideWindows: false, supportLinks: true, showMonitors: "unset", "filter-tabs": false,
+	hideWindows: false, supportLinks: true, showMonitors: "unset", "filter-tabs": false, tabCard: true, windowCard: true,
 };
 const meta = { extension: "7.0.0", exported: new Date(Date.UTC(2030, 0, 2, 3, 4, 5)) };
 const env = (over : Partial<SettingsEnv> = {}) : SettingsEnv => ({ defaults: DEFAULTS, current: { ...DEFAULTS }, firefox: false, systemDisplay: true, ...over });

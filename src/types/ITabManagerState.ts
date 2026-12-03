@@ -25,6 +25,8 @@ export interface ITabManagerState {
 	tabLimit: number,
 	tabWidth: number,
 	tabactions: boolean,
+	tabCard: boolean,
+	windowCard: boolean,
 	windowTitles: boolean,
 
 	windows: browser.Windows.Window[],

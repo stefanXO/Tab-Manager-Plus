@@ -244,6 +244,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			compact: compact,
 			theme: theme,
 			tabactions: tabactions,
+			tabCard: s.tabCard,
+			windowCard: s.windowCard,
 			badge: badge,
 			hideWindows: hideWindows,
 			sessionsFeature: sessionsFeature,
@@ -395,7 +397,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			layout: st.layout, tabLimit: st.tabLimit, tabWidth: st.tabWidth, tabHeight: st.tabHeight,
 			animations: st.animations, windowTitles: st.windowTitles, tabactions: st.tabactions, badge: st.badge,
 			openInOwnTab: st.openInOwnTab, compact: st.compact, theme: st.theme, sessionsFeature: st.sessionsFeature,
-			hideWindows: st.hideWindows, supportLinks: st.supportLinks, "filter-tabs": st.filterTabs
+			hideWindows: st.hideWindows, supportLinks: st.supportLinks, "filter-tabs": st.filterTabs,
+			tabCard: st.tabCard, windowCard: st.windowCard
 		};
 	}
 
@@ -414,6 +417,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			compact: s.compact,
 			theme: s.theme,
 			tabactions: s.tabactions,
+			tabCard: s.tabCard,
+			windowCard: s.windowCard,
 			badge: s.badge,
 			hideWindows: s.hideWindows,
 			sessionsFeature: s.sessionsFeature,
@@ -719,6 +724,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						tabWidth={this.state.tabWidth}
 						tabHeight={this.state.tabHeight}
 						tabactions={this.state.tabactions}
+						tabCard={this.state.tabCard}
+						windowCard={this.state.windowCard}
 						badge={this.state.badge}
 						hideWindows={this.state.hideWindows}
 						sessionsFeature={this.state.sessionsFeature}

@@ -11,7 +11,7 @@ import {restoreDisplays} from "./restoreDisplays";
 import {savedTabKeys} from "./sessionKeys";
 import {savedTile} from "./savedTiles";
 import {shownSavedName} from "./sessionEdit";
-import {hoverKey, hoverAction, isWarm, parseKey, arrowsMoveCard, ACTION_SELECTOR, STATS_KEYBOARD_DELAY} from "./statsHoverLogic";
+import {hoverKey, hoverAction, isWarm, parseKey, arrowsMoveCard, cardShown, ACTION_SELECTOR, STATS_KEYBOARD_DELAY} from "./statsHoverLogic";
 import {actionCard} from "./actionHelp";
 import {isMacPlatform} from "./notices";
 import {shownUrl} from "./safeUrl";
@@ -48,7 +48,7 @@ export interface IStatsTarget {
 // the manager's data the cards are built from, read when a card opens
 export type StatsState = Pick<ITabManagerState,
 	"tabsbyid" | "windowsbyid" | "windows" | "windowrefs" | "lastActive" | "lastOpenWindow" |
-	"selection" | "keyCursor" | "layout" | "optionsActive" | "colorsActive" | "colorsSession" | "compact">;
+	"selection" | "keyCursor" | "layout" | "optionsActive" | "colorsActive" | "colorsSession" | "compact" | "tabCard" | "windowCard">;
 // the Escape key events that closed an open card (read by TabManager.checkKey)
 export const escapeClosedCard = new WeakSet<Event>();
 
@@ -177,6 +177,12 @@ export class StatsHover {
 			else this.timer = window.setTimeout(() => this.showAction(button), action.delay);
 			return;
 		}
+		// a card the options turned off (cardShown): none, and one that is
+		// open (the other kind's) closes, as over anything without a card
+		if (!cardShown(parsed.kind, this.source.state())) {
+			this.close();
+			return;
+		}
 		// a saved tab goes by the selection key its tile was given, a saved
 		// window by its id
 		const kind = parsed.kind;
@@ -291,6 +297,8 @@ export class StatsHover {
 		this.helpWatch?.disconnect();
 		const st = this.source.state();
 		if (!onMainScreen(st)) return;
+		// the keyboard's card is a tab card too
+		if (!cardShown(kind, st)) return;
 		const exists = kind === "saved" ? !!this.savedTab(id)
 			: kind === "session" ? this.source.sessions().some((s) => s.id === session)
 			: kind === "tab" ? st.tabsbyid.has(id) : st.windowsbyid.has(id);
