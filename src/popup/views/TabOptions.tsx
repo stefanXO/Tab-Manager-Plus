@@ -37,6 +37,8 @@ const HELP = {
 	compact: "Compact mode is a more compressed layout. Default : off",
 	animations: "Enables/disables animations. Default : on",
 	windowTitles: "Enables/disables window titles. Default : on",
+	tabCard: "Shows a card with a tab's title, address and details while the mouse is over it. Default : on",
+	windowCard: "Shows a card with a window's tabs, sites and place on the screen while the mouse is over it. Default : on",
 	supportLinks: "Shows the Donate and Rate buttons at the top of the popup. Default : on",
 	sessions: "Allows you to save/restore windows into sessions. ( Tab History will be lost ) Default : on",
 	exportSessions: "Allows you to export your saved windows to an external sessions file",
@@ -64,7 +66,7 @@ type HelpKey = keyof typeof HELP;
 
 // The settings the options screen changes through store(); the on/off ones
 // through toggle().
-type SwitchSetting = "animations" | "windowTitles" | "supportLinks" | "compact" | "tabactions" | "badge" | "openInOwnTab" | "sessionsFeature" | "hideWindows";
+type SwitchSetting = "animations" | "windowTitles" | "supportLinks" | "compact" | "tabactions" | "badge" | "openInOwnTab" | "sessionsFeature" | "hideWindows" | "tabCard" | "windowCard";
 type OptionSetting = SwitchSetting | "theme" | "tabLimit" | "tabWidth" | "tabHeight";
 
 // each choice's icon: the system theme, a sun, a moon (the last two are
@@ -263,6 +265,26 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 						checked={p.windowTitles}
 						onChange={() => this.toggle("windowTitles", "windowTitles")}
 						description="Disables/enables window titles. "
+						notes={["By default: enabled"]}
+					/>
+					<SwitchOption
+						id="enable_tabCard"
+						help={this.help("tabCard")}
+						icon="tab-card"
+						label="Tab info on hover"
+						checked={p.tabCard}
+						onChange={() => this.toggle("tabCard", "tabCard")}
+						description="Shows a card with the tab's title, address and details while the mouse is over a tab. With this off, the title and address still show at the top of the popup."
+						notes={["By default: enabled"]}
+					/>
+					<SwitchOption
+						id="enable_windowCard"
+						help={this.help("windowCard")}
+						icon="window-card"
+						label="Window info on hover"
+						checked={p.windowCard}
+						onChange={() => this.toggle("windowCard", "windowCard")}
+						description="Shows a card with the window's tabs, sites and its place on the screen while the mouse is over a window. Turn it off when it gets in the way of the tabs."
 						notes={["By default: enabled"]}
 					/>
 					<SwitchOption

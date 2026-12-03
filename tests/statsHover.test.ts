@@ -5,7 +5,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { hoverKey, hoverAction, isWarm, parseKey, arrowsMoveCard, actionKey, ACTION_SELECTOR, STATS_TIMINGS, STATS_SETTLE, STATS_WARM_GRACE, STATS_WINDOW_DELAY } from "../src/popup/statsHoverLogic.ts";
+import { hoverKey, hoverAction, isWarm, parseKey, arrowsMoveCard, cardShown, actionKey, ACTION_SELECTOR, STATS_TIMINGS, STATS_SETTLE, STATS_WARM_GRACE, STATS_WINDOW_DELAY } from "../src/popup/statsHoverLogic.ts";
 import type { HoverNode } from "../src/popup/statsHoverLogic.ts";
 
 // a fake element: its own id and the ancestors (itself included) that match
@@ -157,5 +157,23 @@ describe("arrowsMoveCard", () => {
 		assert.equal(arrowsMoveCard(41, true, true, none, false, false), false);
 		assert.equal(arrowsMoveCard(40, false, true, none, false, false), false);
 		assert.equal(arrowsMoveCard(40, true, false, none, false, false), false);
+	});
+});
+
+describe("cardShown: the options' two switches", () => {
+	const on = { tabCard: true, windowCard: true };
+	test("both on: every card", () => {
+		for (const kind of ["tab", "saved", "window", "session", "action"] as const) assert.equal(cardShown(kind, on), true, kind);
+	});
+	test("the tab card off: open and saved tabs have none, windows keep theirs", () => {
+		const s = { tabCard: false, windowCard: true };
+		assert.deepEqual([cardShown("tab", s), cardShown("saved", s), cardShown("window", s), cardShown("session", s)], [false, false, true, true]);
+	});
+	test("the window card off: open and saved windows have none, tabs keep theirs", () => {
+		const s = { tabCard: true, windowCard: false };
+		assert.deepEqual([cardShown("tab", s), cardShown("saved", s), cardShown("window", s), cardShown("session", s)], [true, true, false, false]);
+	});
+	test("a button's help card shows whatever is off", () => {
+		assert.equal(cardShown("action", { tabCard: false, windowCard: false }), true);
 	});
 });

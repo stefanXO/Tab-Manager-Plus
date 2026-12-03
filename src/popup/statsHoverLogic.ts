@@ -146,3 +146,15 @@ export function hoverAction(key : string, prev : string, open : boolean, warm : 
 export function arrowsMoveCard(keyCode : number, listLayout : boolean, mainScreen : boolean, mods : ArrowMods, searchHasText : boolean, mac : boolean) : boolean {
 	return listLayout && arrowNavigates(keyCode, mods, mainScreen, searchHasText, mac);
 }
+
+// The two cards the options can turn off (issues #296, #306): the tab card
+// (an open tab's and a saved tab's, the keyboard's too) and the window card
+// (an open window's and a saved window's). A button's help card always shows.
+export interface CardSettings {
+	tabCard : boolean;
+	windowCard : boolean;
+}
+export function cardShown(kind : "tab" | "window" | "saved" | "session" | "action", s : CardSettings) : boolean {
+	if (kind === "action") return true;
+	return kind === "tab" || kind === "saved" ? s.tabCard : s.windowCard;
+}
