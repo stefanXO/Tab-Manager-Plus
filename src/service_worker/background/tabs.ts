@@ -2,12 +2,14 @@
 
 import {getLocalStorage} from "@helpers/storage";
 import {trackLastTab} from "@background/actions"
-import {globalTabsActive, tabsActiveLoaded, persistTabsActive, forgetTab} from '@context';
+import {globalTabsActive, tabsActiveLoaded, persistTabsActive, forgetTab, sessionStarted} from '@context';
 import {debounce} from "@helpers/utils";
 import {checkWindow, createWindowWithTabs} from '@background/windows';
 import * as browser from 'webextension-polyfill';
 import {getSetting} from "@helpers/settings";
 import {openTabsAt, ISavedTabOpen} from "@helpers/openTabs";
+import {tabLimiter} from "@helpers/tabLimit";
+import {holdWindow, releaseWindow, isHeld} from "@background/limitHold";
 
 // must stay synchronous: it runs during the service worker's first event loop
 // turn so that the events that woke the worker are not missed
@@ -21,6 +23,7 @@ export function setupTabListeners() {
 	browser.tabs.onActivated.removeListener(tabActiveChanged);
 	browser.tabs.onMoved.removeListener(tabCountChanged);
 	browser.tabs.onRemoved.removeListener(tabRemoved);
+	browser.windows.onCreated.removeListener(windowArrived);
 
 	browser.tabs.onCreated.removeListener(checkTabCreate);
 	browser.tabs.onUpdated.removeListener(checkTabUpdate);
@@ -38,6 +41,8 @@ export function setupTabListeners() {
 	browser.tabs.onActivated.addListener(tabActiveChanged);
 	browser.tabs.onMoved.addListener(tabCountChanged);
 	browser.tabs.onRemoved.addListener(tabRemoved);
+	// the tab limit leaves tabs alone that arrive together with their window
+	browser.windows.onCreated.addListener(windowArrived);
 
 	browser.tabs.onCreated.addListener(checkTabCreate); // 1, tab
 	browser.tabs.onUpdated.addListener(checkTabUpdate); // 3, tabid, changeinfo, tab
@@ -84,10 +89,16 @@ export async function moveTabsToWindow(windowId, tabs) : Promise<number> {
 
 // saved tabs dragged from a saved window into an open window (the popup waits
 // for this): opened in the background at the drop position, the saved window
-// is not changed. Resolves with how many tabs opened.
+// is not changed. Resolves with how many tabs opened. The tab limit leaves
+// them where the user dropped them (limitHold.ts).
 export async function openSavedTabs(windowId : number, index : number | undefined, tabs : ISavedTabOpen[] = []) : Promise<number> {
-	const opened = await openTabsAt((data) => browser.tabs.create(data), windowId, index, tabs, IS_FIREFOX);
-	return opened.length;
+	holdWindow(windowId);
+	try {
+		const opened = await openTabsAt((data) => browser.tabs.create(data), windowId, index, tabs, IS_FIREFOX);
+		return opened.length;
+	} finally {
+		releaseWindow(windowId);
+	}
 }
 
 export function focusOnTabAndWindowDelayed(tabId: number, windowId: number) {
@@ -150,17 +161,28 @@ function tabCountChanged() {
 
 export const updateTabCountDebounce = debounce(updateTabCount, 250);
 
-async function tabAdded(tab) {
-	const tabLimit = await getSetting("tabLimit");
-	if (tabLimit > 0) {
-		if (tab.id !== browser.tabs.TAB_ID_NONE) {
-			const tabCount = await browser.tabs.query({currentWindow: true});
-			if (tabCount.length > tabLimit) {
-				await createWindowWithTabs([tab], tab.incognito);
-			}
-		}
-	}
+// "Limit Tabs Per Window" (helpers/tabLimit.ts has the rules)
+const tabLimit = tabLimiter({
+	now: () => Date.now(),
+	limit: () => getSetting("tabLimit"),
+	sessionStart: () => sessionStarted,
+	tab: (tabId) => browser.tabs.get(tabId).catch(() => undefined),
+	count: async (windowId) => (await browser.tabs.query({windowId: windowId})).length,
+	moveOut: (tab) => createWindowWithTabs([tab as browser.Tabs.Tab], tab.incognito),
+	held: isHeld,
+	failed: (e) => console.error("tab limit", e)
+});
+
+function windowArrived(window : browser.Windows.Window) {
+	if (window.id !== undefined) tabLimit.windowCreated(window.id);
+}
+
+function tabAdded(tab : browser.Tabs.Tab) {
 	updateTabCountDebounce();
+	if (tab.id === undefined || tab.id === browser.tabs.TAB_ID_NONE) return;
+	// returned like the listeners below. It never rejects: a failed check is
+	// logged by the limiter itself
+	return tabLimit.tabCreated(tab);
 }
 
 function tabActiveChanged(tab : browser.Tabs.OnActivatedActiveInfoType) {

@@ -37,3 +37,22 @@ export async function forgetTab(tabId : number) {
 	}
 	if (changed) await persistTabsActive();
 }
+
+// When the worker first ran in this browser session. storage.session is empty
+// when the browser starts, so the first run of a session finds no time stored
+// and stores its own. The tab limit holds still for a moment after it
+// (helpers/tabLimit.ts). 0 when the storage cannot be used.
+const SESSION_STARTED = "sessionStarted";
+const booted = Date.now();
+export const sessionStarted : Promise<number> = (async function () {
+	try {
+		const stored = await browser.storage.session.get(SESSION_STARTED);
+		const started = stored[SESSION_STARTED];
+		if (typeof started === "number") return started;
+		await browser.storage.session.set({[SESSION_STARTED]: booted});
+		return booted;
+	} catch (e) {
+		console.error("storage.session cannot be used, so the tab limit does not hold still at browser start", e);
+		return 0;
+	}
+})();

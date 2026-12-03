@@ -8,6 +8,7 @@ import {RestoreTrace, appendRestoreLog, buildRestoreDiagnostic, RestoreDiagnosti
 import {hashcode} from "@helpers/windows";
 import {firefoxCanOpen} from "@helpers/aboutPages";
 import {setWindowColor, setWindowName} from "@background/actions";
+import {holdWindow, releaseWindow} from "@background/limitHold";
 import * as S from "@strings";
 import * as browser from 'webextension-polyfill';
 import {getSetting} from "@helpers/settings";
@@ -119,38 +120,44 @@ export async function createWindowWithSessionTabs(session: ISavedSession, tabId:
 
 	let emptyTab = newWindow.tabs[0].id;
 
-	for (let i = 0; i < session.tabs.length; i++) {
-		let newTab = Object.keys(session.tabs[i])
-			.filter(function (key) {
-				return whitelistTab.includes(key);
-			})
-			.reduce(function (obj, key) {
-				obj[key] = session.tabs[i][key];
-				return obj;
-			}, {});
+	// the tab limit leaves the tabs of a saved window alone (limitHold.ts)
+	holdWindow(newWindow.id);
+	try {
+		for (let i = 0; i < session.tabs.length; i++) {
+			let newTab = Object.keys(session.tabs[i])
+				.filter(function (key) {
+					return whitelistTab.includes(key);
+				})
+				.reduce(function (obj, key) {
+					obj[key] = session.tabs[i][key];
+					return obj;
+				}, {});
 
-		var fTab : browser.Tabs.Tab = newTab as browser.Tabs.Tab;
+			var fTab : browser.Tabs.Tab = newTab as browser.Tabs.Tab;
 
-		if (tabId != null && tabId !== fTab.index) {
-			continue;
-		}
-		fTab.windowId = newWindow.id;
+			if (tabId != null && tabId !== fTab.index) {
+				continue;
+			}
+			fTab.windowId = newWindow.id;
 
-		// Firefox refuses its about: pages (helpers/aboutPages.ts): a new tab instead
-		if (IS_FIREFOX && !firefoxCanOpen(fTab.url)) {
-			console.log("filtered by about: url", fTab.url);
-			fTab.url = "";
+			// Firefox refuses its about: pages (helpers/aboutPages.ts): a new tab instead
+			if (IS_FIREFOX && !firefoxCanOpen(fTab.url)) {
+				console.log("filtered by about: url", fTab.url);
+				fTab.url = "";
+			}
+			try {
+				await browser.tabs.create(fTab).catch(function (error) {
+					console.error(error);
+					console.log(error);
+					console.log(error.message);
+				});
+			} catch (e) {
+				console.log("couldn't restore tab");
+				console.error(e);
+			}
 		}
-		try {
-			await browser.tabs.create(fTab).catch(function (error) {
-				console.error(error);
-				console.log(error);
-				console.log(error.message);
-			});
-		} catch (e) {
-			console.log("couldn't restore tab");
-			console.error(e);
-		}
+	} finally {
+		releaseWindow(newWindow.id);
 	}
 
 	await browser.tabs.remove(emptyTab).catch(function (error) {
