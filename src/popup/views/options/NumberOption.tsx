@@ -10,6 +10,8 @@ import {typedInBounds, settledNumber, boundsOf} from "../../numberField";
 // only a whole number inside min / max (../../numberField.ts), so the 6 on the
 // way to 600 is not applied; when the field is left, the draft settles on a
 // number in bounds or goes back to the value.
+// A wheel event takes the focus away (blurOnWheel): the browser steps a
+// focused number field on every notch, and each step would be stored.
 export function NumberOption({ id, help, label, description, notes, icon, value, onChange, min, max, step, className = "", labelFirst = false } : DescribedOption & {
 	value : number,
 	onChange : (value : number) => void,
@@ -42,10 +44,18 @@ export function NumberOption({ id, help, label, description, notes, icon, value,
 	return (
 		<div className={"toggle-box" + (className && " " + className)} {...help}>
 			{labelFirst && title}
-			<input type="number" min={min} max={max} step={step} onChange={change} onBlur={leave} value={text} id={id} name={id} />
+			<input type="number" min={min} max={max} step={step} onChange={change} onBlur={leave} onWheel={blurOnWheel} value={text} id={id} name={id} />
 			<ControlLabel id={id} />
 			{!labelFirst && title}
 			{description !== undefined && <Description text={description} notes={notes} />}
 		</div>
 	);
+}
+
+// A focused number field counts up and down when the wheel (or a trackpad
+// swipe) passes over it. Scrolling the options with the pointer over the tab
+// limit set it to 0 or to any other number, unnoticed. Without the focus the
+// browser leaves the number alone and scrolls the page.
+export function blurOnWheel(e : React.WheelEvent<HTMLInputElement>) : void {
+	e.currentTarget.blur();
 }
