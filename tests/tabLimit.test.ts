@@ -17,7 +17,7 @@ import type { TabLimitApi, LimitTab } from "../src/helpers/tabLimit.ts";
 // A fake browser: windows with their tab ids, a clock, and API calls that
 // each take a turn of the event loop (so checks that run at once interleave
 // the way they do in the worker).
-function fakeBrowser(opts : { limit : number, sessionStart? : number, failMove? : number[], whileCounting? : () => void }) {
+function fakeBrowser(opts : { limit : number, sessionStart? : number, failMove? : number[], failReport? : boolean, whileCounting? : () => void, gate? : () => Promise<void> | undefined }) {
 	let clock = 1_000_000;
 	let nextId = 1;
 	const windows = new Map<number, number[]>();
@@ -29,7 +29,8 @@ function fakeBrowser(opts : { limit : number, sessionStart? : number, failMove? 
 	const windowOf = (tabId : number) => [...windows.entries()].find(([, tabs]) => tabs.includes(tabId))?.[0];
 	const api : TabLimitApi = {
 		now: () => clock,
-		async limit() { asked.push("limit"); await turn(); return opts.limit; },
+		// `gate`: a call that takes long (the queue waits behind it)
+		async limit() { asked.push("limit"); await turn(); await opts.gate?.(); return opts.limit; },
 		async sessionStart() { await turn(); return opts.sessionStart ?? 0; },
 		async tab(tabId) {
 			asked.push("tab");
@@ -46,6 +47,7 @@ function fakeBrowser(opts : { limit : number, sessionStart? : number, failMove? 
 			return tabs;
 		},
 		held: (windowId) => held.has(windowId),
+		failed: () => { if (opts.failReport) throw new Error("the log is gone"); },
 		// the tab into a new window of its own, as the browser does it: the
 		// worker hears of the new window, no tab is created
 		async moveOut(tab : LimitTab) {
@@ -213,6 +215,43 @@ describe("tab limit: tabs the browser brings back", () => {
 		assert.deepEqual(f.moved, []);
 	});
 
+	test("the window is reported only while its first tab's window is being counted: it stays whole", async () => {
+		let report = () => {};
+		const f = fakeBrowser({ limit: 5, whileCounting: () => report() });
+		f.advance(LONG);
+		const w = f.silentWindow();
+		report = () => { report = () => {}; f.announce(w); };
+		await Promise.all(Array.from({ length: 7 }, () => f.newTab(w)));
+		assert.deepEqual(f.sizes(), [7]);
+		assert.deepEqual(f.moved, []);
+	});
+
+	test("tabs that wait long for their turn keep what their window was reported with", async () => {
+		// the first check hangs on a slow call, the restored tabs queue up behind it
+		let letGo = () => {};
+		let hung = false;
+		const f = fakeBrowser({ limit: 5, gate: () => {
+			if (hung) return undefined;
+			hung = true;
+			return new Promise<void>((resolve) => { letGo = resolve; });
+		} });
+		f.advance(LONG);
+		const old = f.oldWindow(3);
+		const first = f.newTab(old);
+		const w = f.silentWindow();
+		const arriving = Array.from({ length: 7 }, () => f.newTab(w));
+		while (!hung) await f.turn();
+		f.announce(w);
+		// much later another window opens (the limiter tidies up then), and
+		// only after that the queue moves on
+		f.advance(WINDOW_ARRIVAL_MS * 4);
+		f.openWindow();
+		letGo();
+		await Promise.all([first, ...arriving]);
+		assert.deepEqual(f.sizes(), [7, 4]);
+		assert.deepEqual(f.moved, []);
+	});
+
 	test("a new window is not left alone for good because tabs keep coming", async () => {
 		const f = fakeBrowser({ limit: 5 });
 		f.advance(LONG);
@@ -320,6 +359,16 @@ describe("tab limit: many new tabs at once in a window that was already open", (
 });
 
 describe("tab limit: things that go wrong", () => {
+	test("a failure that cannot even be reported does not stop the next tab's check", async () => {
+		const f = fakeBrowser({ limit: 5, failMove: [7], failReport: true });
+		const w = f.oldWindow(5);
+		const first = f.newTab(w);
+		const second = f.newTab(w);
+		await assert.doesNotReject(first);
+		await second;
+		assert.deepEqual(f.moved, [8]);
+	});
+
 	test("a tab closed before its turn is skipped", async () => {
 		const f = fakeBrowser({ limit: 5 });
 		const w = f.oldWindow(5);

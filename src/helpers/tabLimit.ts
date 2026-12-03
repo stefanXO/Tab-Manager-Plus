@@ -58,6 +58,8 @@ export function tabLimiter(api : TabLimitApi) {
 	// window id -> until when a tab in it counts as arriving with it
 	const arriving = new Map<number, number>();
 	let queue : Promise<void> = Promise.resolve();
+	// tabs whose check is queued or running
+	let waiting = 0;
 
 	// a tab that came in at `at` is not a new tab of this window
 	function exempt(windowId : number, at : number) : boolean {
@@ -76,19 +78,25 @@ export function tabLimiter(api : TabLimitApi) {
 		const now = await api.tab(tab.id!);
 		if (!now || now.windowId === undefined) return;
 		if (exempt(now.windowId, at)) return;
-		if (!(await api.count(now.windowId) > limit)) return;
-		// the count took a moment: a tab the user has moved to another window
-		// meanwhile stays where they put it (moving tabs is never limited)
-		const still = await api.tab(tab.id!);
+		// the count and the tab once more, asked for together: the count is
+		// then no older than what is known of the tab
+		const [tabs, still] = await Promise.all([api.count(now.windowId), api.tab(tab.id!)]);
+		// a tab the user has moved to another window meanwhile stays where
+		// they put it (moving tabs is never limited)
 		if (!still || still.windowId !== now.windowId) return;
-		await api.moveOut(still);
+		// its window may have been reported, or held, only just now
+		if (exempt(still.windowId, at)) return;
+		if (tabs > limit) await api.moveOut(still);
 	}
 
 	return {
 		// windows.onCreated
 		windowCreated(windowId : number) : void {
 			const at = api.now();
-			for (const [id, until] of arriving) if (until < at) arriving.delete(id);
+			// tidy up, but not while tabs wait for their turn: a tab is held
+			// against what its window was reported with when the tab came in,
+			// however long ago that is by the time of its check
+			if (waiting === 0) for (const [id, until] of arriving) if (until < at) arriving.delete(id);
 			arriving.set(windowId, at + WINDOW_ARRIVAL_MS);
 		},
 		// tabs.onCreated; resolves when the limit has dealt with the tab
@@ -98,7 +106,11 @@ export function tabLimiter(api : TabLimitApi) {
 			// its turn may come much later
 			const at = api.now();
 			if (tab.windowId !== undefined && exempt(tab.windowId, at)) return Promise.resolve();
-			queue = queue.then(() => check(tab, at)).catch((e) => api.failed?.(e));
+			waiting++;
+			// whatever a check does, the next one gets its turn
+			queue = queue.then(() => check(tab, at)).catch((e) => {
+				try { api.failed?.(e); } catch (_) { /* the report of a failure failed */ }
+			}).then(() => { waiting--; });
 			return queue;
 		}
 	};
