@@ -297,8 +297,14 @@ export class StatsHover {
 		this.helpWatch?.disconnect();
 		const st = this.source.state();
 		if (!onMainScreen(st)) return;
-		// the keyboard's card is a tab card too
-		if (!cardShown(kind, st)) return;
+		// The keyboard's card is a tab card too. Also asked here, not only when
+		// the pointer came over (over): the card may have been switched off
+		// while this show waited for its delay, and the card of the other kind
+		// that is still open then closes, as it does in over()
+		if (!cardShown(kind, st)) {
+			this.close();
+			return;
+		}
 		const exists = kind === "saved" ? !!this.savedTab(id)
 			: kind === "session" ? this.source.sessions().some((s) => s.id === session)
 			: kind === "tab" ? st.tabsbyid.has(id) : st.windowsbyid.has(id);
