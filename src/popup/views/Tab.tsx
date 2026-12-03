@@ -17,6 +17,7 @@ import {readTabDrag} from "../dragPayload";
 import {tabDropBefore} from "../tabDropSide";
 import {batchedTimeout} from "../batchedTimer";
 import {privateIcon} from "../privateIcon";
+import {cssUrl} from "../cssUrl";
 
 export class Tab extends React.Component<ITab, ITabState> {
 	static contextType = ManagerContext;
@@ -392,7 +393,8 @@ export class Tab extends React.Component<ITab, ITabState> {
 	}
 	favIconStyle() : React.CSSProperties {
 		const style : Record<string, string> = {};
-		if (this.state.favIcon) style["--fav"] = "url(" + this.state.favIcon + ")";
+		// quoted and escaped: the address can come from the page (../cssUrl.ts)
+		if (this.state.favIcon) style["--fav"] = cssUrl(this.state.favIcon);
 		return style as React.CSSProperties;
 	}
 	resolveFavIconUrl = () => {
