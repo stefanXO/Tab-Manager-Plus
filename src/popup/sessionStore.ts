@@ -9,6 +9,7 @@
 import { sortSessions, firstOrders } from "./sessionOrder.ts";
 import type { Orderable } from "./sessionOrder.ts";
 import { sameTabUrls } from "./savedUpdated.ts";
+import { newSessionId } from "../helpers/sessions.ts";
 
 // the part of a saved window this module reads (ISavedSession has more)
 export interface StoredWindow extends Orderable {
@@ -78,8 +79,8 @@ export function listSessions<T extends StoredWindow>(stored : Readonly<Record<st
 	return sortSessions(Object.values(stored).filter(isSavedWindow) as T[]);
 }
 
-// `stored` with `added` in it (a save, or an import that may replace saved
-// windows with the same id): listed first, in the order given, whatever
+// `stored` with `added` in it (a save; an import gives its saved windows ids
+// that are free first, see importSessions): listed first, in the order given, whatever
 // `order` they came with (a backup's numbers mean nothing next to the ones in
 // use), and with their tab indexes fixed. A new object; never changes either.
 export function addSessions<T extends StoredWindow>(stored : Readonly<Record<string, T>>, added : readonly T[]) : Record<string, T> {
@@ -106,9 +107,18 @@ export interface ImportResult<T> {
 // (addSessions), except a saved window whose tabs (addresses, in order) are
 // those of a saved window in `existing` (default: `stored`; the caller leaves
 // out what a pending delete takes away): that one is already there and left
-// out. Never changes either.
-export function importSessions<T extends StoredWindow & { tabs : { url? : string }[] }>(stored : Readonly<Record<string, T>>, added : readonly T[], existing : Readonly<Record<string, T>> = stored) : ImportResult<T> {
+// out. An import never replaces a saved window: one of the file whose id is
+// in use (by a stored saved window with other tabs, changed since the backup,
+// or by an earlier one of the same file) comes in under a new id (`newId`),
+// beside it. Never changes either.
+export function importSessions<T extends StoredWindow & { tabs : { url? : string }[] }>(stored : Readonly<Record<string, T>>, added : readonly T[], existing : Readonly<Record<string, T>> = stored, newId : () => string = newSessionId) : ImportResult<T> {
 	const there = Object.values(existing).filter(isSavedWindow) as T[];
-	const kept = added.filter((s) => !there.some((e) => sameTabUrls(e.tabs, s.tabs)));
+	const used = new Set(Object.keys(stored));
+	const kept = added.filter((s) => !there.some((e) => sameTabUrls(e.tabs, s.tabs))).map((s) => {
+		let id = s.id;
+		while (used.has(id)) id = newId();
+		used.add(id);
+		return id === s.id ? s : { ...s, id };
+	});
 	return { stored: kept.length ? addSessions(stored, kept) : { ...stored }, added: kept, duplicates: added.length - kept.length };
 }

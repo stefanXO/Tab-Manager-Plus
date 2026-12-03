@@ -148,10 +148,32 @@ describe("importSessions", () => {
 		assert.equal(r.duplicates, 1);
 		assert.equal(r.stored.s1, stored.s1);
 	});
-	test("the same id with other tabs replaces it, as before", () => {
-		const r = importSessions(store(), [win("s1", ["z"])]);
+	test("the same id with other tabs: the stored one stays, the file's comes in under a new id", () => {
+		const stored = store();
+		const r = importSessions(stored, [win("s1", ["z"], { name: "Backup" })], stored, () => "fresh");
 		assert.equal(r.duplicates, 0);
-		assert.deepEqual(r.stored.s1.tabs.map((t) => t.url), ["z"]);
+		assert.equal(r.stored.s1, stored.s1);
+		assert.deepEqual(r.added.map((s) => s.id), ["fresh"]);
+		assert.deepEqual(r.stored.fresh.tabs.map((t) => t.url), ["z"]);
+		assert.equal(r.stored.fresh.name, "Backup");
+	});
+	test("a new id that is taken too is asked for again", () => {
+		const ids = ["s2", "fresh"];
+		const r = importSessions(store(), [win("s1", ["z"])], undefined, () => ids.shift()!);
+		assert.deepEqual(r.added.map((s) => s.id), ["fresh"]);
+		assert.deepEqual(Object.keys(r.stored).sort(), ["fresh", "s1", "s2"]);
+	});
+	test("two windows of the file with one id both go in", () => {
+		const r = importSessions({}, [win("x1", ["a"]), win("x1", ["b"])], undefined, () => "fresh");
+		assert.deepEqual(r.added.map((s) => s.id), ["x1", "fresh"]);
+		assert.deepEqual(r.stored.x1.tabs.map((t) => t.url), ["a"]);
+		assert.deepEqual(r.stored.fresh.tabs.map((t) => t.url), ["b"]);
+	});
+	test("a window a pending delete takes away is not written over by the file's", () => {
+		const stored = store();
+		const r = importSessions(stored, [win("s1", ["a", "b", "c"])], { s2: stored.s2 }, () => "fresh");
+		assert.equal(r.stored.s1, stored.s1);
+		assert.deepEqual(r.added.map((s) => s.id), ["fresh"]);
 	});
 	test("`existing` decides what is there (a pending delete's windows left out)", () => {
 		const stored = store();
