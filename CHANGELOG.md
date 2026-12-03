@@ -1,6 +1,9 @@
 7.0.1
 =====
 - Sleeping tabs show their favicon in grey again, as in 6.x, so you can tell at a glance which tabs the browser has put to sleep (#311)
+- Limit Tabs Per Window no longer pulls your windows apart. When the browser brought your tabs back (after a restart, or when you reopened a closed window), every tab could end up in a window of its own. Restored tabs and saved windows you open are now left where they are
+- Limit Tabs Per Window counts the tabs of the window a new tab opens in. It used to count the window that had the focus, so a new tab could be moved out of a small window, or stay in a full one
+- The number options (tab limit, popup width and height) no longer change when you scroll the options with the mouse over them. A field you had clicked into counted up or down with the mouse wheel, and the new number was saved without you noticing
 
 7.0.0 (2026-10-09)
 =====
