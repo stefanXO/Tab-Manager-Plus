@@ -169,8 +169,16 @@ export function queryReach(query : SearchQuery) : { open : boolean, saved : bool
 	return { open: !t.some((x) => x.scope === "saved"), saved: !t.some((x) => x.scope === "open") };
 }
 
+// Text that is only spaces: the 6.x way to select every open tab at once
+// (Space, then Enter moves them all into one window). Saved tabs are left
+// out, see TabManager.runSearch.
+export function selectsAllOpen(text : string) : boolean {
+	return text.length > 0 && text.trim() === "";
+}
+
 // matchTab for text the user typed: a query that parsed to no term at all
-// (`t:`, `u:`, `-`, `""`, spaces, `OR`) matches nothing, not everything
+// (`t:`, `u:`, `-`, `""`, `OR`) matches nothing, not everything. Spaces alone
+// are selectsAllOpen, which the caller asks first.
 export function matchTyped(tab : Searchable, query : SearchQuery) : boolean {
 	return !query.empty && matchTab(tab, query);
 }

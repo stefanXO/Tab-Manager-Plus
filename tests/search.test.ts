@@ -1233,7 +1233,7 @@ describe("international hosts match in both forms", () => {
 	});
 });
 
-import { matchTyped, shownCount } from "../src/popup/search.ts";
+import { matchTyped, selectsAllOpen, shownCount } from "../src/popup/search.ts";
 import { parseQuery as parseQ } from "../src/popup/search.ts";
 
 describe("a query with text but no term matches nothing", () => {
@@ -1252,5 +1252,15 @@ describe("the shown count never counts closed tabs", () => {
 	test("hidden ids of closed tabs are ignored and the count is not negative", () => {
 		assert.equal(shownCount([1, 2, 3, 4, 5], new Set([1, 2, 3, 4, 5, 6, 7, 8])), 0);
 		assert.equal(shownCount([1, 2, 3], new Set([2, 9, 10, 11])), 2);
+	});
+});
+
+describe("selectsAllOpen: spaces alone select every open tab, as in 6.x", () => {
+	test("one or more spaces", () => {
+		assert.equal(selectsAllOpen(" "), true);
+		assert.equal(selectsAllOpen("   "), true);
+	});
+	test("not the empty box, a word, or the other queries without a term", () => {
+		for (const q of ["", "a", " a", "a ", "t:", "u:", "-", '""', "OR", " OR "]) assert.equal(selectsAllOpen(q), false, JSON.stringify(q));
 	});
 });
