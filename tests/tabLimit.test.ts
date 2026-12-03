@@ -17,7 +17,7 @@ import type { TabLimitApi, LimitTab } from "../src/helpers/tabLimit.ts";
 // A fake browser: windows with their tab ids, a clock, and API calls that
 // each take a turn of the event loop (so checks that run at once interleave
 // the way they do in the worker).
-function fakeBrowser(opts : { limit : number, sessionStart? : number, failMove? : number[] }) {
+function fakeBrowser(opts : { limit : number, sessionStart? : number, failMove? : number[], whileCounting? : () => void }) {
 	let clock = 1_000_000;
 	let nextId = 1;
 	const windows = new Map<number, number[]>();
@@ -37,7 +37,14 @@ function fakeBrowser(opts : { limit : number, sessionStart? : number, failMove? 
 			const windowId = windowOf(tabId);
 			return windowId === undefined ? undefined : { id: tabId, windowId };
 		},
-		async count(windowId) { asked.push("count"); await turn(); return (windows.get(windowId) || []).length; },
+		// counted when asked; `whileCounting` runs before the answer is back
+		async count(windowId) {
+			asked.push("count");
+			const tabs = (windows.get(windowId) || []).length;
+			opts.whileCounting?.();
+			await turn();
+			return tabs;
+		},
 		held: (windowId) => held.has(windowId),
 		// the tab into a new window of its own, as the browser does it: the
 		// worker hears of the new window, no tab is created
@@ -79,6 +86,12 @@ function fakeBrowser(opts : { limit : number, sessionStart? : number, failMove? 
 		},
 		// ... and now it tells
 		announce(windowId : number) { limiter.windowCreated(windowId); },
+		// one turn of the event loop, as between two events from the browser
+		turn,
+		moveTab(tabId : number, toWindow : number) {
+			for (const [id, tabs] of windows) windows.set(id, tabs.filter((t) => t !== tabId));
+			windows.get(toWindow)!.push(tabId);
+		},
 		hold(windowId : number) { held.add(windowId); },
 		release(windowId : number) { held.delete(windowId); },
 		// a tab appears in a window; resolves when the limit has dealt with it
@@ -134,6 +147,20 @@ describe("tab limit: which window is counted", () => {
 		assert.deepEqual(f.sizes(), [21, 5, 1]);
 	});
 
+	test("a tab the user moves elsewhere while its window is being counted is left where they put it", async () => {
+		let move = () => {};
+		const f = fakeBrowser({ limit: 5, whileCounting: () => move() });
+		const full = f.oldWindow(5);
+		const chosen = f.oldWindow(5);
+		const done = f.newTab(full);
+		const tab = f.tabsOf(full).at(-1)!;
+		move = () => { move = () => {}; f.moveTab(tab, chosen); };
+		await done;
+		// not pulled out of the window it was dragged to, full as that one is
+		assert.deepEqual(f.sizes(), [6, 5]);
+		assert.deepEqual(f.moved, []);
+	});
+
 	test("the window the tab is in by then, when it was moved meanwhile", async () => {
 		const f = fakeBrowser({ limit: 5 });
 		const full = f.oldWindow(5);
@@ -176,6 +203,10 @@ describe("tab limit: tabs the browser brings back", () => {
 		f.advance(LONG);
 		const w = f.silentWindow();
 		const arriving = Array.from({ length: 7 }, () => f.newTab(w));
+		// the window event is its own turn of the event loop: by then the
+		// first tab's check is under way (it has asked for the limit)
+		await f.turn();
+		assert.deepEqual(f.asked, ["limit"]);
 		f.announce(w);
 		await Promise.all(arriving);
 		assert.deepEqual(f.sizes(), [7]);

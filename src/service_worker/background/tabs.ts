@@ -180,8 +180,9 @@ function windowArrived(window : browser.Windows.Window) {
 function tabAdded(tab : browser.Tabs.Tab) {
 	updateTabCountDebounce();
 	if (tab.id === undefined || tab.id === browser.tabs.TAB_ID_NONE) return;
-	// not awaited: a failed check is logged by the limiter itself
-	tabLimit.tabCreated(tab);
+	// returned like the listeners below. It never rejects: a failed check is
+	// logged by the limiter itself
+	return tabLimit.tabCreated(tab);
 }
 
 function tabActiveChanged(tab : browser.Tabs.OnActivatedActiveInfoType) {

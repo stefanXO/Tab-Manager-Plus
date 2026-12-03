@@ -76,7 +76,12 @@ export function tabLimiter(api : TabLimitApi) {
 		const now = await api.tab(tab.id!);
 		if (!now || now.windowId === undefined) return;
 		if (exempt(now.windowId, at)) return;
-		if (await api.count(now.windowId) > limit) await api.moveOut(now);
+		if (!(await api.count(now.windowId) > limit)) return;
+		// the count took a moment: a tab the user has moved to another window
+		// meanwhile stays where they put it (moving tabs is never limited)
+		const still = await api.tab(tab.id!);
+		if (!still || still.windowId !== now.windowId) return;
+		await api.moveOut(still);
 	}
 
 	return {
