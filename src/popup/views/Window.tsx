@@ -16,7 +16,7 @@ import {buildSavedWindow, newSessionId} from '@helpers/sessions';
 import {isSavedWindowDrag} from '../sessionOrder';
 import {isSavedTabDrag} from '../savedDrag';
 import {isOpenTabDrag} from '../savedAdd';
-import {readTabDrag} from '../dragPayload';
+import {readTabDrag, isTabDrag} from '../dragPayload';
 import {tabShow, isHiddenTab, hidesWholeWindow} from '../selectedShown';
 import {tabDropBefore} from '../tabDropSide';
 import {actionHelp} from '../actionHelp';
@@ -346,6 +346,8 @@ export class Window extends React.Component<IWindow, IWindowState> {
 	dragOver = (e) => {
 		// a saved window card being reordered: no drop here
 		if (isSavedWindowDrag(e.dataTransfer?.types)) return;
+		// not a drag of ours (a link, an image, text): no drop here either
+		if (!isTabDrag(e.dataTransfer?.types)) return;
 		// Tabs dragged here that would be refused (private and normal never mix,
 		// the dragged saved tabs are gone) or change nothing (one tab on its own
 		// place): the browser's not-allowed cursor, no marker (Tab.dragOver) and
@@ -413,6 +415,8 @@ export class Window extends React.Component<IWindow, IWindowState> {
 		return closestTab != null ? { id: closestTab, ref: closestRef } : null;
 	}
 	drop = (e) => {
+		// only our own tab drags are let in (dragOver); another drop is the browser's
+		if (!isTabDrag(e.dataTransfer?.types)) return;
 		this.stopProp(e);
 		const dragged = readTabDrag(e.dataTransfer);
 

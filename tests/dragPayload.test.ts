@@ -8,7 +8,7 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { encodeSaved, decodeSaved, encodeIds, decodeIds, readTabDrag, stackTiles, stackLabel, stackKind } from "../src/popup/dragPayload.ts";
+import { encodeSaved, decodeSaved, encodeIds, decodeIds, readTabDrag, isTabDrag, stackTiles, stackLabel, stackKind } from "../src/popup/dragPayload.ts";
 import { SAVED_TAB_DRAG } from "../src/popup/savedDrag.ts";
 import { OPEN_TAB_DRAG } from "../src/popup/savedAdd.ts";
 import { SAVED_WINDOW_DRAG } from "../src/popup/sessionOrder.ts";
@@ -160,5 +160,21 @@ describe("stackKind", () => {
 		// the icon tiles are the size the layouts' tab tiles have (tab.css)
 		assert.match(css, /\.drag-stack\.icons-big \{[^}]*--tile-w: 2\.5rem/);
 		assert.match(css, /--tile-w: 1\.4rem/);
+	});
+});
+
+describe("isTabDrag", () => {
+	test("our open and saved tab drags", () => {
+		assert.equal(isTabDrag([OPEN_TAB_DRAG]), true);
+		assert.equal(isTabDrag([SAVED_TAB_DRAG, "text/plain"]), true);
+	});
+	test("a link, text, an image or a file from a page is not", () => {
+		assert.equal(isTabDrag(["text/uri-list", "text/plain", "text/html"]), false);
+		assert.equal(isTabDrag(["Files"]), false);
+		assert.equal(isTabDrag([]), false);
+		assert.equal(isTabDrag(null), false);
+	});
+	test("a saved window card is no tab drag", () => {
+		assert.equal(isTabDrag([SAVED_WINDOW_DRAG]), false);
 	});
 });
