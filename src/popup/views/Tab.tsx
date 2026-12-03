@@ -16,6 +16,8 @@ import {OPEN_TAB_DRAG, isOpenTabDrag} from "../savedAdd";
 import {readTabDrag, isTabDrag} from "../dragPayload";
 import {tabDropBefore} from "../tabDropSide";
 import {batchedTimeout} from "../batchedTimer";
+import {privateIcon} from "../privateIcon";
+import {cssUrl} from "../cssUrl";
 
 export class Tab extends React.Component<ITab, ITabState> {
 	static contextType = ManagerContext;
@@ -394,7 +396,8 @@ export class Tab extends React.Component<ITab, ITabState> {
 	}
 	favIconStyle() : React.CSSProperties {
 		const style : Record<string, string> = {};
-		if (this.state.favIcon) style["--fav"] = "url(" + this.state.favIcon + ")";
+		// quoted and escaped: the address can come from the page (../cssUrl.ts)
+		if (this.state.favIcon) style["--fav"] = cssUrl(this.state.favIcon);
 		return style as React.CSSProperties;
 	}
 	resolveFavIconUrl = () => {
@@ -408,7 +411,12 @@ export class Tab extends React.Component<ITab, ITabState> {
 
 		var _url : string = this.props.tab.url || this.props.tab.pendingUrl || "";
 
-		if (!!_url && !IS_FIREFOX) {
+		// a tab of a private window: its own icon, the cache does not know
+		// what was only opened there (../privateIcon.ts)
+		const own = IS_FIREFOX ? "" : privateIcon(this.props.tab);
+		if (own) {
+			image = own;
+		} else if (!!_url && !IS_FIREFOX) {
 			if (this.props.tab.status !== "loading") {
 				image = "chrome-extension://" + chrome.runtime.id + "/_favicon/?pageUrl=" + encodeURIComponent(_url) + "&size=64";
 			} else {
