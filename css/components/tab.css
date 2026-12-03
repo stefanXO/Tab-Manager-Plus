@@ -266,6 +266,14 @@
 	opacity: 0.8;
 	background-blend-mode: luminosity;
 }
+/* sleeping tabs show their favicon in grey, as in 6.x. 6.x drew the favicon
+   as the tile's own background, so the luminosity blend above greyed it; since
+   the favicon moved to ::after (blocks) the blend no longer reaches it. The
+   mono icons are grey already and keep their own invert filter. */
+.icon.tab.discarded:not(.icon-mono-light):not(.icon-mono-dark)::after,
+.icon.tab.discarded .iconoverlay:not(.icon-mono-light):not(.icon-mono-dark) {
+	filter: grayscale(1);
+}
 /* a sleeping tile the search does not match fades like any other (the rule
    above outranked .tab.search-faded); selected it stays at its 0.6 (above) */
 .icon.discarded.blocks.search-faded:not(.selected) {
