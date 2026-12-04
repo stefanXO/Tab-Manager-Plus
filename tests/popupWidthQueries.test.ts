@@ -45,3 +45,32 @@ test("the frame's fixed parts take the popup's width, not the viewport's", () =>
 	}
 	assert.match(readFileSync(new URL("../src/helpers/popup_size.ts", import.meta.url), "utf8"), /setProperty\("--popup-width"/);
 });
+
+// Above 100% browser zoom, or on a screen without the room, Chrome shows the
+// popup smaller than the page (at most 800x600 px of the screen) and puts the
+// page's scrollbars around the frame. The page has nothing to scroll: they
+// take no room, and the frame follows the viewport (frameWidth) (#297).
+test("the action popup's page shows no scrollbars of its own", () => {
+	const frame = read("layout/frame.css");
+	const at = frame.indexOf("html.action-popup {");
+	assert.ok(at > -1, "html.action-popup rule");
+	const rule = frame.slice(at, frame.indexOf("}", at));
+	assert.match(rule, /overflow: hidden;/);
+	assert.match(rule, /scrollbar-width: none;/);
+	assert.match(frame, /html\.action-popup::-webkit-scrollbar \{\s*display: none;/);
+	const size = readFileSync(new URL("../src/helpers/popup_size.ts", import.meta.url), "utf8");
+	assert.match(size, /classList\.add\("action-popup"\)/);
+	assert.match(size, /setProperty\("--popup-width", frameWidth\(/);
+});
+
+// The narrow bar's actions are a row of nine 2rem buttons that do not shrink:
+// 314px with gaps and edges. At 300% zoom Chrome shows the popup 266px wide,
+// and the row ran 44px out of the left edge (review of PR #321).
+test("the narrow action row wraps where it no longer fits", () => {
+	const narrow = read("layout/narrow.css");
+	const at = narrow.indexOf("@media (min-width: 100px) and (max-width: 313px) {");
+	assert.ok(at > -1, "the query under 314px");
+	const block = narrow.slice(at, narrow.indexOf("@media", at + 1));
+	assert.match(block, /\.window\.searchbox td\.two \{[^}]*flex-wrap: wrap;/);
+	assert.ok(block.includes("--searchbox-height: calc(2 * var(--bar-edge) + 3 * var(--bar-button) + 2 * var(--narrow-row-gap));"), "the bar is three rows tall");
+});

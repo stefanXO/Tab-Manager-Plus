@@ -15,6 +15,23 @@ html, body {
 	min-height: 400px;
 }
 
+/* Chrome's action popup (the class is set by src/helpers/popup_size.ts).
+   Chrome shows a popup at most 800x600 px of the screen, less where the
+   screen has no room: with browser zoom or high display scaling the page is
+   larger than that, and Chrome then puts a scrollbar of the page on each
+   short side, around the frame. Every screen is a fixed part of the frame
+   and scrolls inside it, so the page has nothing to scroll: its scrollbars
+   take no room. The page itself keeps the size the settings ask for (it is
+   what Chrome sizes the popup by); the frame follows the viewport through
+   --popup-width instead (#297). */
+html.action-popup {
+	overflow: hidden;
+	scrollbar-width: none;
+}
+html.action-popup::-webkit-scrollbar {
+	display: none;
+}
+
 /* The fixed parts of the frame are as wide as the popup: --popup-width, set
    in px on Chrome's action popup by src/helpers/popup_size.ts, else the
    viewport. Not 100% there: Chrome lays the popup out at 25px wide first on
