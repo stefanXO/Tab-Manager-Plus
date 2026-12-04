@@ -10,6 +10,7 @@
 - Tabs in incognito windows show their favicon again in Chrome. Sites you had only opened in an incognito window showed a blank page icon (#308)
 - Importing a sessions file no longer replaces a saved window you changed since the backup. The one from the file is added next to yours
 - Dragging a link, an image or text from a web page onto Tab Manager Plus no longer moves your selected tabs
+- The popup now fits at any browser zoom and on screens with high display scaling. Above 100% zoom the options button, the right side of your tabs and the buttons next to the search box were cut off, between two scrollbars that scrolled nothing (#297)
 
 7.0.0 (2026-10-09)
 =====
