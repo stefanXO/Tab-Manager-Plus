@@ -167,3 +167,10 @@ test("two requests at once open one window, and an imported hide option refreshe
 	const options = readFileSync(new URL("../src/popup/views/TabOptions.tsx", import.meta.url), "utf8");
 	assert.match(options, /"badge" in plan\.values \|\| "hideOwnWindow" in plan\.values/);
 });
+
+test("the pop-out window has no minimum height (a short window gets no page scrollbar)", () => {
+	const css = readFileSync(new URL("../css/layout/frame.css", import.meta.url), "utf8");
+	assert.match(css, /html\.popout-window, html\.popout-window body \{\s+min-height: 0;/);
+	const popup = readFileSync(new URL("../src/popup/popup.tsx", import.meta.url), "utf8");
+	assert.match(popup, /if \(window\.inPopout\) document\.documentElement\.classList\.add\("popout-window"\)/);
+});

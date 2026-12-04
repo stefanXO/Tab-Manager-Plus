@@ -27,6 +27,8 @@ window.inPopup = window.location.search.indexOf("?popup") > -1;
 window.inPanel = window.location.search.indexOf("?panel") > -1;
 // the pop-out window (the header's pop-out button): fills its window like the own tab
 window.inPopout = isPopoutSearch(window.location.search);
+// css/layout/frame.css: no minimum height in a window of its own
+if (window.inPopout) document.documentElement.classList.add("popout-window");
 window.extensionVersion = process.env.VERSION;
 
 

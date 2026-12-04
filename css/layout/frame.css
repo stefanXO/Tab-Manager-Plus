@@ -14,6 +14,12 @@ html, body {
 	min-width: min(450px, 100%);
 	min-height: 400px;
 }
+/* the pop-out window (the class is set by src/popup/popup.tsx) can be made
+   as short as its owner likes: with the popup's 400px minimum a shorter
+   window got a page scrollbar next to the list's own */
+html.popout-window, html.popout-window body {
+	min-height: 0;
+}
 
 /* Chrome's action popup (the class is set by src/helpers/popup_size.ts).
    Chrome shows a popup at most 800x600 px of the screen, less where the
