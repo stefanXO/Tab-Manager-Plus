@@ -9,8 +9,17 @@ let listening = false;
 
 // keeps the panel this far away from the screen edge
 const SCREEN_MARGIN = 8;
+// Firefox shows a panel at most about 26px narrower than the screen, and the
+// panel's own edge takes 10px of that: a wider page is cut off at the right
+const SCREEN_INSET_X = 40;
 // never shrink below this: a panel that is still being laid out can report tiny sizes
 const MIN_ROOM = 300;
+// In height the limit is lower: a small screen at high display scaling
+// (1366x768 at 250%) leaves about 240px under the toolbar, and the page was
+// left 600 high in a panel cut off there. The header, the bottom bar and a row
+// of tabs need about this much. The width keeps the higher limit: a panel that
+// opens to the left moves as it gets narrower, so its room depends on its width
+const MIN_ROOM_HEIGHT = 120;
 // the widest action popup Chrome shows
 const CHROME_POPUP_MAX_WIDTH = 800;
 // Chrome lays an action popup out 25px wide (less when zoomed) before every
@@ -37,6 +46,19 @@ export function frameWidth(requested : number, viewport : number) : number {
 	return Math.floor(viewport);
 }
 
+// Firefox: the popup's size capped to the room the screen has for it (0 while
+// the panel is not placed yet). Firefox keeps the panel at the page's size
+// even where that runs off the screen, and cuts it there.
+export function capToRoom(width : number, height : number, room : { width : number, height : number }) : { width : number, height : number, capped : boolean } {
+	let capped = false;
+	if (room.height >= MIN_ROOM_HEIGHT && room.height < height) {
+		height = room.height;
+		capped = true;
+	}
+	if (room.width >= MIN_ROOM) width = Math.min(width, room.width);
+	return { width, height, capped };
+}
+
 export function sizePopup(width : number, height : number) {
 	if (width > 0 && height > 0) ({ width, height } = clampPopupSize(width, height));
 	if (width > 0 && height > 0) requested = { width, height };
@@ -56,12 +78,7 @@ function apply() {
 		// Firefox keeps the panel at the page's size even where that runs off the
 		// screen (a short screen, or high display scaling), so the page has to fit
 		// the room between the panel's top and the bottom of the screen itself
-		const room = roomOnScreen();
-		if (room.height >= MIN_ROOM && room.height < height) {
-			height = room.height;
-			capped = true;
-		}
-		if (room.width >= MIN_ROOM) width = Math.min(width, room.width);
+		({ width, height, capped } = capToRoom(width, height, roomOnScreen()));
 	}
 
 	const body = document.body.style;
@@ -84,15 +101,18 @@ function apply() {
 		document.documentElement.classList.add("action-popup");
 	}
 	let minHeight = parseInt(body.height) || 0;
-	if (minHeight < 300) {
+	if (capped) {
+		// a min-height past the screen would undo the cap
+		minHeight = height;
+	} else if (minHeight < 300) {
 		minHeight = 400;
 	} else {
 		minHeight++;
 		if (minHeight > 600) minHeight = 600;
-		// a min-height past the screen would undo the cap
-		if (capped) minHeight = height;
 	}
 	body.minHeight = minHeight + "px";
+	// the stylesheet's 400px minimum of the page (css/layout/frame.css) too
+	document.documentElement.style.minHeight = capped ? minHeight + "px" : "";
 }
 
 // space from the popup's top-left corner to the bottom-right of the screen, in
@@ -101,9 +121,19 @@ function roomOnScreen() : { width : number, height : number } {
 	const win = window as Window & { mozInnerScreenX? : number, mozInnerScreenY? : number };
 	const scr = screen as Screen & { availLeft? : number, availTop? : number };
 	if (!win.mozInnerScreenY || !win.mozInnerScreenX) return { width: 0, height: 0 };
+	return roomFrom({ left: scr.availLeft || 0, top: scr.availTop || 0, width: scr.availWidth, height: scr.availHeight }, win.mozInnerScreenX, win.mozInnerScreenY);
+}
+
+// the room for a page whose top-left corner is at x, y on a screen with this
+// usable area. Sideways also never more than the screen's width less
+// SCREEN_INSET_X, wherever the panel is: that limit does not depend on the
+// panel's position, which moves when a panel that opens to the left gets
+// narrower (a margin taken off the position alone made the two chase each
+// other, down to a sliver)
+export function roomFrom(avail : { left : number, top : number, width : number, height : number }, x : number, y : number) : { width : number, height : number } {
 	return {
-		width: Math.floor((scr.availLeft || 0) + scr.availWidth - win.mozInnerScreenX - SCREEN_MARGIN),
-		height: Math.floor((scr.availTop || 0) + scr.availHeight - win.mozInnerScreenY - SCREEN_MARGIN),
+		width: Math.floor(Math.min(avail.left + avail.width - x - SCREEN_MARGIN, avail.width - SCREEN_INSET_X)),
+		height: Math.floor(avail.top + avail.height - y - SCREEN_MARGIN),
 	};
 }
 

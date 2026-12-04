@@ -1,9 +1,9 @@
 "use strict";
 
-// Unit tests for clampPopupSize and frameWidth in src/helpers/popup_size.ts.
+// Unit tests for clampPopupSize, frameWidth, capToRoom and roomFrom in src/helpers/popup_size.ts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clampPopupSize, frameWidth } from "../src/helpers/popup_size.ts";
+import { clampPopupSize, frameWidth, capToRoom, roomFrom } from "../src/helpers/popup_size.ts";
 
 test("the stored size stays in the options' range", () => {
 	assert.deepEqual(clampPopupSize(8, 600), { width: 450, height: 600 });
@@ -47,4 +47,39 @@ test("the frame ignores Chrome's sizing pass and a page that is not laid out", (
 	assert.equal(frameWidth(800, NaN), 800);
 	assert.equal(frameWidth(800, 99), 800);
 	assert.equal(frameWidth(800, 100), 100);
+});
+
+// Firefox keeps the panel at the page's size and cuts it at the screen's edge.
+test("the Firefox popup is capped to the room on the screen", () => {
+	assert.deepEqual(capToRoom(800, 600, { width: 1200, height: 435 }), { width: 800, height: 435, capped: true });
+	assert.deepEqual(capToRoom(800, 600, { width: 537, height: 700 }), { width: 537, height: 600, capped: false });
+	assert.deepEqual(capToRoom(800, 600, { width: 1200, height: 900 }), { width: 800, height: 600, capped: false });
+});
+
+test("a small screen at high display scaling still caps the Firefox popup", () => {
+	// 1366x768 at 250%: 546x307 CSS px, about 240 under the toolbar. The cap
+	// used to start at 300px of room, so the page stayed 600 high in a panel
+	// 247 high and the bottom bar was cut off (#297)
+	assert.deepEqual(capToRoom(800, 600, { width: 537, height: 239 }), { width: 537, height: 239, capped: true });
+	assert.deepEqual(capToRoom(450, 400, { width: 537, height: 239 }), { width: 450, height: 239, capped: true });
+});
+
+test("a panel that is not placed yet does not shrink the Firefox popup", () => {
+	assert.deepEqual(capToRoom(800, 600, { width: 0, height: 0 }), { width: 800, height: 600, capped: false });
+	assert.deepEqual(capToRoom(800, 600, { width: 40, height: 60 }), { width: 800, height: 600, capped: false });
+	// the width is not capped under 300px of room (it depends on the panel's own width)
+	assert.deepEqual(capToRoom(800, 600, { width: 223, height: 179 }), { width: 800, height: 179, capped: true });
+});
+
+test("the room for the Firefox popup runs from its corner to the screen's edge", () => {
+	// a 1920x1040 screen, the panel under the toolbar near the right edge
+	assert.deepEqual(roomFrom({ left: 0, top: 0, width: 1920, height: 1040 }, 1100, 90), { width: 812, height: 942 });
+	// a second monitor to the right
+	assert.deepEqual(roomFrom({ left: 1920, top: 0, width: 1280, height: 720 }, 2300, 90), { width: 892, height: 622 });
+});
+
+test("sideways the room is never more than Firefox gives a panel", () => {
+	// 1366x768 at 250%: 546x307 CSS px. Firefox shows the panel 520 wide at
+	// most, 510 of it for the page; the page was 537 wide and cut at the right
+	assert.deepEqual(roomFrom({ left: 0, top: 0, width: 546.4, height: 307.2 }, 1.4, 69), { width: 506, height: 230 });
 });
