@@ -4,9 +4,6 @@
 - "Open in own window" is also in the menu of the Tab Manager Plus icon (right click), and you can make it what the icon opens: the option "Open in own Tab by default" is now a choice between Popup, Own tab and Own window. While the window is open, a click on the icon brings it to the front
 - New option "Hide Tab Manager Plus's own window", on by default: a window that holds nothing but Tab Manager Plus (the pop-out window, or its own tab alone in a window) is left out of the list, of the tab count and of the number on the icon
 - "Minimize inactive windows" leaves small popup-type windows alone, and does not minimize your browser when one of them gets the focus
-
-7.0.1
-=====
 - Sleeping tabs show their favicon in grey again, as in 6.x, so you can tell at a glance which tabs the browser has put to sleep (#311)
 - Limit Tabs Per Window no longer pulls your windows apart. When the browser brought your tabs back (after a restart, or when you reopened a closed window), every tab could end up in a window of its own. Restored tabs and saved windows you open are now left where they are
 - Limit Tabs Per Window counts the tabs of the window a new tab opens in. It used to count the window that had the focus, so a new tab could be moved out of a small window, or stay in a full one
