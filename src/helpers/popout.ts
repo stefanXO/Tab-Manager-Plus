@@ -70,12 +70,21 @@ export function placeVisible(b : Bounds, displays : Bounds[]) : boolean {
 	return displays.some((d) => grip.left >= d.left && grip.left < d.left + d.width && grip.top >= d.top && grip.top < d.top + d.height);
 }
 
+// The monitors a saved place may be judged by: only a complete list. That is
+// what the system.display permission gives (Chrome, once granted). Without
+// it the popup knows the one monitor it is on, and a window saved on another
+// monitor that is still connected would look gone. So without the permission
+// (Firefox always) no list is used: the saved place is tried as it is, and
+// the browser and the page see to a place that is off every screen.
+export function monitorsToJudgeBy(permission : boolean | null, displays : Bounds[]) : Bounds[] {
+	return permission === true ? displays : [];
+}
+
 export interface PopoutCreate { width : number, height : number, left? : number, top? : number }
 
 // What the window is created with. `saved`: its bounds of last time (storage,
-// so anything). `displays`: the monitors known now, an empty list when none
-// is known (the worker without the popup and without the system.display
-// permission). A saved place that is not visible any more is dropped and the
+// so anything). `displays`: every monitor there is now, or an empty list
+// when they are not all known (monitorsToJudgeBy). A saved place that is not visible any more is dropped and the
 // browser places the window; the saved size stays, capped to the largest
 // display. With no display known the saved place is tried as it is: Chrome
 // refuses a place that is off every screen (open.ts then asks again without

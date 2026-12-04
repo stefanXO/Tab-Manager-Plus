@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { POPOUT_FRAME_HEIGHT, POPOUT_FRAME_WIDTH, isPopoutSearch, isPopoutUrl, fitToPopupSize, openMode, openModeSettings, placeVisible, popoutCreate, popoutSize, popoutUrl, pullOnScreen, visibleShare } from "../src/helpers/popout.ts";
+import { POPOUT_FRAME_HEIGHT, POPOUT_FRAME_WIDTH, isPopoutSearch, isPopoutUrl, fitToPopupSize, monitorsToJudgeBy, openMode, openModeSettings, placeVisible, popoutCreate, popoutSize, popoutUrl, pullOnScreen, visibleShare } from "../src/helpers/popout.ts";
 
 const PAGE = "chrome-extension://abcdefghijklmnop/popup.html";
 
@@ -145,4 +145,25 @@ test("a first-time window is resized so that its page is the popup size", () => 
 	assert.equal(fitToPopupSize({ width: 816, height: 640 }, { width: 900, height: 552 }, 1, 800, 600), null);
 	assert.equal(fitToPopupSize({ width: 816, height: 640 }, { width: 0, height: 0 }, 1, 800, 600), null);
 	assert.equal(fitToPopupSize({ width: 816, height: 640 }, { width: 816, height: 552 }, 0, 800, 600), null);
+});
+
+// ---- review of PR #322 ----
+test("a saved place is judged only by a complete monitor list", () => {
+	// with the monitor permission the list is every monitor
+	assert.deepEqual(monitorsToJudgeBy(true, [MAIN, SIDE]), [MAIN, SIDE]);
+	// without it (or in Firefox, null) the list is the popup's one monitor: not used
+	assert.deepEqual(monitorsToJudgeBy(false, [MAIN]), []);
+	assert.deepEqual(monitorsToJudgeBy(null, [MAIN]), []);
+	// so a window saved on the second monitor, opened from a popup on the first, keeps its place
+	const saved = { left: 2500, top: 300, width: 500, height: 700 };
+	assert.deepEqual(popoutCreate(saved, monitorsToJudgeBy(false, [MAIN]), 800, 600), saved);
+	assert.deepEqual(popoutCreate(saved, monitorsToJudgeBy(true, [MAIN]), 800, 600), { width: 500, height: 700 });
+});
+
+test("two requests at once open one window, and an imported hide option refreshes the badge", () => {
+	const open = readFileSync(new URL("../src/service_worker/ui/open.ts", import.meta.url), "utf8");
+	assert.match(open, /if \(!opening\) opening = showOrCreatePopout\(screen, sent\)\.finally/);
+	assert.match(open, /monitorsToJudgeBy\(own\.error \? false : own\.permission/);
+	const options = readFileSync(new URL("../src/popup/views/TabOptions.tsx", import.meta.url), "utf8");
+	assert.match(options, /"badge" in plan\.values \|\| "hideOwnWindow" in plan\.values/);
 });

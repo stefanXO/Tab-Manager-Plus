@@ -5,7 +5,7 @@ import {globalTabsActive, tabsActiveLoaded} from '@context';
 import {focusOnTabAndWindow} from "@background/tabs";
 import * as browser from 'webextension-polyfill';
 import {getSetting} from "@helpers/settings";
-import {isPopoutUrl, openMode, popoutCreate, popoutUrl} from "@helpers/popout";
+import {isPopoutUrl, monitorsToJudgeBy, openMode, popoutCreate, popoutUrl} from "@helpers/popout";
 import {chooseRestoreDisplays} from "@helpers/geometry";
 import {knownDisplays} from "@background/windows";
 import * as S from "@strings";
@@ -121,7 +121,15 @@ async function togglePopout() {
 // otherwise the browser places it. `screen` and `sent`: the popup's monitor
 // and display list, as for restoring a saved window (windows.ts
 // windowGeometry); from the icon or its menu the worker has only its own.
-export async function openPopout(screen? : IScreenBounds, sent? : IScreenBounds[]) {
+// Two requests at once (a double click on the icon) share one run: each on
+// its own would find no window yet and open one.
+let opening : Promise<void> | null = null;
+export function openPopout(screen? : IScreenBounds, sent? : IScreenBounds[]) : Promise<void> {
+	if (!opening) opening = showOrCreatePopout(screen, sent).finally(() => { opening = null; });
+	return opening;
+}
+
+async function showOrCreatePopout(screen? : IScreenBounds, sent? : IScreenBounds[]) {
 	const existing = await findPopout();
 	if (existing) {
 		await showWindow(existing.windowId);
@@ -129,7 +137,9 @@ export async function openPopout(screen? : IScreenBounds, sent? : IScreenBounds[
 	}
 	const url = popoutUrl(browser.runtime.getURL("popup.html"));
 	const saved = await getLocalStorage(S.popoutBounds, null);
-	const displays = chooseRestoreDisplays(sent, (await knownDisplays(screen)).displays).displays;
+	// judged only by a complete monitor list (helpers/popout.ts monitorsToJudgeBy)
+	const own = await knownDisplays(screen);
+	const displays = monitorsToJudgeBy(own.error ? false : own.permission, chooseRestoreDisplays(sent, own.displays).displays);
 	const place = popoutCreate(saved, displays, await getSetting("tabWidth"), await getSetting("tabHeight"));
 	try {
 		await browser.windows.create({url, type: "popup", focused: true, ...place});

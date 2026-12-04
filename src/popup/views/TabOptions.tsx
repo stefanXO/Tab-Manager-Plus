@@ -909,7 +909,8 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 		if (Object.keys(plan.values).length) {
 			await browser.storage.local.set(plan.values);
 			// what the worker only learns by being told
-			if ("badge" in plan.values) browser.runtime.sendMessage<ICommand>({ command: S.update_tab_count });
+			// (the badge counts with the list: without Tab Manager Plus's own window or with it)
+			if ("badge" in plan.values || "hideOwnWindow" in plan.values) browser.runtime.sendMessage<ICommand>({ command: S.update_tab_count });
 			if ("openInOwnTab" in plan.values || "openInOwnWindow" in plan.values) browser.runtime.sendMessage<ICommand>({ command: S.reload_popup_controls });
 			if (!IS_FIREFOX && ("showMonitors" in plan.values || "hideWindows" in plan.values)) await this.checkMonitorAccess();
 		}
