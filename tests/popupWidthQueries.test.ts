@@ -62,3 +62,15 @@ test("the action popup's page shows no scrollbars of its own", () => {
 	assert.match(size, /classList\.add\("action-popup"\)/);
 	assert.match(size, /setProperty\("--popup-width", frameWidth\(/);
 });
+
+// The narrow bar's actions are a row of nine 2rem buttons that do not shrink:
+// 314px with gaps and edges. At 300% zoom Chrome shows the popup 266px wide,
+// and the row ran 44px out of the left edge (review of PR #321).
+test("the narrow action row wraps where it no longer fits", () => {
+	const narrow = read("layout/narrow.css");
+	const at = narrow.indexOf("@media (min-width: 100px) and (max-width: 313px) {");
+	assert.ok(at > -1, "the query under 314px");
+	const block = narrow.slice(at, narrow.indexOf("@media", at + 1));
+	assert.match(block, /\.window\.searchbox td\.two \{[^}]*flex-wrap: wrap;/);
+	assert.ok(block.includes("--searchbox-height: calc(2 * var(--bar-edge) + 3 * var(--bar-button) + 2 * var(--narrow-row-gap));"), "the bar is three rows tall");
+});

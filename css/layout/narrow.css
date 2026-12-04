@@ -105,6 +105,19 @@
 		padding: 0.3rem 0 0 0;
 	}
 }
+/* Narrower than the row of actions (its nine buttons need 314px): a popup
+   at 300% browser zoom, where Chrome shows it 266px wide (#297). The row
+   wraps into a second one instead of running out of the left edge, and the
+   bar is a row taller. From 100px: see the top of this file. */
+@media (min-width: 100px) and (max-width: 313px) {
+	:root {
+		--searchbox-height: calc(2 * var(--bar-edge) + 3 * var(--bar-button) + 2 * var(--narrow-row-gap));
+	}
+	.window.searchbox td.two {
+		flex-wrap: wrap;
+		row-gap: var(--narrow-row-gap);
+	}
+}
 /* the options bottom bar: the labels go, the icons stay (the buttons keep
    their aria-label). From 100px: see the top of this file. */
 @media (min-width: 100px) and (max-width: 450px) {
