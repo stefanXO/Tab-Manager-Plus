@@ -1,3 +1,10 @@
+7.1.0
+=====
+- New pop-out button at the top of the popup, next to the options: it opens Tab Manager Plus in a small window of its own, which stays open while you switch tabs, so you can keep your tab list next to the browser. The window remembers its size and where you put it, and comes back onto the screen when that monitor is gone
+- "Open in own window" is also in the menu of the Tab Manager Plus icon (right click), and you can make it what the icon opens: the option "Open in own Tab by default" is now a choice between Popup, Own tab and Own window. While the window is open, a click on the icon brings it to the front
+- New option "Hide Tab Manager Plus's own window", on by default: a window that holds nothing but Tab Manager Plus (the pop-out window, or its own tab alone in a window) is left out of the list, of the tab count and of the number on the icon
+- "Minimize inactive windows" leaves small popup-type windows alone, and does not minimize your browser when one of them gets the focus
+
 7.0.1
 =====
 - Sleeping tabs show their favicon in grey again, as in 6.x, so you can tell at a glance which tabs the browser has put to sleep (#311)
