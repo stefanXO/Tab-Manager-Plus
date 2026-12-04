@@ -1,6 +1,6 @@
 ﻿"use strict";
 
-import {openPopup, openAsOwnTab, openSidebar} from "@ui/open";
+import {openPopup, openAsOwnTab, openPopout, openSidebar} from "@ui/open";
 import * as S from "@strings";
 import * as browser from 'webextension-polyfill';
 
@@ -10,6 +10,12 @@ export async function setupContextMenus() {
 	browser.contextMenus.create({
 		id: S.open_in_own_tab,
 		title: "📔 Open in own tab",
+		contexts: ["action"]
+	});
+
+	browser.contextMenus.create({
+		id: S.open_in_own_window,
+		title: "🪟 Open in own window",
 		contexts: ["action"]
 	});
 
@@ -29,11 +35,16 @@ export async function setupContextMenus() {
 		});
 	}
 
-	browser.contextMenus.create({
-		id: S.sep1,
-		type: "separator",
-		contexts: ["action"]
-	});
+	// the icon's menu shows six entries of an extension at most
+	// (ACTION_MENU_TOP_LEVEL_LIMIT). Firefox has the sidebar entry as well, so
+	// there the separator makes room: without this the last entry was cut off
+	if (!browser.sidebarAction) {
+		browser.contextMenus.create({
+			id: S.sep1,
+			type: "separator",
+			contexts: ["action"]
+		});
+	}
 
 	browser.contextMenus.create({
 		title: "😍 Support this extension",
@@ -124,6 +135,9 @@ async function contextListeners(info: browser.Menus.OnClickData, tab?: browser.T
 	switch (info.menuItemId) {
 		case S.open_in_own_tab:
 			await openAsOwnTab();
+			break;
+		case S.open_in_own_window:
+			await openPopout();
 			break;
 		case S.open_popup:
 			await openPopup();

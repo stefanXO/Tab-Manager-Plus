@@ -19,10 +19,12 @@ export const close_tabs = "close_tabs";
 export const open_saved_tabs = "open_saved_tabs";
 export const switch_to_previous_active_tab = "switch_to_previous_active_tab";
 export const refresh_windows = "refresh_windows";
+export const open_popout = "open_popout";
 
 // context menues
 export const open_in_own_tab = "open_in_own_tab";
 export const open_popup = "open_popup";
+export const open_in_own_window = "open_in_own_window";
 export const open_sidebar = "open_sidebar";
 export const sep1 = "sep1";
 export const support_menu = "support_menu";
@@ -44,4 +46,6 @@ export const windowLastActive = "windowLastActive";
 export const windowColors = "windowColors";
 export const windowNames = "windowNames";
 export const windowAge = "windowAge";
+// the pop-out window's place and size of last time (helpers/popout.ts)
+export const popoutBounds = "popoutBounds";
 export const sessions = "sessions";

@@ -1,0 +1,138 @@
+"use strict";
+
+import {usableBounds} from "./geometry.ts";
+import type {Bounds} from "./geometry.ts";
+
+// The pop-out window: Tab Manager Plus in a small window of its own (the
+// header's pop-out button), which stays open while you work with your tabs.
+// The same page as the popup and the own tab, told apart by its query.
+
+export const POPOUT_QUERY = "?popout=true";
+
+// the popup's size settings give the window's size; the action popup's own
+// limits (450..800 x 400..600) do not bind a window, but they are a sane size
+export const POPOUT_MIN_WIDTH = 450;
+export const POPOUT_MIN_HEIGHT = 400;
+// room for the window's own frame and title bar, so that the page inside is
+// about as large as the popup was (the real frame differs per system)
+export const POPOUT_FRAME_WIDTH = 16;
+export const POPOUT_FRAME_HEIGHT = 40;
+
+export function popoutUrl(page : string) : string {
+	return page + POPOUT_QUERY;
+}
+
+// is this tab the pop-out window's page? `page` is the extension's popup.html url
+export function isPopoutUrl(url : string | undefined, page : string) : boolean {
+	return !!url && url.startsWith(popoutUrl(page));
+}
+
+export function isPopoutSearch(search : string) : boolean {
+	return search.indexOf("?popout") === 0;
+}
+
+const whole = (value : unknown, fallback : number) : number => {
+	const v = typeof value === "number" && isFinite(value) ? Math.round(value) : fallback;
+	return v;
+};
+
+// the outer size of the pop-out window for the popup size of the settings
+export function popoutSize(tabWidth : unknown, tabHeight : unknown) : { width : number, height : number } {
+	return {
+		width: Math.max(POPOUT_MIN_WIDTH, whole(tabWidth, 800)) + POPOUT_FRAME_WIDTH,
+		height: Math.max(POPOUT_MIN_HEIGHT, whole(tabHeight, 600)) + POPOUT_FRAME_HEIGHT,
+	};
+}
+
+// ---- where the window was ----
+// The pop-out window remembers its place and size (the page saves them,
+// popup/popoutBounds.ts). It goes back there only while that place can still
+// be seen: a monitor may have been unplugged since.
+
+// the share (0..1) of the rectangle that lies on the displays; displays do not overlap
+export function visibleShare(b : Bounds, displays : Bounds[]) : number {
+	const area = b.width * b.height;
+	if (!(area > 0)) return 0;
+	let seen = 0;
+	for (const d of displays) {
+		const w = Math.min(b.left + b.width, d.left + d.width) - Math.max(b.left, d.left);
+		const h = Math.min(b.top + b.height, d.top + d.height) - Math.max(b.top, d.top);
+		if (w > 0 && h > 0) seen += w * h;
+	}
+	return Math.min(1, seen / area);
+}
+
+// can the window be seen and grabbed there? At least half of it on a display
+// (the browsers' own rule for a new window), and the middle of its title bar on one
+export function placeVisible(b : Bounds, displays : Bounds[]) : boolean {
+	if (visibleShare(b, displays) < 0.5) return false;
+	const grip = { left: b.left + b.width / 2, top: b.top + 10 };
+	return displays.some((d) => grip.left >= d.left && grip.left < d.left + d.width && grip.top >= d.top && grip.top < d.top + d.height);
+}
+
+export interface PopoutCreate { width : number, height : number, left? : number, top? : number }
+
+// What the window is created with. `saved`: its bounds of last time (storage,
+// so anything). `displays`: the monitors known now, an empty list when none
+// is known (the worker without the popup and without the system.display
+// permission). A saved place that is not visible any more is dropped and the
+// browser places the window; the saved size stays, capped to the largest
+// display. With no display known the saved place is tried as it is: Chrome
+// refuses a place that is off every screen (open.ts then asks again without
+// it), and the page pulls itself back onto its screen (popoutBounds.ts).
+export function popoutCreate(saved : unknown, displays : Bounds[], tabWidth : unknown, tabHeight : unknown) : PopoutCreate {
+	const fresh = popoutSize(tabWidth, tabHeight);
+	if (!saved || typeof saved !== "object" || !usableBounds(saved as Partial<Bounds>)) return fresh;
+	const b = saved as Bounds;
+	const box = { left: Math.round(b.left), top: Math.round(b.top), width: Math.round(b.width), height: Math.round(b.height) };
+	if (displays.length === 0) return box;
+	if (placeVisible(box, displays)) return box;
+	return {
+		width: Math.min(box.width, Math.max(...displays.map((d) => d.width))),
+		height: Math.min(box.height, Math.max(...displays.map((d) => d.height))),
+	};
+}
+
+// For the page itself, once it is open: is the window on the one screen the
+// page knows (window.screen)? If less than half of it is, where to put it:
+// the same size (capped), inside that screen. null: leave it.
+export function pullOnScreen(win : Bounds, screen : Bounds) : Bounds | null {
+	if (!usableBounds(win) || !(screen.width > 0 && screen.height > 0)) return null;
+	if (placeVisible(win, [screen])) return null;
+	const width = Math.min(win.width, screen.width), height = Math.min(win.height, screen.height);
+	return {
+		left: Math.round(Math.min(Math.max(win.left, screen.left), screen.left + screen.width - width)),
+		top: Math.round(Math.min(Math.max(win.top, screen.top), screen.top + screen.height - height)),
+		width: Math.round(width), height: Math.round(height),
+	};
+}
+
+// A window opened for the first time (nothing remembered) is created at the
+// popup size plus a guessed frame, and the frame differs a lot: Chrome on
+// macOS gives a popup-type window a title bar and an address bar, 88 px
+// together, Windows about 35. So the page measures its real frame once and
+// asks for the size that makes the page itself as large as the popup is set
+// to. `win`: the window's outer size; `inner`: the page's viewport in CSS px;
+// `zoom`: the page zoom (the viewport times the zoom is its size on screen).
+// null: it fits already, or the numbers make no sense.
+export function fitToPopupSize(win : { width : number, height : number }, inner : { width : number, height : number }, zoom : number, tabWidth : unknown, tabHeight : unknown) : { width : number, height : number } | null {
+	if (!(zoom > 0) || !(inner.width > 0 && inner.height > 0)) return null;
+	const frameW = win.width - inner.width * zoom, frameH = win.height - inner.height * zoom;
+	if (!(frameW >= 0 && frameW <= 120 && frameH >= 0 && frameH <= 250)) return null;
+	const want = popoutSize(tabWidth, tabHeight);
+	const width = Math.round(want.width - POPOUT_FRAME_WIDTH + frameW), height = Math.round(want.height - POPOUT_FRAME_HEIGHT + frameH);
+	if (Math.abs(width - win.width) <= 2 && Math.abs(height - win.height) <= 2) return null;
+	return { width, height };
+}
+
+// ---- what the toolbar icon opens ----
+// Two stored switches (openInOwnTab is as old as 5.x, openInOwnWindow came
+// with the pop-out window); the options show them as one choice. Both on
+// cannot be chosen there; a settings file may say so: the window wins.
+export type OpenMode = "popup" | "tab" | "window";
+export function openMode(openInOwnTab : unknown, openInOwnWindow : unknown) : OpenMode {
+	return openInOwnWindow === true ? "window" : openInOwnTab === true ? "tab" : "popup";
+}
+export function openModeSettings(mode : OpenMode) : { openInOwnTab : boolean, openInOwnWindow : boolean } {
+	return { openInOwnTab: mode === "tab", openInOwnWindow: mode === "window" };
+}

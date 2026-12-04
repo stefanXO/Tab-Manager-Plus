@@ -6,7 +6,7 @@ import { focusOnWindow, focusOnWindowDelayed, createWindowWithTabs, createWindow
 import { hashcode } from "@helpers/windows";
 import { workerVersion } from "@helpers/workerVersion";
 import { getLocalStorageMap, setLocalStorageMap, serialized } from "@helpers/storage";
-import { setupPopup } from "@ui/open";
+import { setupPopup, openPopout } from "@ui/open";
 import { updateTabCount, discardTabs, moveTabsToWindow, closeTabs, focusOnTabAndWindow, focusOnTabAndWindowDelayed, openSavedTabs } from "@background/tabs";
 import * as browser from 'webextension-polyfill';
 import { ICommand } from '@types';
@@ -36,6 +36,8 @@ function dispatch(request : ICommand) : Promise<unknown> | void {
 	switch (request.command) {
 		case S.reload_popup_controls:
 			return setupPopup();
+		case S.open_popout:
+			return openPopout(request.screen, request.displays);
 		case S.update_tab_count:
 			return updateTabCount();
 		case S.discard_tabs:

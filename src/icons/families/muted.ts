@@ -352,6 +352,15 @@ export const family : IconFamily = {
 			// a light edge along the handle keeps it metal: darker than D so it holds on white
 			line("M3.2 11.7L8.6 6.3", "steel", 0.8),
 		] },
+		"popout": { parts: [
+			// out of the popup into a window of its own: a window, its top right
+			// corner open, and an arrow leaving through it
+			fill("M2.7 4h5.3v3.5a1.2 1.2 0 0 0 1.2 1.2H12.5v4.6a1.2 1.2 0 0 1 -1.2 1.2H2.7a1.2 1.2 0 0 1 -1.2 -1.2V5.2a1.2 1.2 0 0 1 1.2 -1.2z", "white"),
+			fill("M2.7 4H7V6.5H1.5V5.2a1.2 1.2 0 0 1 1.2 -1.2z", "steel"),
+			ink("M7.5 4H2.7a1.2 1.2 0 0 0 -1.2 1.2v8.1a1.2 1.2 0 0 0 1.2 1.2h8.6a1.2 1.2 0 0 0 1.2 -1.2V9"),
+			line("M8 8.5L14 2.5M9.8 2.2H14.3V6.7", "ink", 2.4),
+			line("M8 8.5L14 2.5M9.8 2.2H14.3V6.7", "blue-soft", 1.2),
+		] },
 		"rate": { parts: [
 			fill(HEART, "coral"),
 			line("M3.5 6.6C3.5 5.3 4.3 4.5 5.4 4.4", "white", 1, 0.7),
@@ -483,6 +492,11 @@ export const family : IconFamily = {
 			fill(rr(8.5, 0.5, 7, 6, 3), "coral"),
 			line("M11.3 2.5L12.5 1.6V5.4", "white", 1.4),
 			ink(rr(8.5, 0.5, 7, 6, 3), 0.9),
+		] },
+		"hide-own-window": { parts: [
+			// a window left out of the list: the plain window of "new", struck through like the eye of "filter-on"
+			fill(WIN, "white"), fill(WIN_BAR, "steel"), ink(WIN), ink("M1.5 5.5H14.5", 0.8),
+			line(STRIKE, "ink", 2.4), line(STRIKE, "coral", 1.2),
 		] },
 		"own-tab": { parts: [
 			// a browser window with a steel tab strip; its active tab, soft blue like the

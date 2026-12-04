@@ -16,6 +16,8 @@ export interface ITabOptions {
 	tabactions: boolean,
 	tabCard: boolean,
 	windowCard: boolean,
+	hideOwnWindow: boolean,
+	openInOwnWindow: boolean,
 	windowTitles: boolean,
 	sessions: ISavedSession[],
 	// the open windows and tabs, for the debug export's note

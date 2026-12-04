@@ -58,6 +58,7 @@ export const SETTING_RULES : { [K in keyof Settings] : SettingRule } = {
 	tabactions: { label: "Show action buttons" },
 	badge: { label: "Count Tabs" },
 	openInOwnTab: { label: "Open in own Tab by default" },
+	openInOwnWindow: { label: "Open in own window by default" },
 	compact: { label: "Compact mode" },
 	theme: { label: "Theme", choices: ["system", "light", "dark"] },
 	sessionsFeature: { label: "Save Windows for Later" },
@@ -67,6 +68,7 @@ export const SETTING_RULES : { [K in keyof Settings] : SettingRule } = {
 	"filter-tabs": { label: "Hide non-matching tabs" },
 	tabCard: { label: "Tab info on hover" },
 	windowCard: { label: "Window info on hover" },
+	hideOwnWindow: { label: "Hide Tab Manager Plus's own window" },
 };
 
 const NEEDS_PERMISSION = "needs permission, turn it on in the options";

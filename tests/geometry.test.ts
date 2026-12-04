@@ -220,6 +220,15 @@ describe("windowsToMinimize", () => {
 		assert.deepEqual(windowsToMinimize(1, windows, [left]), [2, 3]);
 	});
 
+	test("the pop-out window (a popup-type window) is left alone, and minimizes nothing", () => {
+		const windows = [w(1, 10, 10), w(2, 100, 50), { ...w(3, 500, 300), type: "popup" }];
+		assert.deepEqual(windowsToMinimize(1, windows, [left]), [2]);
+		assert.deepEqual(windowsToMinimize(3, windows, [left]), []);
+		// Firefox: no displays
+		assert.deepEqual(windowsToMinimize(1, windows, null), [2]);
+		assert.deepEqual(windowsToMinimize(3, windows, null), []);
+	});
+
 	test("leaves windows on other displays alone", () => {
 		const windows = [w(1, 10, 10), w(2, 2000, 10), w(3, 300, 300)];
 		assert.deepEqual(windowsToMinimize(1, windows, [left, right]), [3]);

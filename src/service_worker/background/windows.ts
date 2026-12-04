@@ -234,7 +234,7 @@ async function windowGeometry(saved : browser.Windows.Window, screen? : IScreenB
 // the popup is on (first in the list, so it is the fallback target). A failed
 // query (no system.display in the worker) is logged and leaves the popup's
 // monitor; the restore then goes by the popup's list.
-async function knownDisplays(screen? : IScreenBounds) : Promise<{ displays : IScreenBounds[], info : chrome.system.display.DisplayUnitInfo[], permission : boolean | null, error? : string }> {
+export async function knownDisplays(screen? : IScreenBounds) : Promise<{ displays : IScreenBounds[], info : chrome.system.display.DisplayUnitInfo[], permission : boolean | null, error? : string }> {
 	if (IS_FIREFOX) {
 		return { displays: knownDisplayList(screen, []), info: [], permission: null };
 	} else {

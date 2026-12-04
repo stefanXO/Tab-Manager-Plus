@@ -18,6 +18,8 @@ import {restoreDisplays} from "../restoreDisplays";
 import {getShortcuts} from "@helpers/shortcuts";
 import {applyTheme, Theme} from "@helpers/theme";
 import type {IconName} from "@icons/types";
+import {openMode, openModeSettings} from "@helpers/popout";
+import type {OpenMode} from "@helpers/popout";
 import * as S from "@strings";
 import {ActionOption, ChoiceOption, NumberOption, OptionsBox, OptionsRow, SwitchOption} from "./options";
 import {Description, OptionIcon, OptionTitle} from "./options/shared";
@@ -39,6 +41,7 @@ const HELP = {
 	windowTitles: "Enables/disables window titles. Default : on",
 	tabCard: "Shows a card with a tab's title, address and details while the mouse is over it. Default : on",
 	windowCard: "Shows a card with a window's tabs, sites and place on the screen while the mouse is over it. Default : on",
+	hideOwnWindow: "Leaves a window out of the list when Tab Manager Plus is the only tab in it. Default : on",
 	supportLinks: "Shows the Donate and Rate buttons at the top of the popup. Default : on",
 	sessions: "Allows you to save/restore windows into sessions. ( Tab History will be lost ) Default : on",
 	exportSessions: "Allows you to export your saved windows to an external sessions file",
@@ -46,7 +49,7 @@ const HELP = {
 	exportSettings: "Allows you to export your Tab Manager Plus settings to an external settings file. Saved windows, window names and colors are not part of it",
 	importSettings: "Allows you to restore your settings from an external settings file. Ones that need a browser permission have to be turned on here first",
 	badge: "Shows the number of open tabs on the Tab Manager icon. Default : on",
-	openInOwnTab: "Open the Tab Manager by default in own tab, or as a popup?",
+	openInOwnTab: "What a click on the Tab Manager Plus icon opens: the popup, its own tab, or its own small window. Default : popup",
 	hide: "Automatically minimizes inactive browser windows. Default : off",
 	monitors: "Lets the window card's map show every monitor, not just the one this popup is on. Recommended : on",
 	popupSize: "The size of the popup, at most 800x600 (a browser limit). Default : 800x600",
@@ -66,11 +69,16 @@ type HelpKey = keyof typeof HELP;
 
 // The settings the options screen changes through store(); the on/off ones
 // through toggle().
-type SwitchSetting = "animations" | "windowTitles" | "supportLinks" | "compact" | "tabactions" | "badge" | "openInOwnTab" | "sessionsFeature" | "hideWindows" | "tabCard" | "windowCard";
+type SwitchSetting = "animations" | "windowTitles" | "supportLinks" | "compact" | "tabactions" | "badge" | "openInOwnTab" | "sessionsFeature" | "hideWindows" | "tabCard" | "windowCard" | "hideOwnWindow" | "openInOwnWindow";
 type OptionSetting = SwitchSetting | "theme" | "tabLimit" | "tabWidth" | "tabHeight";
 
 // each choice's icon: the system theme, a sun, a moon (the last two are
 // optional in an icon family: without them the choice is just its label)
+const OPEN_CHOICES : readonly { value : OpenMode, label : string }[] = [
+	{ value: "popup", label: "Popup" },
+	{ value: "tab", label: "Own tab" },
+	{ value: "window", label: "Own window" }
+];
 const THEME_CHOICES : readonly { value : Theme, label : string, icon : IconName }[] = [
 	{ value: "system", label: "System", icon: "theme" },
 	{ value: "light", label: "Light", icon: "theme-light" },
@@ -200,7 +208,8 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 					<div className="option-description">
 						You can resize the popup here up to a maximum size of 800x600. This limitation is a browser limitation, and we cannot display a bigger popup due to
 						this. If you want to have a better overview, instead you can right click on the Tab Manager Plus icon, and `open in own tab`. This will open the Tab
-						Manager in a new tab.
+						Manager in a new tab. `Open in own window` (or the pop-out button at the top of the popup) opens it in a small window of its own, which you
+						can resize and keep next to your browser; it starts at the size set here.
 					</div>
 					<OptionsRow>
 						<NumberOption
@@ -392,18 +401,33 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 						description="Shows you the number of open tabs over the Tab Manager icon in the top right of your browser."
 						notes={["By default: enabled"]}
 					/>
-					<SwitchOption
+					<ChoiceOption
 						id="openinowntab_mode"
 						help={this.help("openInOwnTab")}
 						icon="own-tab"
-						label="Open in own Tab by default"
-						checked={p.openInOwnTab}
-						onChange={this.toggleOpenInOwnTab}
-						description="Opens the Tab Manager in own tab by default, instead of the popup."
-						notes={["By default: disabled"]}
+						label="The icon opens"
+						value={openMode(p.openInOwnTab, p.openInOwnWindow)}
+						choices={OPEN_CHOICES}
+						onChange={this.changeOpenMode}
+						description="What a click on the Tab Manager Plus icon opens: the popup, Tab Manager Plus in its own tab, or in its own small window that stays open next to your browser. While the own tab or the own window is open, a click on the icon brings it to the front."
+						notes={["By default: popup"]}
 					/>
 				</OptionsBox>
 				<OptionsBox title="Window settings">
+					<SwitchOption
+						id="hide_own_window"
+						help={this.help("hideOwnWindow")}
+						icon="hide-own-window"
+						label="Hide Tab Manager Plus's own window"
+						checked={p.hideOwnWindow}
+						onChange={async () => {
+							await this.toggle("hideOwnWindow", "hideOwnWindow");
+							// the toolbar badge counts with the list
+							browser.runtime.sendMessage<ICommand>({command: S.update_tab_count});
+						}}
+						description="A window whose only tab is Tab Manager Plus (the pop-out window, or its own tab alone in a window) is left out of the list and of the tab count."
+						notes={["By default: enabled"]}
+					/>
 					{/* Firefox has no system.display: it keeps one window active on all monitors together */}
 					<SwitchOption
 						id="auto_hide"
@@ -629,8 +653,12 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 		await this.toggle("badge", "badge");
 		browser.runtime.sendMessage<ICommand>({command: S.update_tab_count});
 	}
-	toggleOpenInOwnTab = async () => {
-		await this.toggle("openInOwnTab", "openInOwnTab");
+	// one choice, two stored switches (helpers/popout.ts openMode)
+	changeOpenMode = async (mode : OpenMode) => {
+		const values = openModeSettings(mode);
+		await this.store("openInOwnTab", values.openInOwnTab);
+		await this.store("openInOwnWindow", values.openInOwnWindow);
+		this.showHelp("openInOwnTab");
 		browser.runtime.sendMessage<ICommand>({ command: S.reload_popup_controls });
 	}
 	toggleSessions = async () => {
@@ -882,7 +910,7 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 			await browser.storage.local.set(plan.values);
 			// what the worker only learns by being told
 			if ("badge" in plan.values) browser.runtime.sendMessage<ICommand>({ command: S.update_tab_count });
-			if ("openInOwnTab" in plan.values) browser.runtime.sendMessage<ICommand>({ command: S.reload_popup_controls });
+			if ("openInOwnTab" in plan.values || "openInOwnWindow" in plan.values) browser.runtime.sendMessage<ICommand>({ command: S.reload_popup_controls });
 			if (!IS_FIREFOX && ("showMonitors" in plan.values || "hideWindows" in plan.values)) await this.checkMonitorAccess();
 		}
 		return { text: settingsSummary(plan), worked: settingsWorked(plan) };

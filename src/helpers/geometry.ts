@@ -213,9 +213,15 @@ export function windowsToMinimize(
 ) : number[] {
 	const target = windows.find((w) => w.id === targetId);
 	if (!target) return [];
-	const others = windows.filter((w) => w.id !== targetId && typeof w.id === "number" && w.state !== "minimized");
+	// Only browser windows take part. A popup-type window (Tab Manager Plus's
+	// pop-out window, a devtools window) getting the focus minimizes nothing,
+	// and is never minimized: the pop-out window is there to stay next to
+	// the browser
+	const normal = (w : { type? : string }) => !w.type || w.type === "normal";
+	if (!normal(target)) return [];
+	const others = windows.filter((w) => w.id !== targetId && typeof w.id === "number" && w.state !== "minimized" && normal(w));
 	if (displays === null) {
-		return others.filter((w) => !w.type || w.type === "normal").map((w) => w.id);
+		return others.map((w) => w.id);
 	}
 	const hasPosition = (w : { left? : number, top? : number }) : w is { left : number, top : number } =>
 		typeof w.left === "number" && typeof w.top === "number";

@@ -3,6 +3,8 @@
 import {migrated} from '@helpers/migrate';
 import {readBootCache} from "@helpers/settings";
 import {sizePopup} from "@helpers/popup_size";
+import {isPopoutSearch, isPopoutUrl} from "@helpers/popout";
+import {watchPopoutBounds} from "./popoutBounds";
 import {applyTheme, readTheme} from "@helpers/theme";
 import {fetchBootData} from "./boot";
 import * as browser from 'webextension-polyfill';
@@ -15,6 +17,7 @@ declare global {
 	interface Window {
 		inPopup: boolean;
 		inPanel: boolean;
+		inPopout: boolean;
 		optionPage: boolean;
 		extensionVersion: string;
 	}
@@ -22,6 +25,8 @@ declare global {
 
 window.inPopup = window.location.search.indexOf("?popup") > -1;
 window.inPanel = window.location.search.indexOf("?panel") > -1;
+// the pop-out window (the header's pop-out button): fills its window like the own tab
+window.inPopout = isPopoutSearch(window.location.search);
 window.extensionVersion = process.env.VERSION;
 
 
@@ -32,7 +37,16 @@ async function switchToOwnTab() : Promise<boolean> {
 	const own = tabs
 		.filter((tab) => (tab.url || tab.pendingUrl || "") === page)
 		.sort((a, b) => (a.windowId === current.id ? 0 : 1) - (b.windowId === current.id ? 0 : 1))[0];
-	if (!own) return false;
+	if (!own) {
+		// no own tab, but the pop-out window is open somewhere: it comes to
+		// the front instead of this popup
+		const popout = tabs.find((tab) => isPopoutUrl(tab.url || tab.pendingUrl, page));
+		if (!popout) return false;
+		const win = await browser.windows.get(popout.windowId);
+		if (win.state === "minimized") await browser.windows.update(popout.windowId, {state: "normal"});
+		await browser.windows.update(popout.windowId, {focused: true});
+		return true;
+	}
 	await browser.windows.update(own.windowId, {focused: true});
 	await browser.tabs.update(own.id, {active: true});
 	return true;
@@ -85,6 +99,8 @@ async function loadApp() {
 		}
 		applyTheme(boot.settings.theme);
 		if (window.inPopup) sizePopup(boot.settings.tabWidth, boot.settings.tabHeight);
+
+		if (window.inPopout) watchPopoutBounds(boot.settings.tabWidth, boot.settings.tabHeight);
 
 		const container = document.getElementById('TMP');
 		const root = createRoot(container!);

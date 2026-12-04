@@ -27,6 +27,8 @@ export interface ITabManagerState {
 	tabactions: boolean,
 	tabCard: boolean,
 	windowCard: boolean,
+	hideOwnWindow: boolean,
+	openInOwnWindow: boolean,
 	windowTitles: boolean,
 
 	windows: browser.Windows.Window[],

@@ -24,7 +24,8 @@ import {sizePopup, popupScreen} from "@helpers/popup_size";
 import {restoreDisplays} from "../restoreDisplays";
 import {scheduleWorkerCheck, requiredWorkerVersion, staleWorkerText} from "../workerCheck";
 import {applyTheme, nextTheme} from "@helpers/theme";
-import {actionHelp, trashKeys, newWindowKeys, newWindowLabel, newWindowHelp, themeHelp, themeLabel} from "../actionHelp";
+import {shownWindows} from "@helpers/ownWindow";
+import {actionHelp, trashKeys, newWindowKeys, newWindowLabel, newWindowHelp, themeHelp, themeLabel, POPOUT_LABEL, POPOUT_HELP} from "../actionHelp";
 import {StatsLayer, StatsSource} from "./StatsLayer";
 import {escapeClosedCard} from "../statsHover";
 import {escapeKey} from "../escapeKey";
@@ -246,6 +247,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			tabactions: tabactions,
 			tabCard: s.tabCard,
 			windowCard: s.windowCard,
+			hideOwnWindow: s.hideOwnWindow,
+			openInOwnWindow: s.openInOwnWindow,
 			badge: badge,
 			hideWindows: hideWindows,
 			sessionsFeature: sessionsFeature,
@@ -398,7 +401,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			animations: st.animations, windowTitles: st.windowTitles, tabactions: st.tabactions, badge: st.badge,
 			openInOwnTab: st.openInOwnTab, compact: st.compact, theme: st.theme, sessionsFeature: st.sessionsFeature,
 			hideWindows: st.hideWindows, supportLinks: st.supportLinks, "filter-tabs": st.filterTabs,
-			tabCard: st.tabCard, windowCard: st.windowCard
+			tabCard: st.tabCard, windowCard: st.windowCard, hideOwnWindow: st.hideOwnWindow, openInOwnWindow: st.openInOwnWindow
 		};
 	}
 
@@ -419,16 +422,22 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			tabactions: s.tabactions,
 			tabCard: s.tabCard,
 			windowCard: s.windowCard,
+			hideOwnWindow: s.hideOwnWindow,
+			openInOwnWindow: s.openInOwnWindow,
 			badge: s.badge,
 			hideWindows: s.hideWindows,
 			sessionsFeature: s.sessionsFeature,
 			supportLinks: s.supportLinks,
 			filterTabs: s["filter-tabs"]
 		});
+		// the list with or without Tab Manager Plus's own window (hideOwnWindow)
+		this.update();
 	}
 
 	setSetting<K extends keyof ISettings>(key : K, value : ISettings[K]) {
 		this.setState({ [key]: value } as Pick<ITabManagerState, K>, () => {
+			// the list is built without Tab Manager Plus's own window, or with it (windowState)
+			if (key === "hideOwnWindow") this.update();
 			// keep the synchronous boot cache current for the next open
 			writeBootCache({ tabWidth: this.state.tabWidth, tabHeight: this.state.tabHeight, theme: this.state.theme, layout: this.state.layout, compact: this.state.compact });
 		});
@@ -726,6 +735,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						tabactions={this.state.tabactions}
 						tabCard={this.state.tabCard}
 						windowCard={this.state.windowCard}
+						hideOwnWindow={this.state.hideOwnWindow}
+						openInOwnWindow={this.state.openInOwnWindow}
 						badge={this.state.badge}
 						hideWindows={this.state.hideWindows}
 						sessionsFeature={this.state.sessionsFeature}
@@ -735,9 +746,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						tabCount={this.state.tabCount}
 					/>
 				</div>}
-				<div className="window top" ref={this.topHoverRef}>
-					{/* right to left: options, theme, rate, donate (actions.css); the
-					    supportLinks setting hides only donate and rate */}
+				<div className={"window top" + (window.inPopup ? " has-popout" : "")} ref={this.topHoverRef}>
+					{/* right to left: options, pop-out (in the popup only), theme, rate,
+					    donate (actions.css); the supportLinks setting hides only donate and rate */}
 					{this.state.supportLinks && <div
 						className="icon windowaction donate"
 						role="button"
@@ -763,6 +774,14 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						{...actionHelp(themeHelp(this.state.theme))}
 						onClick={this.cycleTheme}
 					/>
+					{window.inPopup && <div
+						className="icon windowaction popout"
+						role="button"
+						{...ACTION_BUTTON}
+						aria-label={POPOUT_LABEL}
+						{...actionHelp(POPOUT_HELP)}
+						onClick={this.popOut}
+					/>}
 					<div
 						className="icon windowaction options"
 						role="button"
@@ -1630,6 +1649,15 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	optionsHelp(optionsActive : boolean) : string {
 		return optionsActive ? "Close the options\nBack to your tabs" : "Options\nThe settings of Tab Manager Plus";
 	}
+	// The header's pop-out button: the service worker opens the window (it
+	// outlives this popup, which closes as the new window takes the focus)
+	popOut = async () => {
+		// with this popup's monitor and display list: the window goes back to
+		// where it was only while that place is on one of them
+		await browser.runtime.sendMessage<ICommand>({ command: S.open_popout, screen: popupScreen(), displays: await restoreDisplays() });
+		window.close();
+	};
+
 	// The header's theme button: System -> Light -> Dark, the same setting as
 	// the options' Theme choice (TabOptions.changeTheme), applied at once
 	cycleTheme = async () => {
@@ -1680,7 +1708,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// Fills the id maps from a sorted window list and returns the state that
 	// describes it. Used by update() and, through the constructor, for the
 	// first render.
-	windowState(windows : browser.Windows.Window[]) : Pick<ITabManagerState, "windows" | "lastOpenWindow" | "tabCount"> {
+	windowState(all : browser.Windows.Window[]) : Pick<ITabManagerState, "windows" | "lastOpenWindow" | "tabCount"> {
+		// without Tab Manager Plus's own window (the pop-out window, an own tab
+		// alone in a window) while "Hide Tab Manager Plus's own window" is on
+		const windows = shownWindows(all, browser.runtime.getURL("popup.html"), this.state.hideOwnWindow);
 		this.state.windowsbyid.clear();
 		this.state.tabsbyid.clear();
 		let tabCount = 0;

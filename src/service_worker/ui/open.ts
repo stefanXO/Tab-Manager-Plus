@@ -5,14 +5,19 @@ import {globalTabsActive, tabsActiveLoaded} from '@context';
 import {focusOnTabAndWindow} from "@background/tabs";
 import * as browser from 'webextension-polyfill';
 import {getSetting} from "@helpers/settings";
+import {isPopoutUrl, openMode, popoutCreate, popoutUrl} from "@helpers/popout";
+import {chooseRestoreDisplays} from "@helpers/geometry";
+import {knownDisplays} from "@background/windows";
+import * as S from "@strings";
+import {IScreenBounds} from "@types";
 
 export async function openSidebar() {
 	await browser.sidebarAction.open();
 }
 
 export async function openPopup() {
-	const openInOwnTab : boolean = await getSetting("openInOwnTab");
-	if (openInOwnTab) {
+	// own tab or own window by default: the icon has no popup, set it for this once
+	if (await iconMode() !== "popup") {
 		await browser.action.setPopup({popup: "popup.html?popup=true"});
 		await browser.action.openPopup();
 		await browser.action.setPopup({popup: ""});
@@ -39,6 +44,8 @@ export async function openAsOwnTab() {
 	const current = await browser.windows.getLastFocused();
 	const existing = tabs
 		.filter((tab) => (tab.url || tab.pendingUrl || "").startsWith(popup_page))
+		// the pop-out window is not an own tab (it is looked for below)
+		.filter((tab) => !isPopoutUrl(tab.url || tab.pendingUrl, popup_page))
 		.sort((a, b) => (a.windowId === current.id ? 0 : 1) - (b.windowId === current.id ? 0 : 1))[0];
 
 	if (existing) {
@@ -50,7 +57,89 @@ export async function openAsOwnTab() {
 		}
 		return;
 	}
+	// no own tab, but the pop-out window is open somewhere: that one comes to the front
+	const popout = tabs.find((tab) => isPopoutUrl(tab.url || tab.pendingUrl, popup_page));
+	if (popout) {
+		await showWindow(popout.windowId);
+		return;
+	}
 	await browser.tabs.create({url: "popup.html"});
+}
+
+// what the toolbar icon opens (helpers/popout.ts openMode)
+async function iconMode() {
+	return openMode(await getSetting("openInOwnTab"), await getSetting("openInOwnWindow"));
+}
+
+// a click on the toolbar icon while it has no popup: the own tab or the pop-out window
+async function iconClicked() {
+	if (await iconMode() === "window") await togglePopout();
+	else await openAsOwnTab();
+}
+
+// to the front, also from the taskbar
+async function showWindow(windowId : number) {
+	const win = await browser.windows.get(windowId).catch(() => undefined);
+	if (win && win.state === "minimized") await browser.windows.update(windowId, {state: "normal"});
+	await browser.windows.update(windowId, {focused: true});
+}
+
+async function findPopout() : Promise<browser.Tabs.Tab | undefined> {
+	const popup_page = browser.runtime.getURL("popup.html");
+	return (await browser.tabs.query({})).find((tab) => isPopoutUrl(tab.url || tab.pendingUrl, popup_page));
+}
+
+// "Own window" as what the icon opens: a click opens the pop-out window or
+// brings it to the front; a click while it has the focus goes back to the
+// browser window you came from
+async function togglePopout() {
+	const existing = await findPopout();
+	if (existing) {
+		const win = await browser.windows.get(existing.windowId).catch(() => undefined);
+		if (win && win.focused) {
+			// the browser window that had the focus before it (windowAge: the
+			// worker's list of windows, last focused first)
+			const age = await getLocalStorage(S.windowAge, []);
+			const open = new Set((await browser.windows.getAll({windowTypes: ["normal"]})).map((w) => w.id));
+			const back = (age instanceof Array ? age : []).find((id : number) => id !== existing.windowId && open.has(id));
+			if (back !== undefined) {
+				await showWindow(back);
+				return;
+			}
+		}
+		await showWindow(existing.windowId);
+		return;
+	}
+	await openPopout();
+}
+
+// The header's pop-out button: Tab Manager Plus in a small window of its own
+// (type popup: no tab strip, no address bar), as large as the popup is set to.
+// One at a time: a second click brings the open one to the front.
+// It opens where it was last time, at the size it had, while that place can
+// still be seen on the monitors there are now (a monitor may be gone);
+// otherwise the browser places it. `screen` and `sent`: the popup's monitor
+// and display list, as for restoring a saved window (windows.ts
+// windowGeometry); from the icon or its menu the worker has only its own.
+export async function openPopout(screen? : IScreenBounds, sent? : IScreenBounds[]) {
+	const existing = await findPopout();
+	if (existing) {
+		await showWindow(existing.windowId);
+		return;
+	}
+	const url = popoutUrl(browser.runtime.getURL("popup.html"));
+	const saved = await getLocalStorage(S.popoutBounds, null);
+	const displays = chooseRestoreDisplays(sent, (await knownDisplays(screen)).displays).displays;
+	const place = popoutCreate(saved, displays, await getSetting("tabWidth"), await getSetting("tabHeight"));
+	try {
+		await browser.windows.create({url, type: "popup", focused: true, ...place});
+	} catch (e) {
+		// the browser refused the place (Chrome: "Bounds must be at least 50%
+		// within visible screen space"): the same size, placed by the browser
+		if (place.left === undefined) throw e;
+		console.error("pop-out window: saved place refused", e);
+		await browser.windows.create({url, type: "popup", focused: true, width: place.width, height: place.height});
+	}
 }
 
 // must stay synchronous: it runs during the service worker's first event loop
@@ -58,15 +147,14 @@ export async function openAsOwnTab() {
 // fires while no popup url is set, so registering unconditionally is safe -
 // setupPopup() below decides which mode is active via setPopup.
 export function setupPopupListeners() {
-	browser.action.onClicked.removeListener(openAsOwnTab);
-	browser.action.onClicked.addListener(openAsOwnTab);
+	browser.action.onClicked.removeListener(iconClicked);
+	browser.action.onClicked.addListener(iconClicked);
 }
 
 export async function setupPopup() {
 
-	const openInOwnTab = await getSetting("openInOwnTab");
-
-	if (openInOwnTab) {
+	// own tab or own window: no popup, the click goes to iconClicked
+	if (await iconMode() !== "popup") {
 		await browser.action.setPopup({popup: ""});
 	} else {
 		await browser.action.setPopup({popup: "popup.html?popup=true"});

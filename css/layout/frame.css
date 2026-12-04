@@ -90,6 +90,13 @@ html, body {
 .no-supportLinks .window.top input {
 	padding-right: calc(2 * (var(--bar-button) + var(--bar-gap)) + var(--bar-edge));
 }
+/* the popup's pop-out button is one more */
+.window.top.has-popout input {
+	padding-right: calc(5 * (var(--bar-button) + var(--bar-gap)) + var(--bar-edge));
+}
+.no-supportLinks .window.top.has-popout input {
+	padding-right: calc(3 * (var(--bar-button) + var(--bar-gap)) + var(--bar-edge));
+}
 .window.top .taburl {
 	width: 100%;
 	border: 0;

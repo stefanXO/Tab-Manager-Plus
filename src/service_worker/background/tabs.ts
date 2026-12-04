@@ -5,6 +5,7 @@ import {trackLastTab} from "@background/actions"
 import {globalTabsActive, tabsActiveLoaded, persistTabsActive, forgetTab, sessionStarted} from '@context';
 import {debounce} from "@helpers/utils";
 import {checkWindow, createWindowWithTabs} from '@background/windows';
+import {countedTabs} from "@helpers/ownWindow";
 import * as browser from 'webextension-polyfill';
 import {getSetting} from "@helpers/settings";
 import {openTabsAt, ISavedTabOpen} from "@helpers/openTabs";
@@ -121,7 +122,8 @@ export async function updateTabCount() {
 		let result = await browser.tabs.query({});
 		let count = 0;
 		if (!!result && !!result.length) {
-			count = result.length;
+			// without Tab Manager Plus's own window while the list hides it (helpers/ownWindow.ts)
+			count = countedTabs(result, browser.runtime.getURL("popup.html"), await getSetting("hideOwnWindow"));
 		}
 		await browser.action.setBadgeText({text: count + ""});
 		await browser.action.setBadgeBackgroundColor({color: "purple"});
