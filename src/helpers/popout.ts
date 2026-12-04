@@ -102,18 +102,33 @@ export function popoutCreate(saved : unknown, displays : Bounds[], tabWidth : un
 	};
 }
 
-// For the page itself, once it is open: is the window on the one screen the
-// page knows (window.screen)? If less than half of it is, where to put it:
-// the same size (capped), inside that screen. null: leave it.
+// For the page itself, once it is open: the last resort for a window that is
+// off the screen (Firefox, which knows no monitors and refuses no place). The
+// page knows one screen only (window.screen, the one that holds most of the
+// window), so it must not judge strictly: a window that lies across two
+// monitors is fully visible with only a part of it on "its" screen. Only a
+// window with next to nothing on that screen (under a tenth) is moved: the
+// same size (capped), inside that screen. null: leave it.
+export const PULL_BELOW_SHARE = 0.1;
 export function pullOnScreen(win : Bounds, screen : Bounds) : Bounds | null {
 	if (!usableBounds(win) || !(screen.width > 0 && screen.height > 0)) return null;
-	if (placeVisible(win, [screen])) return null;
+	if (visibleShare(win, [screen]) >= PULL_BELOW_SHARE) return null;
 	const width = Math.min(win.width, screen.width), height = Math.min(win.height, screen.height);
 	return {
 		left: Math.round(Math.min(Math.max(win.left, screen.left), screen.left + screen.width - width)),
 		top: Math.round(Math.min(Math.max(win.top, screen.top), screen.top + screen.height - height)),
 		width: Math.round(width), height: Math.round(height),
 	};
+}
+
+// Two bounds that are the same but for rounding. At fractional display
+// scaling a window reports a size one or two pixels off the one it was
+// created with (measured: 435x402 comes back as 436x404). The page does not
+// save such a place over the stored one (popup/popoutBounds.ts), or the
+// window would grow by the rounding with every open.
+export const SAME_PLACE_PX = 4;
+export function samePlace(a : Bounds, b : Bounds, px = SAME_PLACE_PX) : boolean {
+	return Math.abs(a.left - b.left) <= px && Math.abs(a.top - b.top) <= px && Math.abs(a.width - b.width) <= px && Math.abs(a.height - b.height) <= px;
 }
 
 // A window opened for the first time (nothing remembered) is created at the

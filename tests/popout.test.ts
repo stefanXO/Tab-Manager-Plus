@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { POPOUT_FRAME_HEIGHT, POPOUT_FRAME_WIDTH, isPopoutSearch, isPopoutUrl, fitToPopupSize, monitorsToJudgeBy, openMode, openModeSettings, placeVisible, popoutCreate, popoutSize, popoutUrl, pullOnScreen, visibleShare } from "../src/helpers/popout.ts";
+import { POPOUT_FRAME_HEIGHT, POPOUT_FRAME_WIDTH, isPopoutSearch, isPopoutUrl, fitToPopupSize, monitorsToJudgeBy, openMode, openModeSettings, placeVisible, popoutCreate, popoutSize, popoutUrl, pullOnScreen, samePlace, visibleShare } from "../src/helpers/popout.ts";
 
 const PAGE = "chrome-extension://abcdefghijklmnop/popup.html";
 
@@ -100,6 +100,12 @@ test("no monitor known: the saved place is tried as it is", () => {
 
 test("the page pulls a window that is off its screen back onto it", () => {
 	assert.equal(pullOnScreen({ left: 100, top: 100, width: 500, height: 700 }, MAIN), null);
+	// across two stacked monitors, fully visible: whichever of them the page is told, it stays
+	const UPPER = { left: 0, top: 0, width: 1920, height: 1080 }, LOWER = { left: 0, top: 1080, width: 1920, height: 1080 };
+	assert.equal(pullOnScreen({ left: 100, top: 1000, width: 800, height: 600 }, LOWER), null);
+	assert.equal(pullOnScreen({ left: 100, top: 1000, width: 800, height: 600 }, UPPER), null);
+	// a sliver on the screen (under a tenth): pulled
+	assert.deepEqual(pullOnScreen({ left: 1900, top: 300, width: 500, height: 700 }, MAIN), { left: 1420, top: 300, width: 500, height: 700 });
 	assert.deepEqual(pullOnScreen({ left: 2500, top: 300, width: 500, height: 700 }, MAIN), { left: 1420, top: 300, width: 500, height: 700 });
 	assert.deepEqual(pullOnScreen({ left: -3000, top: -2000, width: 2400, height: 1300 }, MAIN), { left: 0, top: 0, width: 1920, height: 1040 });
 	// half on the screen, title bar on it: left where the user put it
@@ -128,6 +134,8 @@ test("the icon, the popup and the menu all bring an open pop-out window to the f
 	assert.match(open, /const popout = tabs\.find\(\(tab\) => isPopoutUrl/);
 	const popup = readFileSync(new URL("../src/popup/popup.tsx", import.meta.url), "utf8");
 	assert.match(popup, /const popout = tabs\.find\(\(tab\) => isPopoutUrl/);
+	// in the popup the pop-out window goes before an own tab
+	assert.ok(popup.indexOf("const popout = tabs.find") < popup.indexOf("const own = tabs"));
 	const menu = readFileSync(new URL("../src/service_worker/ui/context_menus.ts", import.meta.url), "utf8");
 	assert.match(menu, /case S\.open_in_own_window:\s+await openPopout\(\);/);
 });
@@ -173,4 +181,18 @@ test("the pop-out window has no minimum height (a short window gets no page scro
 	assert.match(css, /html\.popout-window, html\.popout-window body \{\s+min-height: 0;/);
 	const popup = readFileSync(new URL("../src/popup/popup.tsx", import.meta.url), "utf8");
 	assert.match(popup, /if \(window\.inPopout\) document\.documentElement\.classList\.add\("popout-window"\)/);
+});
+
+// ---- second review of PR #322 ----
+test("the same place but for rounding", () => {
+	const a = { left: 2053, top: -952, width: 626, height: 577 };
+	assert.equal(samePlace(a, { ...a, width: 628, height: 579 }), true);
+	assert.equal(samePlace(a, { ...a, left: 2060 }), false);
+	assert.equal(samePlace(a, { ...a, height: 600 }), false);
+});
+
+test("the page saves the first place that holds still, but not a rounding of the stored one", () => {
+	const page = readFileSync(new URL("../src/popup/popoutBounds.ts", import.meta.url), "utf8");
+	assert.match(page, /let saved = "", seen = sig\(\);/);
+	assert.match(page, /samePlace\(w\.bounds, was as Bounds\)\) return;/);
 });

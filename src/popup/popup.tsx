@@ -36,19 +36,21 @@ async function switchToOwnTab() : Promise<boolean> {
 	const page = browser.runtime.getURL("popup.html");
 	const tabs = await browser.tabs.query({});
 	const current = await browser.windows.getLastFocused();
-	const own = tabs
-		.filter((tab) => (tab.url || tab.pendingUrl || "") === page)
-		.sort((a, b) => (a.windowId === current.id ? 0 : 1) - (b.windowId === current.id ? 0 : 1))[0];
-	if (!own) {
-		// no own tab, but the pop-out window is open somewhere: it comes to
-		// the front instead of this popup
-		const popout = tabs.find((tab) => isPopoutUrl(tab.url || tab.pendingUrl, page));
-		if (!popout) return false;
+	// the pop-out window is open somewhere: it comes to the front instead of
+	// this popup, also from the taskbar, and before an own tab (the icon is
+	// set to Popup here; with Own tab the worker asks the own tab first,
+	// service_worker/ui/open.ts openAsOwnTab)
+	const popout = tabs.find((tab) => isPopoutUrl(tab.url || tab.pendingUrl, page));
+	if (popout) {
 		const win = await browser.windows.get(popout.windowId);
 		if (win.state === "minimized") await browser.windows.update(popout.windowId, {state: "normal"});
 		await browser.windows.update(popout.windowId, {focused: true});
 		return true;
 	}
+	const own = tabs
+		.filter((tab) => (tab.url || tab.pendingUrl || "") === page)
+		.sort((a, b) => (a.windowId === current.id ? 0 : 1) - (b.windowId === current.id ? 0 : 1))[0];
+	if (!own) return false;
 	await browser.windows.update(own.windowId, {focused: true});
 	await browser.tabs.update(own.id, {active: true});
 	return true;

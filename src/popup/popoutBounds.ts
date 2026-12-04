@@ -3,7 +3,7 @@
 import * as browser from 'webextension-polyfill';
 import * as S from "@strings";
 import {popupScreen} from "@helpers/popup_size";
-import {fitToPopupSize, pullOnScreen} from "@helpers/popout";
+import {fitToPopupSize, pullOnScreen, samePlace} from "@helpers/popout";
 import {usableBounds} from "@helpers/geometry";
 import type {Bounds} from "@helpers/geometry";
 
@@ -16,7 +16,7 @@ import type {Bounds} from "@helpers/geometry";
 // - then it remembers where it is and how large, for the next time it opens
 //   (the worker reads it, service_worker/ui/open.ts openPopout).
 // A page gets no event when its window moves, so it looks twice a second and
-// saves a place that held still for one look. Only a normal window counts:
+// saves a place that held still for one look (also the one it opened at). Only a normal window counts:
 // not a maximized, minimized or fullscreen one.
 export function watchPopoutBounds(tabWidth : number, tabHeight : number) {
 	const sig = () => [window.screenX, window.screenY, window.outerWidth, window.outerHeight].join();
@@ -25,14 +25,20 @@ export function watchPopoutBounds(tabWidth : number, tabHeight : number) {
 		if (w.state !== "normal" || !usableBounds(w)) return null;
 		return { id: w.id, bounds: { left: w.left, top: w.top, width: w.width, height: w.height } };
 	};
+	const stored = async () : Promise<unknown> => (await browser.storage.local.get(S.popoutBounds))[S.popoutBounds];
+	// not when it is the stored place but for rounding: saving that would
+	// let the window grow by the rounding with every open
 	const save = async () => {
 		const w = await current();
-		if (w) await browser.storage.local.set({ [S.popoutBounds]: w.bounds });
+		if (!w) return;
+		const was = await stored();
+		if (was && typeof was === "object" && usableBounds(was as Partial<Bounds>) && samePlace(w.bounds, was as Bounds)) return;
+		await browser.storage.local.set({ [S.popoutBounds]: w.bounds });
 	};
 	(async () => {
 		let w = await current();
 		if (!w || w.id === undefined) return;
-		const remembered = (await browser.storage.local.get(S.popoutBounds))[S.popoutBounds];
+		const remembered = await stored();
 		if (!remembered) {
 			const tab = await browser.tabs.getCurrent();
 			const zoom = tab && tab.id !== undefined ? await browser.tabs.getZoom(tab.id) : 1;
@@ -46,7 +52,10 @@ export function watchPopoutBounds(tabWidth : number, tabHeight : number) {
 		if (to) await browser.windows.update(w.id, to);
 	})().catch((e) => console.error("pop-out window: place check", e));
 
-	let saved = sig(), seen = saved;
+	// nothing counts as saved yet: the first place that holds still is saved
+	// too. A window whose remembered place was refused (a monitor is gone)
+	// sits where the browser put it, and that is its place from now on
+	let saved = "", seen = sig();
 	window.setInterval(() => {
 		const now = sig();
 		if (now === saved) { seen = now; return; }

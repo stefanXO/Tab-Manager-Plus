@@ -57,7 +57,10 @@ export async function openAsOwnTab() {
 		}
 		return;
 	}
-	// no own tab, but the pop-out window is open somewhere: that one comes to the front
+	// no own tab, but the pop-out window is open somewhere: that one comes to
+	// the front. The own tab goes first here on purpose: the icon is set to
+	// Own tab, and its click switches between the own tab and the tab before
+	// it; an open pop-out window must not take that away
 	const popout = tabs.find((tab) => isPopoutUrl(tab.url || tab.pendingUrl, popup_page));
 	if (popout) {
 		await showWindow(popout.windowId);
