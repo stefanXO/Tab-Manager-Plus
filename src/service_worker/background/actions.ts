@@ -37,7 +37,9 @@ function dispatch(request : ICommand) : Promise<unknown> | void {
 		case S.reload_popup_controls:
 			return setupPopup();
 		case S.open_popout:
-			return openPopout(request.screen, request.displays);
+			// a refusal goes back to the popup, which shows it (the catch in
+			// handleMessages would resolve with nothing)
+			return openPopout(request.screen, request.displays).then(() => ({}), (e) => { console.error(e); return { error: e instanceof Error ? e.message : String(e) }; });
 		case S.update_tab_count:
 			return updateTabCount();
 		case S.discard_tabs:

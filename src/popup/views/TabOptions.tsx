@@ -209,7 +209,7 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 						You can resize the popup here up to a maximum size of 800x600. This limitation is a browser limitation, and we cannot display a bigger popup due to
 						this. If you want to have a better overview, instead you can right click on the Tab Manager Plus icon, and `open in own tab`. This will open the Tab
 						Manager in a new tab. `Open in own window` (or the pop-out button at the top of the popup) opens it in a small window of its own, which you
-						can resize and keep next to your browser; it starts at the size set here.
+						can resize and keep next to your browser. The first time it opens at the size set here; after that it remembers its own size and place.
 					</div>
 					<OptionsRow>
 						<NumberOption
@@ -409,7 +409,7 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 						value={openMode(p.openInOwnTab, p.openInOwnWindow)}
 						choices={OPEN_CHOICES}
 						onChange={this.changeOpenMode}
-						description="What a click on the Tab Manager Plus icon opens: the popup, Tab Manager Plus in its own tab, or in its own small window that stays open next to your browser. While the own tab or the own window is open, a click on the icon brings it to the front."
+						description="What a click on the Tab Manager Plus icon opens: the popup, Tab Manager Plus in its own tab, or in its own small window that stays open next to your browser. While the own window is open somewhere, a click on the icon brings it to the front; with Own tab chosen, a click switches between that tab and the tab you came from."
 						notes={["By default: popup"]}
 					/>
 				</OptionsBox>
@@ -655,9 +655,12 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 	}
 	// one choice, two stored switches (helpers/popout.ts openMode)
 	changeOpenMode = async (mode : OpenMode) => {
+		// both switches in one write: one after the other would pass through a
+		// third mode, and a failed second write would leave them contradicting
 		const values = openModeSettings(mode);
-		await this.store("openInOwnTab", values.openInOwnTab);
-		await this.store("openInOwnWindow", values.openInOwnWindow);
+		this.context.setSetting("openInOwnTab", values.openInOwnTab);
+		this.context.setSetting("openInOwnWindow", values.openInOwnWindow);
+		await browser.storage.local.set(values);
 		this.showHelp("openInOwnTab");
 		browser.runtime.sendMessage<ICommand>({ command: S.reload_popup_controls });
 	}

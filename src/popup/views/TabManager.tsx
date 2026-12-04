@@ -24,7 +24,7 @@ import {sizePopup, popupScreen} from "@helpers/popup_size";
 import {restoreDisplays} from "../restoreDisplays";
 import {scheduleWorkerCheck, requiredWorkerVersion, staleWorkerText} from "../workerCheck";
 import {applyTheme, nextTheme} from "@helpers/theme";
-import {shownWindows} from "@helpers/ownWindow";
+import {isOwnPage, isOwnWindow, shownWindows} from "@helpers/ownWindow";
 import {actionHelp, trashKeys, newWindowKeys, newWindowLabel, newWindowHelp, themeHelp, themeLabel, POPOUT_LABEL, POPOUT_HELP} from "../actionHelp";
 import {StatsLayer, StatsSource} from "./StatsLayer";
 import {escapeClosedCard} from "../statsHover";
@@ -406,6 +406,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	}
 
 	applySettings(s : ManagerSettings) {
+		// the list is built without Tab Manager Plus's own window, or with it
+		// (windowState): only that setting needs the windows read again
+		const relist = s.hideOwnWindow !== this.state.hideOwnWindow;
 		applyTheme(s.theme);
 		if (window.inPopup) sizePopup(s.tabWidth, s.tabHeight);
 		writeBootCache(s);
@@ -429,9 +432,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			sessionsFeature: s.sessionsFeature,
 			supportLinks: s.supportLinks,
 			filterTabs: s["filter-tabs"]
-		});
-		// the list with or without Tab Manager Plus's own window (hideOwnWindow)
-		this.update();
+		}, relist ? () => this.update() : undefined);
 	}
 
 	setSetting<K extends keyof ISettings>(key : K, value : ISettings[K]) {
@@ -1654,7 +1655,14 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	popOut = async () => {
 		// with this popup's monitor and display list: the window goes back to
 		// where it was only while that place is on one of them
-		await browser.runtime.sendMessage<ICommand>({ command: S.open_popout, screen: popupScreen(), displays: await restoreDisplays() });
+		try {
+			await browser.runtime.sendMessage<ICommand, { error? : string } | undefined>({ command: S.open_popout, screen: popupScreen(), displays: await restoreDisplays() })
+				.then((r) => { if (r && r.error) throw new Error(r.error); });
+		} catch (e) {
+			// the browser refused the window: say so, the popup stays
+			this.board.error(refusedText("open Tab Manager Plus in its own window", e));
+			return;
+		}
 		window.close();
 	};
 
@@ -1711,7 +1719,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	windowState(all : browser.Windows.Window[]) : Pick<ITabManagerState, "windows" | "lastOpenWindow" | "tabCount"> {
 		// without Tab Manager Plus's own window (the pop-out window, an own tab
 		// alone in a window) while "Hide Tab Manager Plus's own window" is on
-		const windows = shownWindows(all, browser.runtime.getURL("popup.html"), this.state.hideOwnWindow);
+		const page = browser.runtime.getURL("popup.html");
+		const windows = shownWindows(all, page, this.state.hideOwnWindow);
 		this.state.windowsbyid.clear();
 		this.state.tabsbyid.clear();
 		let tabCount = 0;
@@ -1728,12 +1737,32 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// The "current" window. In own-tab mode the browser reports it as focused; as
 		// a browser-action popup every window reports focused: false (the popup has
 		// the focus), so fall back to the most recently active one from windowAge.
-		const focusedWindow = windows.find((w) => w.focused);
+		// Never Tab Manager Plus's own window (the pop-out window has the focus
+		// while you use it, also when it is listed): "current" is the browser
+		// window you work in, the one "Close current Tab" and the arrow keys mean.
+		const browserWindows = windows.filter((w) => !isOwnWindow(w, page));
+		const focusedWindow = browserWindows.find((w) => w.focused);
 		return {
 			windows: windows,
-			lastOpenWindow: focusedWindow ? focusedWindow.id : (windows.length > 0 ? windows[0].id : -1),
+			lastOpenWindow: focusedWindow ? focusedWindow.id : (browserWindows.length > 0 ? browserWindows[0].id : (windows.length > 0 ? windows[0].id : -1)),
 			tabCount: tabCount
 		};
+	}
+	// The tab "Close current Tab" and "Pin current Tab" mean with nothing
+	// selected. In the popup that is the active tab of its browser window. In
+	// the pop-out window "the current window" is the pop-out window itself (the
+	// trash button closed it): there it is the active tab of the browser window
+	// that had the focus last, and never Tab Manager Plus's own page. The
+	// browser is asked for that window; the list's order would not do, a
+	// window that never had the focus in this session sorts first in it.
+	private async currentTab() : Promise<browser.Tabs.Tab | undefined> {
+		if (!window.inPopout) return (await browser.tabs.query({ currentWindow: true, active: true }))[0];
+		const page = browser.runtime.getURL("popup.html");
+		const last = await browser.windows.getLastFocused({ populate: true, windowTypes: ["normal"] } as browser.Windows.GetInfo).catch(() => undefined);
+		let tab = last && last.type === "normal" && !isOwnWindow(last, page) ? (last.tabs || []).find((t) => t.active) : undefined;
+		// a browser that answers with the pop-out window itself: the list's current window
+		if (!tab && this.state.lastOpenWindow >= 0) tab = (await browser.tabs.query({ windowId: this.state.lastOpenWindow, active: true }))[0];
+		return tab && !isOwnPage(tab.url || tab.pendingUrl, page) ? tab : undefined;
 	}
 	deleteTabs = async () => {
 		// only saved tabs selected: they go from their saved windows (not the
@@ -1746,10 +1775,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		if (tabs.length) {
 			browser.runtime.sendMessage<ICommand>({command: S.close_tabs, tabs: tabs});
 		} else {
-			const t = await browser.tabs.query({ currentWindow: true, active: true });
-			if (t && t.length > 0) {
-				await browser.tabs.remove(t[0].id);
-			}
+			const t = await this.currentTab();
+			if (t) await browser.tabs.remove(t.id);
 		}
 	}
 	deleteTab(tabId : number) {
@@ -1855,10 +1882,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 				await browser.tabs.update(tabs[i].id, { pinned: !tabs[0].pinned });
 			}
 		} else {
-			const t = await browser.tabs.query({ currentWindow: true, active: true });
-			if (t && t.length > 0) {
-				await browser.tabs.update(t[0].id, { pinned: !t[0].pinned });
-			}
+			const t = await this.currentTab();
+			if (t) await browser.tabs.update(t.id, { pinned: !t.pinned });
 		}
 	}
 

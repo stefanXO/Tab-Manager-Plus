@@ -5,7 +5,8 @@ import {globalTabsActive, tabsActiveLoaded} from '@context';
 import {focusOnTabAndWindow} from "@background/tabs";
 import * as browser from 'webextension-polyfill';
 import {getSetting} from "@helpers/settings";
-import {isPopoutUrl, monitorsToJudgeBy, openMode, popoutCreate, popoutUrl} from "@helpers/popout";
+import {isPopoutUrl, monitorsToJudgeBy, openMode, popoutCreate, popoutSize, popoutUrl, POPUP_ASKED} from "@helpers/popout";
+import type {PopoutCreate} from "@helpers/popout";
 import {chooseRestoreDisplays} from "@helpers/geometry";
 import {knownDisplays} from "@background/windows";
 import * as S from "@strings";
@@ -15,18 +16,24 @@ export async function openSidebar() {
 	await browser.sidebarAction.open();
 }
 
+// "Open popup" in the icon's menu: asked for by name, so this popup stays
+// also while the pop-out window is open (POPUP_ASKED, read by popup.tsx; the
+// icon's own popup makes way for the pop-out window). The icon gets its
+// normal popup back afterwards, also when the browser refused to open one:
+// left set, an icon in Own tab or Own window mode would be stuck on the popup.
 export async function openPopup() {
-	// own tab or own window by default: the icon has no popup, set it for this once
-	if (await iconMode() !== "popup") {
-		await browser.action.setPopup({popup: "popup.html?popup=true"});
+	await browser.action.setPopup({popup: "popup.html?popup=true" + POPUP_ASKED});
+	try {
 		await browser.action.openPopup();
-		await browser.action.setPopup({popup: ""});
-	} else {
-		await browser.action.openPopup();
+	} finally {
+		await setupPopup();
 	}
 }
 
-export async function openAsOwnTab() {
+// `asked`: "Open in own tab" in the icon's menu, asked for by name: the own
+// tab opens also while the pop-out window is open. A click on the icon (Own
+// tab mode) brings an open pop-out window to the front when there is no own tab.
+export async function openAsOwnTab(asked = false) {
 	const popup_page = browser.runtime.getURL("popup.html");
 	const tabs = await browser.tabs.query({});
 
@@ -61,7 +68,7 @@ export async function openAsOwnTab() {
 	// the front. The own tab goes first here on purpose: the icon is set to
 	// Own tab, and its click switches between the own tab and the tab before
 	// it; an open pop-out window must not take that away
-	const popout = tabs.find((tab) => isPopoutUrl(tab.url || tab.pendingUrl, popup_page));
+	const popout = asked ? undefined : await findPopout();
 	if (popout) {
 		await showWindow(popout.windowId);
 		return;
@@ -77,7 +84,7 @@ async function iconMode() {
 // a click on the toolbar icon while it has no popup: the own tab or the pop-out window
 async function iconClicked() {
 	if (await iconMode() === "window") await togglePopout();
-	else await openAsOwnTab();
+	else await openAsOwnTab(false);
 }
 
 // to the front, also from the taskbar
@@ -87,9 +94,15 @@ async function showWindow(windowId : number) {
 	await browser.windows.update(windowId, {focused: true});
 }
 
+// The pop-out window's tab. Only in a popup-type window: the same page in a
+// browser window (opened from the history, or a saved window restored) is not
+// the pop-out window, and must not stand in for it.
 async function findPopout() : Promise<browser.Tabs.Tab | undefined> {
 	const popup_page = browser.runtime.getURL("popup.html");
-	return (await browser.tabs.query({})).find((tab) => isPopoutUrl(tab.url || tab.pendingUrl, popup_page));
+	const candidates = (await browser.tabs.query({})).filter((tab) => isPopoutUrl(tab.url || tab.pendingUrl, popup_page));
+	if (candidates.length === 0) return undefined;
+	const popups = new Set((await browser.windows.getAll({windowTypes: ["popup"]})).map((w) => w.id));
+	return candidates.find((tab) => popups.has(tab.windowId));
 }
 
 // "Own window" as what the icon opens: a click opens the pop-out window or
@@ -144,15 +157,29 @@ async function showOrCreatePopout(screen? : IScreenBounds, sent? : IScreenBounds
 	const own = await knownDisplays(screen);
 	const displays = monitorsToJudgeBy(own.error ? false : own.permission, chooseRestoreDisplays(sent, own.displays).displays);
 	const place = popoutCreate(saved, displays, await getSetting("tabWidth"), await getSetting("tabHeight"));
-	try {
-		await browser.windows.create({url, type: "popup", focused: true, ...place});
-	} catch (e) {
-		// the browser refused the place (Chrome: "Bounds must be at least 50%
-		// within visible screen space"): the same size, placed by the browser
-		if (place.left === undefined) throw e;
-		console.error("pop-out window: saved place refused", e);
-		await browser.windows.create({url, type: "popup", focused: true, width: place.width, height: place.height});
+	// The browser may refuse what is asked for (Chrome: "Bounds must be at
+	// least 50% within visible screen space"). Then the same size placed by
+	// the browser, and last the popup's size: a remembered size larger than
+	// the screens there are now is refused wherever it is put, and without
+	// this step the window could never be opened again (its page, which
+	// saves the place, never ran).
+	const fresh = popoutSize(await getSetting("tabWidth"), await getSetting("tabHeight"));
+	const tries : PopoutCreate[] = [place, {width: place.width, height: place.height}, fresh]
+		.filter((t, i, all) => i === 0 || JSON.stringify(t) !== JSON.stringify(all[i - 1]));
+	let created : browser.Windows.Window | undefined;
+	for (let i = 0; i < tries.length; i++) {
+		try {
+			created = await browser.windows.create({url, type: "popup", focused: true, ...tries[i]});
+			break;
+		} catch (e) {
+			if (i === tries.length - 1) throw e;
+			console.error("pop-out window: refused, trying without " + (i === 0 ? "the saved place" : "the saved size"), e);
+		}
 	}
+	// Firefox lists the new tab as about:blank until the page is there; a
+	// second request in that gap would find no pop-out window and open
+	// another. This run (which later requests share) ends when it is listed.
+	for (let i = 0; i < 30 && created && !(await findPopout()); i++) await new Promise((r) => setTimeout(r, 100));
 }
 
 // must stay synchronous: it runs during the service worker's first event loop

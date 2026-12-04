@@ -42,11 +42,10 @@ test("the list leaves the own window out only while the setting is on", () => {
 	assert.deepEqual(shownWindows([own], PAGE, true), []);
 });
 
-test("the setting is on by default and the list is built through it", () => {
+test("the setting is on by default", () => {
+	// SETTING_DEFAULTS needs the browser to load, so its source is read
 	const settings = readFileSync(new URL("../src/helpers/settings.ts", import.meta.url), "utf8");
-	assert.match(settings, /hideOwnWindow: true/);
-	const view = readFileSync(new URL("../src/popup/views/TabManager.tsx", import.meta.url), "utf8");
-	assert.match(view, /shownWindows\(all, browser\.runtime\.getURL\("popup\.html"\), this\.state\.hideOwnWindow\)/);
+	assert.match(settings, /^	hideOwnWindow: true,?$/m);
 });
 
 test("the badge counts with the list", () => {

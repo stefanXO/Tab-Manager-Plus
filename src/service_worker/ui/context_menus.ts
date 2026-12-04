@@ -134,7 +134,7 @@ async function contextListeners(info: browser.Menus.OnClickData, tab?: browser.T
 {
 	switch (info.menuItemId) {
 		case S.open_in_own_tab:
-			await openAsOwnTab();
+			await openAsOwnTab(true);
 			break;
 		case S.open_in_own_window:
 			await openPopout();

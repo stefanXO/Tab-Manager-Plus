@@ -3,7 +3,7 @@
 import * as browser from 'webextension-polyfill';
 import * as S from "@strings";
 import {popupScreen} from "@helpers/popup_size";
-import {fitToPopupSize, pullOnScreen, samePlace} from "@helpers/popout";
+import {fitToPopupSize, pullOnScreen, samePlace, screenInWindowUnits} from "@helpers/popout";
 import {usableBounds} from "@helpers/geometry";
 import type {Bounds} from "@helpers/geometry";
 
@@ -18,7 +18,11 @@ import type {Bounds} from "@helpers/geometry";
 // A page gets no event when its window moves, so it looks twice a second and
 // saves a place that held still for one look (also the one it opened at). Only a normal window counts:
 // not a maximized, minimized or fullscreen one.
-export function watchPopoutBounds(tabWidth : number, tabHeight : number) {
+// Only in a popup-type window: the same page in a browser window (opened from
+// the history, a saved window restored) must not resize that window or save
+// its place as the pop-out window's.
+export async function watchPopoutBounds(tabWidth : number, tabHeight : number) {
+	if ((await browser.windows.getCurrent()).type !== "popup") return;
 	const sig = () => [window.screenX, window.screenY, window.outerWidth, window.outerHeight].join();
 	const current = async () : Promise<{ id? : number, bounds : Bounds } | null> => {
 		const w = await browser.windows.getCurrent();
@@ -48,7 +52,7 @@ export function watchPopoutBounds(tabWidth : number, tabHeight : number) {
 				w = { id: w.id, bounds: { ...w.bounds, ...size } };
 			}
 		}
-		const to = pullOnScreen(w.bounds, popupScreen());
+		const to = pullOnScreen(w.bounds, screenInWindowUnits(popupScreen(), w.bounds.width, window.outerWidth));
 		if (to) await browser.windows.update(w.id, to);
 	})().catch((e) => console.error("pop-out window: place check", e));
 

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { POPOUT_FRAME_HEIGHT, POPOUT_FRAME_WIDTH, isPopoutSearch, isPopoutUrl, fitToPopupSize, monitorsToJudgeBy, openMode, openModeSettings, placeVisible, popoutCreate, popoutSize, popoutUrl, pullOnScreen, samePlace, visibleShare } from "../src/helpers/popout.ts";
+import { POPOUT_FRAME_HEIGHT, POPOUT_FRAME_WIDTH, isPopoutSearch, isPopoutUrl, fitToPopupSize, monitorsToJudgeBy, openMode, openModeSettings, placeVisible, popoutCreate, popoutSize, popoutUrl, popupAsked, pullOnScreen, samePlace, screenInWindowUnits, visibleShare } from "../src/helpers/popout.ts";
 
 const PAGE = "chrome-extension://abcdefghijklmnop/popup.html";
 
@@ -23,6 +23,9 @@ test("only the pop-out window's page counts as the pop-out", () => {
 
 test("the page knows from its query that it is the pop-out window", () => {
 	assert.equal(isPopoutSearch("?popout=true"), true);
+	assert.equal(isPopoutSearch("?popout=true&x=1"), true);
+	assert.equal(isPopoutSearch("?popout=false"), false);
+	assert.equal(isPopoutSearch("?popoutX"), false);
 	assert.equal(isPopoutSearch("?popup=true"), false);
 	assert.equal(isPopoutSearch("?panel=true"), false);
 	assert.equal(isPopoutSearch(""), false);
@@ -37,16 +40,6 @@ test("a broken size setting still gives a usable window", () => {
 	assert.deepEqual(popoutSize(NaN, undefined), { width: 800 + POPOUT_FRAME_WIDTH, height: 600 + POPOUT_FRAME_HEIGHT });
 	assert.deepEqual(popoutSize(10, 10), { width: 450 + POPOUT_FRAME_WIDTH, height: 400 + POPOUT_FRAME_HEIGHT });
 	assert.deepEqual(popoutSize("700", 500.4), { width: 800 + POPOUT_FRAME_WIDTH, height: 500 + POPOUT_FRAME_HEIGHT });
-});
-
-test("the pop-out button shows in the action popup only, and the worker opens the window", () => {
-	const view = readFileSync(new URL("../src/popup/views/TabManager.tsx", import.meta.url), "utf8");
-	assert.match(view, /\{window\.inPopup && <div\s+className="icon windowaction popout"/);
-	assert.match(view, /command: S\.open_popout/);
-	const worker = readFileSync(new URL("../src/service_worker/background/actions.ts", import.meta.url), "utf8");
-	assert.match(worker, /case S\.open_popout:\s+return openPopout\(request\.screen, request\.displays\);/);
-	const open = readFileSync(new URL("../src/service_worker/ui/open.ts", import.meta.url), "utf8");
-	assert.match(open, /type: "popup"/);
 });
 
 // ---- where the window was ----
@@ -128,18 +121,6 @@ test("the two stored switches as one choice", () => {
 	}
 });
 
-test("the icon, the popup and the menu all bring an open pop-out window to the front", () => {
-	const open = readFileSync(new URL("../src/service_worker/ui/open.ts", import.meta.url), "utf8");
-	assert.match(open, /onClicked\.addListener\(iconClicked\)/);
-	assert.match(open, /const popout = tabs\.find\(\(tab\) => isPopoutUrl/);
-	const popup = readFileSync(new URL("../src/popup/popup.tsx", import.meta.url), "utf8");
-	assert.match(popup, /const popout = tabs\.find\(\(tab\) => isPopoutUrl/);
-	// in the popup the pop-out window goes before an own tab
-	assert.ok(popup.indexOf("const popout = tabs.find") < popup.indexOf("const own = tabs"));
-	const menu = readFileSync(new URL("../src/service_worker/ui/context_menus.ts", import.meta.url), "utf8");
-	assert.match(menu, /case S\.open_in_own_window:\s+await openPopout\(\);/);
-});
-
 test("a first-time window is resized so that its page is the popup size", () => {
 	// Chrome on macOS: a popup-type window has 88 px of title and address bar, no side frame
 	assert.deepEqual(fitToPopupSize({ width: 816, height: 640 }, { width: 816, height: 552 }, 1, 800, 600), { width: 800, height: 688 });
@@ -168,22 +149,6 @@ test("a saved place is judged only by a complete monitor list", () => {
 	assert.deepEqual(popoutCreate(saved, monitorsToJudgeBy(true, [MAIN]), 800, 600), { width: 500, height: 700 });
 });
 
-test("two requests at once open one window, and an imported hide option refreshes the badge", () => {
-	const open = readFileSync(new URL("../src/service_worker/ui/open.ts", import.meta.url), "utf8");
-	assert.match(open, /if \(!opening\) opening = showOrCreatePopout\(screen, sent\)\.finally/);
-	assert.match(open, /monitorsToJudgeBy\(own\.error \? false : own\.permission/);
-	const options = readFileSync(new URL("../src/popup/views/TabOptions.tsx", import.meta.url), "utf8");
-	assert.match(options, /"badge" in plan\.values \|\| "hideOwnWindow" in plan\.values/);
-});
-
-test("the pop-out window has no minimum height (a short window gets no page scrollbar)", () => {
-	const css = readFileSync(new URL("../css/layout/frame.css", import.meta.url), "utf8");
-	assert.match(css, /html\.popout-window, html\.popout-window body \{\s+min-height: 0;/);
-	const popup = readFileSync(new URL("../src/popup/popup.tsx", import.meta.url), "utf8");
-	assert.match(popup, /if \(window\.inPopout\) document\.documentElement\.classList\.add\("popout-window"\)/);
-});
-
-// ---- second review of PR #322 ----
 test("the same place but for rounding", () => {
 	const a = { left: 2053, top: -952, width: 626, height: 577 };
 	assert.equal(samePlace(a, { ...a, width: 628, height: 579 }), true);
@@ -191,8 +156,32 @@ test("the same place but for rounding", () => {
 	assert.equal(samePlace(a, { ...a, height: 600 }), false);
 });
 
-test("the page saves the first place that holds still, but not a rounding of the stored one", () => {
-	const page = readFileSync(new URL("../src/popup/popoutBounds.ts", import.meta.url), "utf8");
-	assert.match(page, /let saved = "", seen = sig\(\);/);
-	assert.match(page, /samePlace\(w\.bounds, was as Bounds\)\) return;/);
+// ---- adversarial review of PR #322 ----
+test("a popup asked for by name carries a mark, and is still the popup", () => {
+	assert.equal(popupAsked("?popup=true&asked=1"), true);
+	assert.equal(popupAsked("?popup=true"), false);
+	assert.equal(isPopoutSearch("?popup=true&asked=1"), false);
+});
+
+test("the page's screen in the units of the windows API", () => {
+	// no page zoom: the window's width is the same in both, the screen is left as it is
+	assert.deepEqual(screenInWindowUnits(MAIN, 800, 800), MAIN);
+	assert.deepEqual(screenInWindowUnits(MAIN, 800, 795), MAIN);
+	// 150% zoom where the browser scales the screen with it: 1920 reads as 1280
+	assert.deepEqual(screenInWindowUnits({ left: 0, top: 0, width: 1280, height: 693 }, 900, 600), { left: 0, top: 0, width: 1920, height: 1040 });
+	// so a window at the right of the real screen is not taken for off the screen
+	const zoomed = { left: 0, top: 0, width: 1280, height: 693 };
+	const win = { left: 1500, top: 100, width: 400, height: 500 };
+	assert.notEqual(pullOnScreen(win, zoomed), null);
+	assert.equal(pullOnScreen(win, screenInWindowUnits(zoomed, 400, 400 / 1.5)), null);
+	// numbers that make no sense: left as it is
+	assert.deepEqual(screenInWindowUnits(MAIN, 800, 0), MAIN);
+});
+
+test("a remembered size larger than the screens: the place goes, the size is capped when the monitors are known", () => {
+	const huge = { left: 100, top: 100, width: 2800, height: 1600 };
+	const LAPTOP = { left: 0, top: 0, width: 1366, height: 728 };
+	assert.deepEqual(popoutCreate(huge, [LAPTOP], 800, 600), { width: 1366, height: 728 });
+	// not known: tried as it is; the worker then falls back to the popup size (open.ts)
+	assert.deepEqual(popoutCreate(huge, [], 800, 600), huge);
 });

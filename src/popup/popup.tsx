@@ -3,7 +3,7 @@
 import {migrated} from '@helpers/migrate';
 import {readBootCache} from "@helpers/settings";
 import {sizePopup} from "@helpers/popup_size";
-import {isPopoutSearch, isPopoutUrl} from "@helpers/popout";
+import {isPopoutSearch, isPopoutUrl, popupAsked} from "@helpers/popout";
 import {watchPopoutBounds} from "./popoutBounds";
 import {applyTheme, readTheme} from "@helpers/theme";
 import {fetchBootData} from "./boot";
@@ -40,9 +40,12 @@ async function switchToOwnTab() : Promise<boolean> {
 	// this popup, also from the taskbar, and before an own tab (the icon is
 	// set to Popup here; with Own tab the worker asks the own tab first,
 	// service_worker/ui/open.ts openAsOwnTab)
-	const popout = tabs.find((tab) => isPopoutUrl(tab.url || tab.pendingUrl, page));
-	if (popout) {
-		const win = await browser.windows.get(popout.windowId);
+	// (not when this popup was asked for by name, "Open popup" in the icon's
+	// menu; and only a popup-type window is the pop-out window)
+	const popout = popupAsked(window.location.search) ? undefined : tabs.find((tab) => isPopoutUrl(tab.url || tab.pendingUrl, page));
+	// gone between the two calls: no window, the popup shows
+	const win = popout ? await browser.windows.get(popout.windowId).catch(() => undefined) : undefined;
+	if (popout && win && win.type === "popup") {
 		if (win.state === "minimized") await browser.windows.update(popout.windowId, {state: "normal"});
 		await browser.windows.update(popout.windowId, {focused: true});
 		return true;
@@ -104,7 +107,7 @@ async function loadApp() {
 		applyTheme(boot.settings.theme);
 		if (window.inPopup) sizePopup(boot.settings.tabWidth, boot.settings.tabHeight);
 
-		if (window.inPopout) watchPopoutBounds(boot.settings.tabWidth, boot.settings.tabHeight);
+		if (window.inPopout) watchPopoutBounds(boot.settings.tabWidth, boot.settings.tabHeight).catch((e) => console.error("pop-out window: place", e));
 
 		const container = document.getElementById('TMP');
 		const root = createRoot(container!);

@@ -28,7 +28,23 @@ export function isPopoutUrl(url : string | undefined, page : string) : boolean {
 }
 
 export function isPopoutSearch(search : string) : boolean {
-	return search.indexOf("?popout") === 0;
+	return search === POPOUT_QUERY || search.indexOf(POPOUT_QUERY + "&") === 0;
+}
+
+// added to the popup's url when it was asked for by name ("Open popup" in
+// the icon's menu): it stays, also while the pop-out window is open
+export const POPUP_ASKED = "&asked=1";
+export function popupAsked(search : string) : boolean {
+	return search.indexOf(POPUP_ASKED) > -1;
+}
+
+// The page's screen in the units of the windows API. window.screen is in CSS
+// px, which a browser may scale with the page zoom (Firefox does); a window's
+// bounds are not. The window's own width in both units gives the factor.
+export function screenInWindowUnits(screen : Bounds, windowWidth : number, outerWidth : number) : Bounds {
+	const f = windowWidth / outerWidth;
+	if (!(f > 0.2 && f < 5) || Math.abs(f - 1) < 0.02) return screen;
+	return { left: Math.round(screen.left * f), top: Math.round(screen.top * f), width: Math.round(screen.width * f), height: Math.round(screen.height * f) };
 }
 
 const whole = (value : unknown, fallback : number) : number => {
