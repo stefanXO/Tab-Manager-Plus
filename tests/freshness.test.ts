@@ -5,7 +5,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { freshness, tabFreshness, FRESH_STEPS } from "../src/popup/freshness.ts";
+import { freshness, tabFreshness, nextFreshChange, FRESH_STEPS } from "../src/popup/freshness.ts";
 
 const NOW = Date.parse("2030-06-01T12:00:00.000Z");
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -64,5 +64,22 @@ describe("tabFreshness", () => {
 	test("defaults to Date.now()", () => {
 		const r = tabFreshness(Date.now() - 2 * MIN);
 		assert.equal(r?.level, 4);
+	});
+});
+
+describe("nextFreshChange", () => {
+	test("ms until the soonest level crossing", () => {
+		assert.equal(nextFreshChange([NOW - 4 * MIN], NOW), MIN);
+		assert.equal(nextFreshChange([NOW - 4 * MIN, NOW - 10 * MIN], NOW), MIN);
+		assert.equal(nextFreshChange([NOW - 10 * MIN], NOW), 50 * MIN);
+		assert.equal(nextFreshChange([NOW], NOW), 5 * MIN);
+	});
+	test("a crossing exactly now is already behind: the next one counts", () => {
+		assert.equal(nextFreshChange([NOW - 5 * MIN], NOW), 55 * MIN);
+	});
+	test("null when nothing will change", () => {
+		assert.equal(nextFreshChange([], NOW), null);
+		assert.equal(nextFreshChange([undefined, 0, NaN], NOW), null);
+		assert.equal(nextFreshChange([NOW - 8 * DAY], NOW), null);
 	});
 });

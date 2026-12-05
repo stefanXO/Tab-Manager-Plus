@@ -4,8 +4,9 @@ import { timeAgo } from "../helpers/utils.ts";
 
 // How recently a tab was used, for the freshness indicator at the end of a
 // List view row (views/Tab.tsx, css/layout/view-list.css). Level 4 is the
-// freshest, 0 is older than a week. Computed at render, no timers: the popup
-// re-renders on tab events anyway.
+// freshest, 0 is older than a week. Computed at render. The popup re-renders on
+// tab events; a page that stays open (own tab, own window, Firefox sidebar)
+// asks nextFreshChange() when the next level change is due and renders then.
 export const FRESH_STEPS = [5 * 60e3, 3600e3, 24 * 3600e3, 7 * 24 * 3600e3] as const;
 
 export type FreshLevel = 0 | 1 | 2 | 3 | 4;
@@ -29,4 +30,18 @@ export interface Freshness {
 export function tabFreshness(lastAccessed : number | undefined, now = Date.now()) : Freshness | null {
 	if (typeof lastAccessed !== "number" || !isFinite(lastAccessed) || lastAccessed <= 0) return null;
 	return { level: freshness(now - lastAccessed), label: "active " + timeAgo(lastAccessed, now) };
+}
+
+/** Ms from `now` until the first of these tabs (tabs.Tab.lastAccessed) moves to the next level, or null when none ever will. */
+export function nextFreshChange(lastAccessed : Iterable<number | undefined>, now = Date.now()) : number | null {
+	let soonest : number | null = null;
+	for (const at of lastAccessed) {
+		if (typeof at !== "number" || !isFinite(at) || at <= 0) continue;
+		const age = Math.max(0, now - at);
+		const step = FRESH_STEPS.find((s) => age < s);
+		if (step === undefined) continue;
+		const wait = step - age;
+		if (soonest === null || wait < soonest) soonest = wait;
+	}
+	return soonest;
 }

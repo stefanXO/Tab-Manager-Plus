@@ -21,9 +21,7 @@
 		"storage",
 		"unlimitedStorage",
 		"favicon",
-		"alarms"
-	],
-	"optional_permissions": [
+		"alarms",
 		"system.display"
 	],
 	"incognito": "spanning",

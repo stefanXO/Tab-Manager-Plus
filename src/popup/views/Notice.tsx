@@ -18,6 +18,8 @@ export interface INotice {
 	onClose() : void;
 	// the mouse is over the notice (true) or left it: the countdown waits
 	onHold(held : boolean) : void;
+	// the notice went away; `hadFocus`: one of its buttons held the keyboard focus
+	onGone?(hadFocus : boolean) : void;
 }
 
 // One notice over the bottom bar, for the Undo after a delete and for errors:
@@ -39,6 +41,8 @@ export class Notice extends React.Component<INotice, {held : boolean}> {
 	componentWillUnmount() {
 		// a notice taken away under the mouse never sees it leave
 		if (this.state.held) this.props.onHold(false);
+		// removing a focused element fires no blur: focus falls to the body
+		this.props.onGone?.(this.focused);
 	}
 	render() {
 		const {kind, text, countdown, run, onUndo, keys, onClose} = this.props;

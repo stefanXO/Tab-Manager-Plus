@@ -30,6 +30,7 @@ import {StatsLayer, StatsSource} from "./StatsLayer";
 import {escapeClosedCard} from "../statsHover";
 import {escapeKey} from "../escapeKey";
 import {Notice} from "./Notice";
+import {nextFreshChange} from "../freshness";
 import {MAX_NOTICES, NoticeBoard, NoticeOrder, NoticeRef, isMacPlatform, isUndoKey, undoKeyCaps, undoKeyForField, refusedText, openFailedText} from "../notices";
 import {PendingDeletes, PendingItem, withoutItems, visibleSessions, noticeText, goneUrls, flushOnHide, UNDO_MS} from "../pendingDelete";
 import {savedDeleteItems} from "../savedDelete";
@@ -331,7 +332,20 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		};
 	}
 
+	// One timer for the next freshness level change of any tab (../freshness.ts):
+	// a page that stays open renders again then, so the label and bars do not
+	// go stale. Re-armed after every render, cleared on unmount.
+	private freshTimer : ReturnType<typeof setTimeout> | undefined;
+	private armFreshTimer() {
+		clearTimeout(this.freshTimer);
+		this.freshTimer = undefined;
+		const wait = nextFreshChange([...this.state.tabsbyid.values()].map((t) => t.lastAccessed));
+		if (wait === null) return;
+		this.freshTimer = setTimeout(() => this.forceUpdate(), wait + 50);
+	}
+
 	async componentDidUpdate(prevProps, prevState) {
+		this.armFreshTimer();
 		this.syncMasonry();
 		// s: and -s: are syntax only while saved windows are on: a search typed
 		// under the other setting is read again
@@ -346,6 +360,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	}
 
 	componentWillUnmount() {
+		clearTimeout(this.freshTimer);
 		document.removeEventListener("mousedown", this.searchHelpOutside);
 		this.masonry?.disconnect();
 		this.stopWorkerCheck?.();
@@ -956,6 +971,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						run={this.board.runs(n.id)}
 						onClose={() => this.board.close(n.id)}
 						onHold={(held) => this.board.hold(n.id, held)}
+						onGone={this.noticeGone}
 					/>)}
 					{/* oldest first, the newest at the bottom: Ctrl+Z is its
 					   Undo, so only it shows the key caps */}
@@ -969,6 +985,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						keys={at === all.length - 1 ? undoKeyCaps(this.mac) : undefined}
 						onClose={() => this.endNotice(u)}
 						onHold={(held) => this.holdNotice(u, held)}
+						onGone={this.noticeGone}
 					/>)}
 				</div>}
 				<StatsLayer source={this.statsSource} version={this.listVersion} />
@@ -981,6 +998,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	{
 		this.update();
 		this.syncMasonry();
+		this.armFreshTimer();
 		// with boot data the settings are already in place (and cached)
 		if (this.props.boot) {
 			writeBootCache(this.props.boot.settings);
@@ -1608,6 +1626,11 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// copy, so this one includes it). The ones queued build on it.
 		if (sync) await this.savedWrites.writeNow(change);
 		else await this.mutateSessions(change);
+	}
+	// A notice that held the keyboard focus went away: the focus would fall to
+	// the page body, where no key reaches the list. Bring it back to the list.
+	noticeGone = (hadFocus : boolean) => {
+		if (hadFocus) this.focusRoot();
 	}
 	focusRoot() {
 		this.setState({
