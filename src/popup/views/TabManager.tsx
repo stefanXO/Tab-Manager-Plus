@@ -24,7 +24,7 @@ import {sizePopup, popupScreen} from "@helpers/popup_size";
 import {restoreDisplays} from "../restoreDisplays";
 import {scheduleWorkerCheck, requiredWorkerVersion, staleWorkerText} from "../workerCheck";
 import {applyTheme, nextTheme} from "@helpers/theme";
-import {isOwnPage, isOwnWindow, shownWindows} from "@helpers/ownWindow";
+import {isOwnPage, isOwnWindow, lastActiveBrowserWindow, shownWindows} from "@helpers/ownWindow";
 import {actionHelp, trashKeys, newWindowKeys, newWindowLabel, newWindowHelp, themeHelp, themeLabel, POPOUT_LABEL, POPOUT_HELP} from "../actionHelp";
 import {StatsLayer, StatsSource} from "./StatsLayer";
 import {escapeClosedCard} from "../statsHover";
@@ -745,6 +745,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						sessions={sessions}
 						windowCount={this.state.windows.length}
 						tabCount={this.state.tabCount}
+						openWindowCount={this.openCounts.windows}
+						openTabCount={this.openCounts.tabs}
 					/>
 				</div>}
 				<div className={"window top" + (window.inPopup ? " has-popout" : "")} ref={this.topHoverRef}>
@@ -1716,11 +1718,14 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// Fills the id maps from a sorted window list and returns the state that
 	// describes it. Used by update() and, through the constructor, for the
 	// first render.
+	private openCounts = { windows: 0, tabs: 0 };
 	windowState(all : browser.Windows.Window[]) : Pick<ITabManagerState, "windows" | "lastOpenWindow" | "tabCount"> {
 		// without Tab Manager Plus's own window (the pop-out window, an own tab
 		// alone in a window) while "Hide Tab Manager Plus's own window" is on
 		const page = browser.runtime.getURL("popup.html");
 		const windows = shownWindows(all, page, this.state.hideOwnWindow);
+		// what the debug export writes: every window, also the one the list leaves out
+		this.openCounts = { windows: all.length, tabs: all.reduce((n, w) => n + (w.tabs ? w.tabs.length : 0), 0) };
 		this.state.windowsbyid.clear();
 		this.state.tabsbyid.clear();
 		let tabCount = 0;
@@ -1758,10 +1763,18 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private async currentTab() : Promise<browser.Tabs.Tab | undefined> {
 		if (!window.inPopout) return (await browser.tabs.query({ currentWindow: true, active: true }))[0];
 		const page = browser.runtime.getURL("popup.html");
-		const last = await browser.windows.getLastFocused({ populate: true, windowTypes: ["normal"] } as browser.Windows.GetInfo).catch(() => undefined);
-		let tab = last && last.type === "normal" && !isOwnWindow(last, page) ? (last.tabs || []).find((t) => t.active) : undefined;
-		// a browser that answers with the pop-out window itself: the list's current window
-		if (!tab && this.state.lastOpenWindow >= 0) tab = (await browser.tabs.query({ windowId: this.state.lastOpenWindow, active: true }))[0];
+		let last = await browser.windows.getLastFocused({ populate: true, windowTypes: ["normal"] } as browser.Windows.GetInfo).catch(() => undefined);
+		// Firefox answers with the pop-out window itself (it takes no window
+		// types here): then the browser window that was active last by the
+		// worker's record, and none when there is no record. No guess from
+		// the list's order: a window opened in the background sorts first.
+		if (!last || last.type !== "normal") {
+			const [all, lastActive] = await Promise.all([browser.windows.getAll({ populate: true }), getLocalStorageMap<number, number>(S.windowLastActive)]);
+			last = lastActiveBrowserWindow(all, lastActive, page);
+		}
+		// the last browser window is Tab Manager Plus's own tab alone: nothing to close
+		if (!last || isOwnWindow(last, page)) return undefined;
+		const tab = (last.tabs || []).find((t) => t.active);
 		return tab && !isOwnPage(tab.url || tab.pendingUrl, page) ? tab : undefined;
 	}
 	deleteTabs = async () => {

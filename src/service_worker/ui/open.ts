@@ -5,8 +5,7 @@ import {globalTabsActive, tabsActiveLoaded} from '@context';
 import {focusOnTabAndWindow} from "@background/tabs";
 import * as browser from 'webextension-polyfill';
 import {getSetting} from "@helpers/settings";
-import {isPopoutUrl, monitorsToJudgeBy, openMode, popoutCreate, popoutSize, popoutUrl, POPUP_ASKED} from "@helpers/popout";
-import type {PopoutCreate} from "@helpers/popout";
+import {isPopoutUrl, monitorsToJudgeBy, openMode, pickPopout, popoutCreate, popoutSize, popoutTries, popoutUrl, POPUP_ASKED} from "@helpers/popout";
 import {chooseRestoreDisplays} from "@helpers/geometry";
 import {knownDisplays} from "@background/windows";
 import * as S from "@strings";
@@ -97,12 +96,11 @@ async function showWindow(windowId : number) {
 // The pop-out window's tab. Only in a popup-type window: the same page in a
 // browser window (opened from the history, or a saved window restored) is not
 // the pop-out window, and must not stand in for it.
-async function findPopout() : Promise<browser.Tabs.Tab | undefined> {
+export async function findPopout() : Promise<browser.Tabs.Tab | undefined> {
 	const popup_page = browser.runtime.getURL("popup.html");
 	const candidates = (await browser.tabs.query({})).filter((tab) => isPopoutUrl(tab.url || tab.pendingUrl, popup_page));
 	if (candidates.length === 0) return undefined;
-	const popups = new Set((await browser.windows.getAll({windowTypes: ["popup"]})).map((w) => w.id));
-	return candidates.find((tab) => popups.has(tab.windowId));
+	return pickPopout(candidates, (await browser.windows.getAll({windowTypes: ["popup"]})).map((w) => w.id), popup_page);
 }
 
 // "Own window" as what the icon opens: a click opens the pop-out window or
@@ -164,16 +162,18 @@ async function showOrCreatePopout(screen? : IScreenBounds, sent? : IScreenBounds
 	// this step the window could never be opened again (its page, which
 	// saves the place, never ran).
 	const fresh = popoutSize(await getSetting("tabWidth"), await getSetting("tabHeight"));
-	const tries : PopoutCreate[] = [place, {width: place.width, height: place.height}, fresh]
-		.filter((t, i, all) => i === 0 || JSON.stringify(t) !== JSON.stringify(all[i - 1]));
+	const tries = popoutTries(place, fresh);
 	let created : browser.Windows.Window | undefined;
 	for (let i = 0; i < tries.length; i++) {
 		try {
-			created = await browser.windows.create({url, type: "popup", focused: true, ...tries[i]});
+			created = await browser.windows.create({url, type: "popup", focused: true, ...tries[i].create});
+			// the remembered size was given up: forgotten, so that the page
+			// fits this window to the popup size as it does a first one
+			if (tries[i].dropped === "the saved size") await browser.storage.local.remove(S.popoutBounds);
 			break;
 		} catch (e) {
 			if (i === tries.length - 1) throw e;
-			console.error("pop-out window: refused, trying without " + (i === 0 ? "the saved place" : "the saved size"), e);
+			console.error("pop-out window: refused, trying without " + tries[i + 1].dropped, e);
 		}
 	}
 	// Firefox lists the new tab as about:blank until the page is there; a

@@ -8,6 +8,7 @@ import { workerVersion } from "@helpers/workerVersion";
 import { getLocalStorageMap, setLocalStorageMap, serialized } from "@helpers/storage";
 import { setupPopup, openPopout } from "@ui/open";
 import { updateTabCount, discardTabs, moveTabsToWindow, closeTabs, focusOnTabAndWindow, focusOnTabAndWindowDelayed, openSavedTabs } from "@background/tabs";
+import { isPopoutUrl } from "@helpers/popout";
 import * as browser from 'webextension-polyfill';
 import { ICommand } from '@types';
 
@@ -91,6 +92,12 @@ export async function handleCommands(command : string) {
 		// is gone (closed while the history could not be pruned)
 		while (globalTabsActive.length > 1) {
 			const _tab = globalTabsActive[globalTabsActive.length - 2];
+			// the pop-out window is no tab to go back to (recorded before it was left out below)
+			if (await isPopoutTab(_tab)) {
+				globalTabsActive.splice(globalTabsActive.length - 2, 1);
+				await persistTabsActive();
+				continue;
+			}
 			try {
 				await focusOnTabAndWindow(_tab.tabId, _tab.windowId);
 				return;
@@ -102,8 +109,23 @@ export async function handleCommands(command : string) {
 	}
 }
 
+// Is this the pop-out window's tab? A popup-type window showing the pop-out
+// page; its page is not there yet when the tab is first active (Firefox:
+// about:blank), so an empty popup-type window counts too.
+async function isPopoutTab(tab : browser.Tabs.OnActivatedActiveInfoType) : Promise<boolean> {
+	const win = await browser.windows.get(tab.windowId).catch(() => undefined);
+	if (!win || win.type !== "popup") return false;
+	const t = await browser.tabs.get(tab.tabId).catch(() => undefined);
+	const url = (t && (t.url || t.pendingUrl)) || "";
+	return url === "" || url === "about:blank" || isPopoutUrl(url, browser.runtime.getURL("popup.html"));
+}
+
+// The pop-out window's tab is left out of the history: it becomes active when
+// its window opens, and "switch to the previous tab" (and the Own tab icon's
+// way back) would lead to the pop-out window instead of the tab you were on.
 export async function trackLastTab(tab : browser.Tabs.OnActivatedActiveInfoType) {
 	if (!!tab && !!tab.tabId) {
+		if (await isPopoutTab(tab)) return;
 		await tabsActiveLoaded;
 		if (!!globalTabsActive && globalTabsActive.length > 0) {
 			var lastActive = globalTabsActive[globalTabsActive.length - 1];

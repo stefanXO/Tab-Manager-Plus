@@ -15,7 +15,7 @@ export async function setupContextMenus() {
 
 	browser.contextMenus.create({
 		id: S.open_in_own_window,
-		title: "🪟 Open in own window",
+		title: "🔲 Open in own window",
 		contexts: ["action"]
 	});
 

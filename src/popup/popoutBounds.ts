@@ -42,8 +42,9 @@ export async function watchPopoutBounds(tabWidth : number, tabHeight : number) {
 	(async () => {
 		let w = await current();
 		if (!w || w.id === undefined) return;
+		// nothing remembered, or nothing usable (rubbish in storage): a first-time window
 		const remembered = await stored();
-		if (!remembered) {
+		if (!remembered || typeof remembered !== "object" || !usableBounds(remembered as Partial<Bounds>)) {
 			const tab = await browser.tabs.getCurrent();
 			const zoom = tab && tab.id !== undefined ? await browser.tabs.getZoom(tab.id) : 1;
 			const size = fitToPopupSize(w.bounds, { width: window.innerWidth, height: window.innerHeight }, zoom, tabWidth, tabHeight);

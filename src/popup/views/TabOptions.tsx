@@ -519,7 +519,7 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 						</div>
 						<Description
 							text="Writes every open window and tab (title, page address, last used, pinned, active), the automatic name Tab Manager Plus gave each window, your saved windows and your settings to a JSON file (tab-manager-plus-everything-date-time.json, which Import Sessions can also read). Any password in an address (user:password@) is removed. Nothing is sent anywhere. Attach it to a bug report when a window name or a search result looks wrong."
-							notes={[debugExportNote(p.windowCount, p.tabCount)]}
+							notes={[debugExportNote(p.openWindowCount, p.openTabCount)]}
 						/>
 					</div>
 				</OptionsBox>

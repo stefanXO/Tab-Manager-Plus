@@ -34,3 +34,19 @@ export function countedTabs(tabs : (TabLike & { windowId? : number })[], page : 
 	for (const t of tabs) perWindow.set(t.windowId, (perWindow.get(t.windowId) || 0) + 1);
 	return tabs.filter((t) => !(perWindow.get(t.windowId) === 1 && isOwnPage(t.url || t.pendingUrl, page))).length;
 }
+
+// The browser window "Close current Tab" means in the pop-out window, when
+// the browser cannot be asked for it (Firefox answers getLastFocused with the
+// pop-out window itself): the browser window that had the focus last, by the
+// worker's record of when each window was active (windowLastActive). Never
+// Tab Manager Plus's own window, and no guess: a window that never had the
+// focus has no record, and without any record there is no current window.
+export function lastActiveBrowserWindow<W extends WindowLike & { id? : number, type? : string }>(windows : W[], lastActive : Map<number, number>, page : string) : W | undefined {
+	let best : W | undefined, at = -Infinity;
+	for (const w of windows) {
+		if (w.id === undefined || (w.type && w.type !== "normal") || isOwnWindow(w, page)) continue;
+		const t = lastActive.get(w.id);
+		if (typeof t === "number" && t > at) { best = w; at = t; }
+	}
+	return best;
+}

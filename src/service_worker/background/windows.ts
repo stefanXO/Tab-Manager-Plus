@@ -9,6 +9,7 @@ import {hashcode} from "@helpers/windows";
 import {firefoxCanOpen} from "@helpers/aboutPages";
 import {setWindowColor, setWindowName} from "@background/actions";
 import {holdWindow, releaseWindow} from "@background/limitHold";
+import {findPopout} from "@ui/open";
 import * as S from "@strings";
 import * as browser from 'webextension-polyfill';
 import {getSetting} from "@helpers/settings";
@@ -297,7 +298,9 @@ async function hideWindows(windowId : number) {
 	if (displays !== null && displays.length === 0) return;
 
 	const windows = await browser.windows.getAll();
-	for (const id of windowsToMinimize(windowId, windows, displays)) {
+	// the pop-out window takes no part (helpers/geometry.ts)
+	const popout = await findPopout().catch(() => undefined);
+	for (const id of windowsToMinimize(windowId, windows, displays, popout?.windowId)) {
 		await browser.windows.update(id, {"state": "minimized"});
 	}
 }

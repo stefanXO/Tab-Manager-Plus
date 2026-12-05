@@ -176,3 +176,26 @@ export function openMode(openInOwnTab : unknown, openInOwnWindow : unknown) : Op
 export function openModeSettings(mode : OpenMode) : { openInOwnTab : boolean, openInOwnWindow : boolean } {
 	return { openInOwnTab: mode === "tab", openInOwnWindow: mode === "window" };
 }
+
+// ---- which tab is the pop-out window, and what to try when it is refused ----
+// Shared by the worker (service_worker/ui/open.ts) and the popup (popup/popup.tsx).
+
+// The pop-out window's tab among all tabs: the pop-out page in a popup-type
+// window. The same page in a browser window (from the history, a saved
+// window restored) is not it, wherever it stands in the list.
+export function pickPopout<T extends { url? : string, pendingUrl? : string, windowId? : number }>(tabs : T[], popupWindowIds : Iterable<number | undefined>, page : string) : T | undefined {
+	const popups = new Set(popupWindowIds);
+	return tabs.find((tab) => isPopoutUrl(tab.url || tab.pendingUrl, page) && tab.windowId !== undefined && popups.has(tab.windowId));
+}
+
+// What to ask the browser for, in order, when it refuses: the remembered
+// place and size; the same size placed by the browser; the popup's size. A
+// step that would ask the same again is left out. `dropped` names what a step
+// gave up against the one before it (for the log).
+export interface PopoutTry { create : PopoutCreate, dropped : "" | "the saved place" | "the saved size" }
+export function popoutTries(place : PopoutCreate, fresh : { width : number, height : number }) : PopoutTry[] {
+	const tries : PopoutTry[] = [{ create: place, dropped: "" }];
+	if (place.left !== undefined || place.top !== undefined) tries.push({ create: { width: place.width, height: place.height }, dropped: "the saved place" });
+	if (place.width !== fresh.width || place.height !== fresh.height) tries.push({ create: { width: fresh.width, height: fresh.height }, dropped: "the saved size" });
+	return tries;
+}

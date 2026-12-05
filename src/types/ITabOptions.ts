@@ -17,6 +17,9 @@ export interface ITabOptions {
 	tabCard: boolean,
 	windowCard: boolean,
 	hideOwnWindow: boolean,
+	// every open window and tab, also Tab Manager Plus's own window (the debug export)
+	openWindowCount: number,
+	openTabCount: number,
 	openInOwnWindow: boolean,
 	windowTitles: boolean,
 	sessions: ISavedSession[],

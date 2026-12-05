@@ -3,7 +3,7 @@
 import {migrated} from '@helpers/migrate';
 import {readBootCache} from "@helpers/settings";
 import {sizePopup} from "@helpers/popup_size";
-import {isPopoutSearch, isPopoutUrl, popupAsked} from "@helpers/popout";
+import {isPopoutSearch, isPopoutUrl, pickPopout, popupAsked} from "@helpers/popout";
 import {watchPopoutBounds} from "./popoutBounds";
 import {applyTheme, readTheme} from "@helpers/theme";
 import {fetchBootData} from "./boot";
@@ -33,6 +33,9 @@ window.extensionVersion = process.env.VERSION;
 
 
 async function switchToOwnTab() : Promise<boolean> {
+	// asked for by name ("Open popup" in the icon's menu): this popup stays,
+	// whatever else is open
+	if (popupAsked(window.location.search)) return false;
 	const page = browser.runtime.getURL("popup.html");
 	const tabs = await browser.tabs.query({});
 	const current = await browser.windows.getLastFocused();
@@ -40,14 +43,14 @@ async function switchToOwnTab() : Promise<boolean> {
 	// this popup, also from the taskbar, and before an own tab (the icon is
 	// set to Popup here; with Own tab the worker asks the own tab first,
 	// service_worker/ui/open.ts openAsOwnTab)
-	// (not when this popup was asked for by name, "Open popup" in the icon's
-	// menu; and only a popup-type window is the pop-out window)
+	// (only a popup-type window is the pop-out window)
 	// The same page may also sit in a browser window (history, a restored
 	// saved window): the candidates are narrowed to popup-type windows before
 	// one is picked, as the worker's findPopout does.
-	const candidates = popupAsked(window.location.search) ? [] : tabs.filter((tab) => isPopoutUrl(tab.url || tab.pendingUrl, page));
+	const candidates = tabs.filter((tab) => isPopoutUrl(tab.url || tab.pendingUrl, page));
 	const popups = candidates.length ? await browser.windows.getAll({windowTypes: ["popup"]}) : [];
-	const win = popups.find((w) => candidates.some((tab) => tab.windowId === w.id));
+	const popout = pickPopout(candidates, popups.map((w) => w.id), page);
+	const win = popout && popups.find((w) => w.id === popout.windowId);
 	if (win && win.id !== undefined) {
 		// gone between the calls: the update fails, the popup shows
 		try {

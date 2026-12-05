@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { POPOUT_FRAME_HEIGHT, POPOUT_FRAME_WIDTH, isPopoutSearch, isPopoutUrl, fitToPopupSize, monitorsToJudgeBy, openMode, openModeSettings, placeVisible, popoutCreate, popoutSize, popoutUrl, popupAsked, pullOnScreen, samePlace, screenInWindowUnits, visibleShare } from "../src/helpers/popout.ts";
+import { POPOUT_FRAME_HEIGHT, POPOUT_FRAME_WIDTH, isPopoutSearch, isPopoutUrl, fitToPopupSize, monitorsToJudgeBy, openMode, pickPopout, popoutTries, openModeSettings, placeVisible, popoutCreate, popoutSize, popoutUrl, popupAsked, pullOnScreen, samePlace, screenInWindowUnits, visibleShare } from "../src/helpers/popout.ts";
 
 const PAGE = "chrome-extension://abcdefghijklmnop/popup.html";
 
@@ -184,4 +184,40 @@ test("a remembered size larger than the screens: the place goes, the size is cap
 	assert.deepEqual(popoutCreate(huge, [LAPTOP], 800, 600), { width: 1366, height: 728 });
 	// not known: tried as it is; the worker then falls back to the popup size (open.ts)
 	assert.deepEqual(popoutCreate(huge, [], 800, 600), huge);
+});
+
+// ---- second adversarial review of PR #322 ----
+test("the pop-out window's tab is the pop-out page in a popup-type window, wherever it stands", () => {
+	const stray = { id: 1, windowId: 10, url: PAGE + "?popout=true" };
+	const real = { id: 2, windowId: 20, url: PAGE + "?popout=true" };
+	const own = { id: 3, windowId: 10, url: PAGE };
+	const other = { id: 4, windowId: 30, url: "https://example.com/" };
+	// window 20 and 30 are popup-type windows (30: another extension's)
+	assert.equal(pickPopout([stray, own, other, real], [20, 30], PAGE), real);
+	assert.equal(pickPopout([real, stray], [20], PAGE), real);
+	// only the stray page: there is no pop-out window
+	assert.equal(pickPopout([stray, own, other], [20, 30], PAGE), undefined);
+	assert.equal(pickPopout([stray], [], PAGE), undefined);
+	// still loading
+	assert.deepEqual(pickPopout([{ windowId: 20, pendingUrl: PAGE + "?popout=true" }], [20], PAGE), { windowId: 20, pendingUrl: PAGE + "?popout=true" });
+	assert.equal(pickPopout([{ url: PAGE + "?popout=true" }], [undefined], PAGE), undefined);
+});
+
+test("what is asked for when the browser refuses, step by step", () => {
+	const fresh = { width: 816, height: 640 };
+	// a remembered place and size: without the place, then the popup size
+	assert.deepEqual(popoutTries({ left: 2500, top: 300, width: 500, height: 700 }, fresh), [
+		{ create: { left: 2500, top: 300, width: 500, height: 700 }, dropped: "" },
+		{ create: { width: 500, height: 700 }, dropped: "the saved place" },
+		{ create: fresh, dropped: "the saved size" },
+	]);
+	// a remembered size without a place (its monitor is gone): the next step drops the size, and says so
+	assert.deepEqual(popoutTries({ width: 500, height: 700 }, fresh), [
+		{ create: { width: 500, height: 700 }, dropped: "" },
+		{ create: fresh, dropped: "the saved size" },
+	]);
+	// nothing remembered: one try
+	assert.deepEqual(popoutTries(fresh, fresh), [{ create: fresh, dropped: "" }]);
+	// a remembered place at the popup's size: no third step
+	assert.equal(popoutTries({ left: 10, top: 10, ...fresh }, fresh).length, 2);
 });

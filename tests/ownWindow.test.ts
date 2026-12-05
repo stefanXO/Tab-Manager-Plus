@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { countedTabs, isOwnPage, isOwnWindow, shownWindows } from "../src/helpers/ownWindow.ts";
+import { countedTabs, isOwnPage, isOwnWindow, lastActiveBrowserWindow, shownWindows } from "../src/helpers/ownWindow.ts";
 
 const PAGE = "chrome-extension://abcdefghijklmnop/popup.html";
 const win = (...urls : (string | undefined)[]) => ({ tabs: urls.map((url) => ({ url })) });
@@ -57,4 +57,21 @@ test("the badge counts with the list", () => {
 	assert.equal(countedTabs(tabs, PAGE, true), 4);
 	assert.equal(countedTabs(tabs, PAGE, false), 5);
 	assert.equal(countedTabs([], PAGE, true), 0);
+});
+
+test("the browser window that was active last, by the worker's record", () => {
+	const a = { id: 1, type: "normal", ...win("https://a.example/") };
+	const b = { id: 2, type: "normal", ...win("https://b.example/", "https://c.example/") };
+	const background = { id: 3, type: "normal", ...win("https://new.example/") };
+	const popout = { id: 4, type: "popup", ...win(PAGE + "?popout=true") };
+	const ownTab = { id: 5, type: "normal", ...win(PAGE) };
+	const all = [background, popout, ownTab, b, a];
+	// the pop-out window was active last of all, then Tab Manager Plus's own tab, then b
+	const record = new Map([[1, 100], [2, 300], [4, 500], [5, 400]]);
+	assert.equal(lastActiveBrowserWindow(all, record, PAGE), b);
+	// a window opened in the background has no record: never picked, whatever its place in the list
+	assert.equal(lastActiveBrowserWindow([background, popout], record, PAGE), undefined);
+	// no record at all: no guess
+	assert.equal(lastActiveBrowserWindow(all, new Map(), PAGE), undefined);
+	assert.equal(lastActiveBrowserWindow([], record, PAGE), undefined);
 });
