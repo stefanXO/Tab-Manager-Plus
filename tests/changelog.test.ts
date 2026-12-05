@@ -1,6 +1,6 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { clipHtml, inlineHtml, renderChangelog, wrapHtml } from "../scripts/changelog.mjs";
+import { clipHtml, clipsPerBrowser, inlineHtml, renderChangelog, wrapHtml } from "../scripts/changelog.mjs";
 
 // ---------------------------------------------------------------------------
 // inlineHtml
@@ -227,6 +227,22 @@ describe("clips", () => {
 		assert.equal(clipHtml('![x](features/7.0.0/a" onerror="x.webm)'), null);
 		assert.equal(clipHtml("Group A"), null);
 		assert.equal(clipHtml("- ![x](features/7.0.0/saved.webm)"), null);
+	});
+
+	test("a clip with a -firefox partner: one for each browser, a clip without one for both", () => {
+		const chrome = clipHtml("![Pop out](features/7.1.0/popout.webm)");
+		const firefox = clipHtml("![Pop out in Firefox](features/7.1.0/popout-firefox.webm)");
+		const both = clipHtml("![Saved windows](features/7.0.0/saved.webm)");
+		const out = clipsPerBrowser([chrome, firefox, both]);
+		assert.match(out[0], /^<figure class="clip only-chrome">/);
+		assert.match(out[1], /^<figure class="clip only-firefox">/);
+		assert.equal(out[2], both);
+		// a -firefox clip on its own is still only for Firefox
+		assert.match(clipsPerBrowser([firefox])[0], /class="clip only-firefox"/);
+		assert.deepEqual(clipsPerBrowser([]), []);
+		const html = renderChangelog(["1.0.0", "=====", "Group A", "![Pop out](features/7.1.0/popout.webm)", "![Pop out in Firefox](features/7.1.0/popout-firefox.webm)", "- a1", ""].join("\n"));
+		assert.equal(html.split('class="clip only-chrome"').length - 1, 1);
+		assert.equal(html.split('class="clip only-firefox"').length - 1, 1);
 	});
 
 	test("a clip under a subsection heading renders between the <h4> and the <ul>", () => {

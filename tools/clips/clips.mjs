@@ -250,9 +250,10 @@ async function curve(rec, [p0, p1, p2, p3], sec, { settleEach = false } = {}) {
 		await rec.frame();
 	}
 }
-clips.popout = {
+/** The popout clip for one browser's look (stage.html ?browser=): the Chrome file is `popout`, the Firefox one `popout-firefox`. */
+const popoutClip = (browser) => ({
 	seed: { layout: "vertical", theme: "light", activeMarked: true, tabWidth: 500, tabHeight: 480 },
-	url: "/stage.html",
+	url: "/stage.html?browser=" + browser,
 	ready: () => [...document.querySelectorAll("iframe")].every((f) => f.contentDocument && f.contentDocument.querySelectorAll(".window").length >= 3),
 	cards: true,
 	loopFade: Math.round(LEAD * PACE * FPS),
@@ -266,6 +267,7 @@ clips.popout = {
 		}
 		await (await (await page.$("#fo")).contentFrame()).evaluate(() => { const s = document.createElement("style"); s.textContent = ".stats-card{display:none !important}"; document.head.appendChild(s); });
 		const stage = (fn, ...a) => page.evaluate(fn, ...a);
+		rec.resend = true;                                                 // see Recorder.frame: the iframe's hover state survives the screenshots
 		rec.pos = [640, 230];
 		await rec.wait(LEAD + 0.3);                                       // 1. the browser corner, the popup under the icon
 		await rec.fade(1, 0.12);
@@ -281,16 +283,19 @@ clips.popout = {
 		const t0 = await stage(() => window.__stage.title());
 		await rec.moveTo(t0, 0.4);
 		await page.mouse.down(); await rec.wait(0.08);
-		const t1 = [t0[0] + 358, t0[1] + 12];
+		// out over the free desktop, its top below the browser's toolbar: the toolbar with our icon stays in view for the rest of the clip
+		const w0 = await stage(() => window.__stage.win());
+		const t1 = [t0[0] + (392 - w0.x), t0[1] + (102 - w0.y)];
 		await curve(rec, [t0, [t0[0] + 70, t0[1] + 95], [t1[0] - 150, t1[1] + 80], t1], 0.95);
 		await page.mouse.up(); await rec.wait(0.35);
 		// 5. its bottom left corner is pulled out to the bottom left: much larger than the popup can be
 		const c0 = await stage(() => window.__stage.corner());
 		await rec.moveTo([c0[0] + 2, c0[1] - 2], 0.5);
+		rec.shape = "resize";                                              // the diagonal double arrow while the corner is under the pointer and dragged
 		await page.mouse.down(); await rec.wait(0.08);
 		const c1 = [26, 584];
 		await curve(rec, [rec.pos, [rec.pos[0] - 90, rec.pos[1] + 30], [c1[0] + 120, c1[1] - 40], c1], 1.1, { settleEach: true });
-		await page.mouse.up(); await settle(page, 200); await rec.wait(0.4);
+		await page.mouse.up(); rec.shape = "arrow"; await settle(page, 200); await rec.wait(0.4);
 		// 6. a click on a Work tab: the window stays, the ACTIVE badge moves, the browser behind follows
 		await rec.moveTo(await inFrame(page, "popout", "#tab-4", 0.45), 0.55);
 		await rec.click(); await settle(page, 200);
@@ -300,7 +305,9 @@ clips.popout = {
 		await rec.fade(0, 0.15);
 		await rec.wait(0.7);
 	},
-};
+});
+clips.popout = popoutClip("chrome");
+clips["popout-firefox"] = popoutClip("firefox");
 
 // ---------------------------------------------------------------- 5. options
 // A settings file to import: one setting differs from the defaults (Count Tabs off: the switch flips, the popup itself looks the same after closing the options, which keeps the loop clean)

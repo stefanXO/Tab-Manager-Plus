@@ -2,6 +2,7 @@
 =====
 Your Tabs In Their Own Window
 ![The pop-out button moves Tab Manager Plus out of the browser into a window of its own: drag it aside, make it larger, and it stays open while you click tabs](features/7.1.0/popout.webm)
+![In Firefox: the pop-out button moves Tab Manager Plus out of the browser into a window of its own: drag it aside, make it larger, and it stays open while you click tabs](features/7.1.0/popout-firefox.webm)
 - New pop-out button at the top of the popup, next to the options: it opens Tab Manager Plus in a small window of its own, which stays open while you switch tabs, so you can keep your tab list next to the browser. The window remembers its size and where you put it, and comes back onto the screen when that monitor is gone
 - "Open in own window" is also in the menu of the Tab Manager Plus icon (right click), and you can make it what the icon opens: the option "Open in own Tab by default" is now a choice between Popup, Own tab and Own window. While the window is open, a click on the icon brings it to the front (with Own tab chosen and that tab open, the icon keeps switching to the tab)
 - New option "Hide Tab Manager Plus's own window", on by default: a window that holds nothing but Tab Manager Plus (the pop-out window, or its own tab alone in a window) is left out of the list, of the tab count and of the number on the icon

@@ -1,36 +1,53 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>stage</title>
-<!-- The stage of the `popout` clip (clips.mjs): the top right corner of a neutral browser window on a plain desktop, the
-     real popup (app/popup.html?popup) hanging under the toolbar icon, and the pop-out window (a window frame with a title bar
-     around app/popup.html?popout=true) that the clip drags and resizes. Both pages are iframes of the real built popup, scaled
-     by S; the pop-out iframe's CSS size follows the window's size every frame, so the real page reflows. 800x600 CSS px like
-     the other clips (1280x960 in the video). Nothing here is a screenshot. -->
+<!-- The stage of the `popout` and `popout-firefox` clips (clips.mjs): the top right corner of a neutral browser window on a plain
+     desktop, the real popup hanging under the toolbar icon, and the pop-out window (a window frame with a title bar around the
+     pop-out page) that the clip drags and resizes. ?browser=chrome|firefox picks the drawing (tabs, toolbar, the popup as a panel,
+     Firefox's slim address row in the pop-out window) and the build of the app (/popup.html, or /ff/popup.html: the Firefox
+     bundle, build-app.mjs). Both pages are real iframes of the built popup, scaled by S; the pop-out iframe's CSS size follows the
+     window's size every frame, so the real page reflows. 800x600 CSS px like the other clips (1280x960 in the video). Plain
+     greys, no logos but our own icon, no Chrome or Firefox branding. Nothing here is a screenshot. -->
 <style>
 html, body { margin: 0; width: 800px; height: 600px; overflow: hidden; font: 12px/1.2 "Segoe UI", system-ui, -apple-system, sans-serif; color: #1b1d22; }
 #desk { position: absolute; inset: 0; background: linear-gradient(135deg, #8fa2bc 0%, #b4c1d3 60%, #c8d2e0 100%); }
-/* the browser: only its top right corner is in the frame; x below are relative to its left edge at -60 */
-#br { position: absolute; left: -60px; top: 10px; width: 530px; height: 530px; background: #fff; border-radius: 0 10px 0 0; overflow: hidden;
+/* the browser: only its top right corner is in the frame (left edge at -16, right edge at 470); children are placed in stage px by js (g()) */
+#br { position: absolute; left: -16px; top: 10px; width: 486px; height: 530px; background: #fff; border-radius: 0 10px 0 0; overflow: hidden;
 	box-shadow: 0 10px 34px rgba(20, 30, 50, .35), 0 0 0 1px #a4acb8; }
-#strip { position: absolute; left: 0; top: 0; right: 0; height: 28px; background: #d9dee5; }
-.bt { position: absolute; top: 4px; width: 96px; height: 24px; box-sizing: border-box; padding: 0 8px; display: flex; align-items: center; gap: 6px; border-radius: 8px 8px 0 0; color: #3b4048; font-size: 11px; white-space: nowrap; }
+#br > * , #br #strip > *, #br #bar > * { position: absolute; }
+#strip { left: 0; top: 0; right: 0; height: 28px; background: #d9dee5; }
+#bar { left: 0; top: 28px; right: 0; height: 34px; background: #f6f7f9; border-bottom: 1px solid #d5d9df; }
+.bt { top: 4px; height: 24px; box-sizing: border-box; padding: 0 8px; display: flex; align-items: center; gap: 6px; border-radius: 8px 8px 0 0; color: #3b4048; font-size: 11px; white-space: nowrap; }
 .bt img { width: 12px; height: 12px; flex: none; }
 .bt span { overflow: hidden; text-overflow: ellipsis; }
 .bt.on { background: #f6f7f9; color: #1b1d22; }
-#plus { position: absolute; left: 424px; top: 7px; font-size: 16px; color: #55606e; }
-.wb { position: absolute; top: 0; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; }
-#bar { position: absolute; left: 0; top: 28px; right: 0; height: 34px; background: #f6f7f9; border-bottom: 1px solid #d5d9df; }
-#addr { position: absolute; left: 100px; top: 5px; width: 290px; height: 24px; border-radius: 12px; background: #e6e9ed; box-sizing: border-box; padding: 0 12px; line-height: 24px; color: #4a515b; font-size: 11px; overflow: hidden; white-space: nowrap; }
-.nav { position: absolute; top: 9px; width: 16px; height: 16px; border-radius: 50%; background: #c6ccd5; }
-.ext { position: absolute; top: 8px; width: 18px; height: 18px; border-radius: 5px; }
-#ours { position: absolute; left: 474px; top: 6px; width: 22px; height: 22px; border-radius: 5px; background: #dde5f2; }
+#plus { top: 7px; font-size: 16px; color: #55606e; }
+.wb { top: 0; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; }
+#addr { height: 24px; top: 5px; border-radius: 12px; background: #e6e9ed; box-sizing: border-box; padding: 0 12px; line-height: 24px; color: #4a515b; font-size: 11px; overflow: hidden; white-space: nowrap; }
+.nav { top: 9px; width: 16px; height: 16px; border-radius: 50%; background: #c6ccd5; }
+.ext { top: 8px; width: 18px; height: 18px; border-radius: 5px; }
+#ours { top: 6px; width: 22px; height: 22px; border-radius: 5px; background: #dde5f2; }
 #ours img { width: 18px; height: 18px; margin: 2px; display: block; }
-#dots { position: absolute; left: 508px; top: 8px; color: #55606e; font-size: 16px; line-height: 16px; }
-#page { position: absolute; left: 0; top: 63px; right: 0; bottom: 0; background: #fff; }
-#page .h1 { position: absolute; left: 120px; top: 46px; width: 300px; font-size: 20px; font-weight: 600; color: #2a2f37; line-height: 1.25; }
-#page .ln { position: absolute; left: 120px; height: 8px; border-radius: 4px; background: #e6e9ed; }
-#page .card { position: absolute; left: 120px; top: 190px; width: 300px; height: 110px; border-radius: 8px; background: #eef1f5; }
-/* the action popup under the icon */
+#dots { top: 8px; color: #55606e; font-size: 16px; line-height: 16px; }
+#page { left: 0; top: 63px; right: 0; bottom: 0; background: #fff; }
+#page > * { position: absolute; }
+#page .h1 { left: 136px; top: 46px; width: 300px; font-size: 20px; font-weight: 600; color: #2a2f37; line-height: 1.25; }
+#page .ln { left: 136px; height: 8px; border-radius: 4px; background: #e6e9ed; }
+#page .card { left: 136px; top: 190px; width: 300px; height: 110px; border-radius: 8px; background: #eef1f5; }
+/* Firefox's drawing: taller strip, the active tab a floating pill, plain text for the others, a white toolbar with a centred address field */
+body.ff #strip { height: 36px; background: #e9eaee; }
+body.ff #bar { top: 36px; height: 36px; background: #f9f9fb; border-bottom: 1px solid #d7d8dd; }
+body.ff #page { top: 73px; }
+body.ff .bt { top: 4px; height: 28px; border-radius: 8px; padding: 0 10px; color: #4b4c55; }
+body.ff .bt.on { background: #fff; color: #15141a; box-shadow: 0 1px 4px rgba(0, 0, 0, .28); }
+body.ff #plus { top: 8px; }
+body.ff .wb { height: 36px; }
+body.ff #addr { top: 5px; height: 26px; border-radius: 6px; background: #efeff2; line-height: 26px; text-align: center; }
+body.ff .ext { top: 9px; }
+body.ff #ours { top: 7px; background: transparent; }
+body.ff .gl { top: 10px; width: 16px; height: 16px; }
+/* the action popup under the icon (Chrome: a popup; Firefox: a panel with rounded corners and a soft shadow, aligned to the toolbar's right edge) */
 #pop { position: absolute; left: 34px; top: 74px; width: 400px; height: 384px; overflow: hidden; background: #fff; border-radius: 6px; box-shadow: 0 8px 26px rgba(0, 0, 0, .32), 0 0 0 1px #9aa2ae; }
+body.ff #pop { left: 66px; top: 78px; border-radius: 10px; box-shadow: 0 10px 34px rgba(0, 0, 0, .3), 0 0 0 1px rgba(0, 0, 0, .16); }
 iframe { border: 0; display: block; transform: scale(.8); transform-origin: 0 0; background: #fff; }
 /* the pop-out window */
 #win { position: absolute; left: 34px; top: 46px; width: 400px; height: 412px; overflow: hidden; background: #fff; border-radius: 8px 8px 3px 3px; visibility: hidden;
@@ -39,50 +56,76 @@ iframe { border: 0; display: block; transform: scale(.8); transform-origin: 0 0;
 #tb img { width: 14px; height: 14px; margin: 0 8px 0 10px; }
 #tb .t { flex: 1; font-size: 12px; color: #1b1d22; }
 #tb .b { width: 38px; height: 28px; display: flex; align-items: center; justify-content: center; }
+/* Firefox: a popup-type window has a slim read-only address row under the title bar (extension badge and the page's address) */
+#row { position: absolute; left: 0; right: 0; top: 28px; height: 22px; box-sizing: border-box; display: none; align-items: center; gap: 6px; padding: 0 10px; background: #f9f9fb; border-bottom: 1px solid #d7d8dd; font-size: 10.5px; white-space: nowrap; overflow: hidden; }
+#row .u { color: #8f8f9d; overflow: hidden; text-overflow: ellipsis; }
+body.ff #row { display: flex; }
 #wc { position: absolute; left: 0; top: 28px; right: 0; bottom: 0; overflow: hidden; }
+body.ff #wc { top: 50px; }
 #rz { position: absolute; width: 18px; height: 18px; touch-action: none; z-index: 5; visibility: hidden; }
 </style></head><body>
 <div id="desk"></div>
-<div id="br">
-	<div id="strip"></div>
-	<div id="bar">
-		<div class="nav" style="left:20px"></div><div class="nav" style="left:44px"></div><div class="nav" style="left:68px"></div>
-		<div id="addr">acme.dev/webapp/issues/412</div>
-		<div class="ext" style="left:402px;background:#c9d1dc"></div><div class="ext" style="left:426px;background:#d3c9dc"></div><div class="ext" style="left:450px;background:#c9dcd3"></div>
-		<div id="ours"><img src="/images/browsers48.png" alt=""></div><div id="dots">&#8942;</div>
-	</div>
-	<div id="page"><div class="h1" id="h1"></div></div>
-</div>
-<div id="pop"><iframe id="fa" src="/popup.html?popup" width="500" height="480"></iframe></div>
+<div id="br"><div id="strip"></div><div id="bar"></div><div id="page"><div class="h1" id="h1"></div></div></div>
+<div id="pop"><iframe id="fa" width="500" height="480"></iframe></div>
 <div id="win">
 	<div id="tb"><img src="/images/browsers16.png" alt=""><span class="t">Tab Manager Plus</span>
 		<span class="b"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#3a3f48"><path d="M0 5H10"/></svg></span>
 		<span class="b"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#3a3f48"><rect x=".5" y=".5" width="9" height="9"/></svg></span>
 		<span class="b"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#3a3f48"><path d="M0 0L10 10M10 0L0 10"/></svg></span></div>
-	<div id="wc"><iframe id="fo" src="/popup.html?popout=true" width="500" height="480"></iframe></div>
+	<div id="row"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="#5b5b66" stroke-width="1.5" stroke-linejoin="round"><path d="M2 5.5h3.5a1.8 1.8 0 1 1 3.6 0h4.4v3.2a1.8 1.8 0 1 0 0 3.6V14H2z"/></svg>
+		<span>Extension (Tab Manager Plus)</span><span class="u">moz-extension://3f1c9a52-7d0b-4e6a-9c41-5b7a2d8e0f13/popup.html?popout=true</span></div>
+	<div id="wc"><iframe id="fo" width="500" height="480"></iframe></div>
 </div>
 <div id="rz"></div>
 <script>
-const S = 0.8, TB = 28, MINW = 300, MINH = 220;
+const FF = new URLSearchParams(location.search).get("browser") === "firefox";
+document.body.classList.toggle("ff", FF);
+const S = 0.8, TB = 28, ROW = FF ? 22 : 0, MINW = 300, MINH = 220, L = -16;     // L: the browser's left edge
 const $ = (id) => document.getElementById(id);
+const P = FF ? "/ff" : "";          // the Firefox build of the popup, build-app.mjs
+$("fa").src = P + "/popup.html?popup"; $("fo").src = P + "/popup.html?popout=true";
+const g = (x) => x - L;             // stage x -> x inside #br
+const add = (parent, html) => parent.insertAdjacentHTML("beforeend", html);
+const svg = (d, w = 16, extra = "") => '<svg width="' + w + '" height="' + w + '" viewBox="0 0 16 16" fill="none" stroke="#55606e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" ' + extra + '>' + d + '</svg>';
+const PUZZLE = '<path d="M2 5.5h3.5a1.8 1.8 0 1 1 3.6 0h4.4v3.2a1.8 1.8 0 1 0 0 3.6V14H2z"/>';
+const WBTN = ['<path d="M0 5H10"/>', '<rect x=".5" y=".5" width="9" height="9"/>', '<path d="M0 0L10 10M10 0L0 10"/>'];
 // the browser's tabs: the first four of the Work window (fake-browser.js ids 1-4)
 const TABS = [[1, "Fix login redirect loop", "github.com"], [2, "Add dark mode tokens", "github.com"], [3, "Array.prototype.findLast()", "developer.mozilla.org"], [4, "How do I debounce a React input?", "stackoverflow.com"]];
-$("strip").innerHTML = TABS.map(([id, t, h], i) => '<div class="bt" id="bt' + id + '" style="left:' + (30 + i * 96) + 'px"><img src="/fav/' + h + '.png"><span>' + t + '</span></div>').join("") +
-	'<div id="plus">+</div>' + [0, 1, 2].map((i) => '<div class="wb" style="left:' + (446 + i * 28) + 'px"><svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="#3a3f48">' + ['<path d="M0 5H10"/>', '<rect x=".5" y=".5" width="9" height="9"/>', '<path d="M0 0L10 10M10 0L0 10"/>'][i] + "</svg></div>").join("");
-$("page").insertAdjacentHTML("beforeend", [0, 1, 2, 3, 4, 5].map((i) => '<div class="ln" style="top:' + (96 + i * 16) + 'px;width:' + [280, 250, 290, 200, 270, 150][i] + 'px"></div>').join("") + '<div class="card"></div>');
+const strip = $("strip"), bar = $("bar");
+const tabW = FF ? 92 : 96, tab0 = FF ? -20 : -30;
+add(strip, TABS.map(([id, t, h], i) => '<div class="bt" id="bt' + id + '" style="left:' + g(tab0 + i * tabW) + 'px;width:' + (tabW - (FF ? 4 : 0)) + 'px"><img src="/fav/' + h + '.png"><span>' + t + '</span></div>').join("") +
+	'<div id="plus" style="left:' + g(tab0 + 4 * tabW + 8) + 'px">+</div>' +
+	[0, 1, 2].map((i) => '<div class="wb" style="left:' + g(386 + i * 28) + 'px"><svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="#3a3f48">' + WBTN[i] + "</svg></div>").join(""));
+if (!FF) {
+	add(bar, [-4, 20, 44].map((x) => '<div class="nav" style="left:' + g(x) + 'px"></div>').join("") + '<div id="addr" style="left:' + g(72) + 'px;width:258px">acme.dev/webapp/issues/412</div>' +
+		[[342, "#c9d1dc"], [366, "#d3c9dc"], [390, "#c9dcd3"]].map(([x, c]) => '<div class="ext" style="left:' + g(x) + 'px;background:' + c + '"></div>').join("") +
+		'<div id="ours" style="left:' + g(414) + 'px"><img src="/images/browsers48.png" alt=""></div><div id="dots" style="left:' + g(448) + 'px">&#8942;</div>');
+} else {
+	// back, forward, reload; a centred address field; the extensions (puzzle) button, our icon, the menu (three lines)
+	add(bar, '<div class="gl" style="left:' + g(10) + 'px">' + svg('<path d="M10 3L5 8l5 5M5 8h8"/>') + '</div>' +
+		'<div class="gl" style="left:' + g(38) + 'px">' + svg('<path d="M6 3l5 5-5 5M11 8H3"/>') + '</div>' +
+		'<div class="gl" style="left:' + g(66) + 'px">' + svg('<path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3"/>') + '</div>' +
+		'<div id="addr" style="left:' + g(98) + 'px;width:244px">acme.dev/webapp/issues/412</div>' +
+		'<div class="gl" style="left:' + g(354) + 'px;top:10px">' + svg(PUZZLE) + '</div>' +
+		'<div id="ours" style="left:' + g(386) + 'px"><img src="/images/browsers48.png" alt=""></div>' +
+		'<div class="gl" style="left:' + g(440) + 'px">' + svg('<path d="M2.5 4h11M2.5 8h11M2.5 12h11"/>') + '</div>');
+}
+const page = $("page");
+add(page, [0, 1, 2, 3, 4, 5].map((i) => '<div class="ln" style="top:' + (96 + i * 16) + 'px;width:' + [280, 250, 290, 200, 270, 150][i] + 'px"></div>').join("") + '<div class="card"></div>');
 function active(id) {
-	for (const [i, t] of TABS) $("bt" + i).classList.toggle("on", i === id);
+	for (const [i] of TABS) $("bt" + i).classList.toggle("on", i === id);
 	$("h1").textContent = TABS.find((t) => t[0] === id)[1];
 }
 active(1);
 window.addEventListener("message", (e) => { const m = e.data && e.data.clipSwitch; if (m && m.windowId === 101 && TABS.some((t) => t[0] === m.id)) active(m.id); });
 
-// ---- the pop-out window: x, y, w, h in stage px, the whole frame (title bar included) ----
-const win = { x: 34, y: 46, w: 400, h: 412 };
+// ---- the popup's rectangle, and the pop-out window that opens in its place (the window's content area = the popup's) ----
+const pop = $("pop").getBoundingClientRect();
+const win = { x: pop.left, y: pop.top - TB - ROW, w: 400, h: 384 + TB + ROW };
 function place() {
 	const el = $("win"), f = $("fo");
 	el.style.left = win.x + "px"; el.style.top = win.y + "px"; el.style.width = win.w + "px"; el.style.height = win.h + "px";
-	f.width = Math.round(win.w / S); f.height = Math.round((win.h - TB) / S);     // the real page reflows to this
+	f.width = Math.round(win.w / S); f.height = Math.round((win.h - TB - ROW) / S);     // the real page reflows to this
 	const r = $("rz"); r.style.left = win.x - 9 + "px"; r.style.top = win.y + win.h - 9 + "px";
 }
 place();

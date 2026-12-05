@@ -69,6 +69,23 @@ export function clipHtml(line) {
 	);
 }
 
+// A clip may come in two versions, one per browser: <name>.webm and
+// <name>-firefox.webm, one line each under the same heading. The Firefox
+// one gets the class only-firefox and its partner only-chrome, the classes
+// the page already hides the other browser's lines with (changelog.css), so
+// each browser shows the clip that looks like it. A clip without a partner
+// is for both.
+export function clipsPerBrowser(clips) {
+	const src = (html) => (html.match(/<source src="([^"]+)\.webm"/) || [])[1] || "";
+	const firefox = new Set(clips.map(src).filter((s) => s.endsWith("-firefox")));
+	return clips.map((html) => {
+		const s = src(html);
+		if (firefox.has(s)) return html.replace('<figure class="clip">', '<figure class="clip only-firefox">');
+		if (firefox.has(s + "-firefox")) return html.replace('<figure class="clip">', '<figure class="clip only-chrome">');
+		return html;
+	});
+}
+
 // ---- markdown parsing ----------------------------------------------------
 
 function parseBlocks(markdown) {
@@ -186,7 +203,7 @@ function renderBlock({ version, date, groups }) {
 	for (const group of groups) {
 		if (group.bullets.length === 0) continue; // empty groups produce nothing, clips included
 		if (group.heading) lines.push(`${H}<h4>${inlineHtml(group.heading)}</h4>`);
-		for (const clip of group.clips) lines.push(`${H}${clip}`);
+		for (const clip of clipsPerBrowser(group.clips)) lines.push(`${H}${clip}`);
 		lines.push(`${H}<ul>`);
 		for (const bullet of group.bullets) lines.push(renderBullet(bullet));
 		lines.push(`${H}</ul>`);

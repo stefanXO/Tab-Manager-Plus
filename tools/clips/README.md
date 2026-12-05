@@ -1,6 +1,6 @@
 # 7.0.0 update page clips (2026-10-08)
 
-Seven short silent looping clips of the real Tab Manager Plus popup: six for the 7.0.0 changelog (`features/7.0.0/`), one (`popout`) for 7.1.0 (`features/7.1.0/`).
+Eight short silent looping clips of the real Tab Manager Plus popup: six for the 7.0.0 changelog (`features/7.0.0/`), two (`popout`, `popout-firefox`) for 7.1.0 (`features/7.1.0/`).
 The popup is bundled from the **working folder** (`src/`, `css/`, `popup.html`, uncommitted work included) against a
 fake browser, driven in its own headless Chrome (never the maintainer's browser, no port 9222, no real profile) with real
 mouse, keyboard and CDP drag events, and a drawn cursor with the v4 click ripple. Nothing in the repo outside this folder is read
@@ -8,19 +8,19 @@ for writing or changed; everything generated goes to the gitignored `app/` and `
 
 ## Re-render (one command)
 
-    npm run clips                              # build the popup, record all seven clips, encode out/final/
+    npm run clips                              # build the popup, record all eight clips, encode out/final/
     npm run clips -- info saved                # only some clips
     node tools/clips/render.mjs --list         # the clip names (no build, no Chrome)
     node tools/clips/render.mjs --no-build keys   # reuse app/
 
 That is `build-app.mjs` (popup -> `app/`, Chrome build), `clips.mjs [names]` (frames -> `out/work/<name>/frames/*.png`,
-`meta.json`) and `encode.mjs [names]` (frames -> `out/final/`, sheets); each can be run on its own from `tools/clips/`. About 4 minutes for all seven. Needs Chrome
+`meta.json`) and `encode.mjs [names]` (frames -> `out/final/`, sheets); each can be run on its own from `tools/clips/`. About 4 minutes for all eight. Needs Chrome
 (found like `tools/css-baseline`: `CHROME_PATH`, then a pinned build in `~/.cache/puppeteer`, then the system Chrome), `ffmpeg` / `ffprobe`
 (on PATH, or `FFMPEG=<path to ffmpeg>`, `FFPROBE` if ffprobe is not next to it), and `puppeteer-core` / `esbuild` from the repo's `node_modules`.
 
 ## Output
 
-All seven: **1280x960** (the popup at its natural 800x600 CSS size, rendered at scale 1.6, no resampling), 30 fps (24 fps where
+All eight: **1280x960** (the popup at its natural 800x600 CSS size, rendered at scale 1.6, no resampling), 30 fps (24 fps where
 the 600 KB webm budget needed it), no audio, light theme unless noted. In `out/final/`: `<name>.webm` (VP9, yuv420p), `<name>.mp4`
 (H.264 main, CRF 27, faststart), `<name>.jpg` (poster). Frame strips: `sheet-<name>.png` (8 frames of the finished mp4),
 `loop-<name>.png` (the last 3 frames, then the first 3, to check the loop point). `out/final/sizes.json` has the sizes.
@@ -34,6 +34,7 @@ the 600 KB webm budget needed it), no audio, light theme unless noted. In `out/f
 | `options` | 9.8 | options screen: the Donate and Rate switch, Settings backup: Export Settings click, Import Settings with a prepared file (`out/work/settings-backup.json`, written by `clips.mjs`, real file chooser): grey notice "Settings imported: 1 setting changed (Count Tabs)" and the Count Tabs switch flips; then the keyboard shortcuts list; the options close |
 | `keys` | 14.9 | the keyboard cursor, no mouse, Block view: Right x2 (the ring walks), Space ("Selected 1 tab"), Right x2, Space (2 selected), Shift+Right x2 (4 selected), Esc; `git` typed, Ctrl+Right x2 (the ring walks the matches, the text stays), Esc; Left (wraps to the last Research tab), Enter (switches to it: Research becomes the current window, its outline moves); Tab x2 (the header, then the focus ring on the Work window's star), Esc. Each key shown as a key cap bottom right |
 | `popout` | 13.7 | 7.1.0, on a composed stage: the top right corner of a neutral browser window on a desktop, the real popup (List view, scale 0.8) under our toolbar icon; hover on the pop-out button (help card), click; the popup closes and a window of its own (title bar, shadow) opens in its place; its title bar is dragged along a curve out over the desktop; its bottom left corner is pulled out to a window far larger than the popup (the page reflows live, more of the list shows); a click on a Work tab keeps the window open, the ACTIVE badge moves and the browser's tab strip behind follows; dissolves back |
+| `popout-firefox` | 13.7 | the same story with a Firefox look (`stage.html?browser=firefox`, the Firefox build of the popup in `app/ff/`): pill tabs, back / forward / reload, a centred address field, puzzle button, our icon, the menu button; the popup as a rounded panel; the pop-out window with Firefox's slim address row ("Extension (Tab Manager Plus)" and a greyed moz-extension address) |
 
 ## Pace
 
@@ -57,19 +58,28 @@ and two dropped tabs stay): it records 0.4 s of untouched popup first and the la
 (`loopFade` in `clips.mjs`, handled in `encode.mjs`), so the loop is a short dissolve (0.6 s at PACE 1.5). `keys` does the same
 (its header keeps its last line and the focus moved).
 
-## Pop-out window (`popout`)
+## Pop-out window (`popout`, `popout-firefox`)
 
 Staged in `stage.html` (served by `lib.mjs` `serve`, next to the scripts, not in the generated `app/`): 800x600 CSS px like the other clips.
-A neutral browser corner (tab strip with four tabs, address bar, extension icons with our own `images/browsers48.png`, a placeholder page; no
-brand) on a plain desktop, with desktop left visible to the right and below. The popup is a real iframe of the built app
-(`popup.html?popup`, `tabWidth 500 x tabHeight 480` seeded, scaled 0.8 by a CSS transform; real mouse events pass through it) under the icon; a second iframe
-(`popup.html?popout=true`) sits in a window frame with a drawn title bar ("Tab Manager Plus", neutral buttons), hidden until the click. Both load at the start,
-so the swap is a short dissolve between two real pages (`window.__stage.swap`). The title bar and the bottom left corner handle use pointer capture: the
-clip's real mouse press / move / release (a cubic curve per frame, `curve()` in `clips.mjs`) moves the frame and, while resizing, sets the pop-out iframe's CSS width and height
-every frame, so the real page reflows (`settleEach` waits two animation frames). The fake worker posts a tab switch to the stage (`parent.postMessage`), which moves the browser's
-active tab (the first four Work tabs). The clip seeds `activeMarked`: the fake marks each window's active tab `highlighted` as a real browser does, which the list draws as the
-ACTIVE badge (other clips keep the css-baseline data). Loop: `loopFade` as `keys` (end: big window, start: popup). Encoding: 30 fps CRF 38 did not fit 600 KB, so 24 fps CRF 40
-(`encode.mjs` also allows `popout` up to 900 KB at 24 fps if needed).
+`?browser=chrome|firefox` picks the drawing, one file for both. A neutral browser corner (tab strip with four tabs, toolbar, our own
+`images/browsers48.png`, a placeholder page; plain greys, no logo or wordmark) on a plain desktop, with desktop visible to the right and below.
+Chrome: flat tabs, three dots, a popup hanging under the icon. Firefox: a floating pill for the active tab, back / forward / reload, a centred address
+field, a puzzle-piece extensions button, our icon, the three-line menu, the popup as a rounded panel with a soft shadow aligned to the toolbar's right edge, and in the
+pop-out window Firefox's slim read-only address row under the title bar. The popup is a real iframe of the built app (`popup.html?popup`, `tabWidth 500 x tabHeight 480` seeded, scaled
+0.8 by a CSS transform; real mouse events pass through it); the Firefox variant loads the Firefox bundle (`build-app.mjs` builds it into `app/ff/`, `IS_FIREFOX`: Firefox sizing,
+the Rate help, the delayed tab switch message, which the fake worker answers at once). A second iframe (`popout=true`) sits in a window frame with a drawn title bar, hidden until the click; both
+load at the start, so the swap is a dissolve between two real pages (`window.__stage.swap`). The title bar and the bottom left corner handle use pointer capture: the clip's real mouse press /
+move / release (a cubic curve per frame, `curve()` in `clips.mjs`) moves the frame and, while resizing, sets the pop-out iframe's CSS width and height every frame, so the real page reflows (`settleEach`
+waits two animation frames). The window is dragged to the free desktop with its top below the browser's toolbar and grown to the bottom left, so the toolbar with our icon stays in view at the end;
+the drawn cursor is the diagonal double arrow (`rec.shape = "resize"`) while the corner is under the pointer and dragged. The fake worker posts a tab switch to the stage (`parent.postMessage`), which
+moves the browser's active tab (the first four Work tabs). The clip seeds `activeMarked`: the fake marks each window's active tab `highlighted` as a real browser does, which the list draws as the ACTIVE
+badge (other clips keep the css-baseline data). Loop: `loopFade` as `keys` (end: big window, start: popup). Encoding: 24 fps (30 fps did not fit 600 KB); `encode.mjs` allows these two up to 900 KB.
+
+**The hover card must not flicker (`Recorder.resend`).** With the popup in an iframe, every `page.screenshot` (captureScreenshot with a clip scale) makes Chrome send the iframe a mouseleave and a new
+mouseover for the pointer at rest, every frame or two (40 frames at rest: 126-133 mouseleaves, 0 without screenshots); the popup closes its hover card on a mouseleave (`statsHover.ts`), and the card
+was there in one frame and gone in the next. The scale 0.8, the cursor overlay and the hidden pop-out iframe are not the cause (measured separately). The stage clips set `rec.resend`: the pointer position is sent again
+right after each screenshot, which restores the iframe's hover state before anything leaves (0 mouseleaves). A full-frame page (the other clips) is not affected.
+Check: decode the finished webm, count the near-white pixels in the card's area per frame (about 6,000 without the card, about 36,000 with it): constant over the whole hover (41 frames) now, alternating before.
 
 ## Files
 

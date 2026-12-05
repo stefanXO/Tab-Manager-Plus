@@ -64,7 +64,12 @@ interface Clip {
 	userPaused : boolean;
 }
 
+// A clip made for the other browser (class only-firefox / only-chrome, set by
+// scripts/changelog.mjs for a clip with a -firefox partner) is hidden by
+// changelog.css and left out here, so it is never loaded.
+const otherBrowser = IS_FIREFOX ? "only-chrome" : "only-firefox";
 const clips : Clip[] = Array.from(document.querySelectorAll<HTMLElement>("figure.clip")).flatMap((figure) => {
+	if (figure.classList.contains(otherBrowser)) return [];
 	const video = figure.querySelector("video");
 	return video ? [{ figure, video, userPaused: false }] : [];
 });

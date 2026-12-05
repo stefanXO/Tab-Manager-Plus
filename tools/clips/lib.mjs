@@ -68,13 +68,18 @@ const CURSOR_JS = () => {
 		w.id = "clip-cursor";
 		w.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;z-index:2147483647;pointer-events:none;";
 		w.innerHTML = '<div id="clip-ripple" style="position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:2.5px solid #9b7bd4;opacity:0;box-sizing:border-box"></div>' +
-			'<svg id="clip-pointer" viewBox="0 0 24 24" style="position:absolute;left:0;top:0;width:22px;height:22px;opacity:0;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35));transform-origin:4px 2px"><path d="M4 2 L4 20 L9 15.5 L12.5 22.5 L15.5 21 L12 14 L19 14 Z" fill="#fff" stroke="#1b1d3a" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+			'<svg id="clip-pointer" viewBox="0 0 24 24" style="position:absolute;left:0;top:0;width:22px;height:22px;opacity:0;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35));transform-origin:4px 2px"><path d="M4 2 L4 20 L9 15.5 L12.5 22.5 L15.5 21 L12 14 L19 14 Z" fill="#fff" stroke="#1b1d3a" stroke-width="1.4" stroke-linejoin="round"/></svg>' +
+			// the diagonal double arrow (bottom left / top right corner resize), hotspot in its middle
+			'<svg id="clip-resize" viewBox="0 0 24 24" style="position:absolute;left:-11px;top:-11px;width:22px;height:22px;opacity:0;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))"><path d="M5 19 L19 5 M5 19 L5 12.5 M5 19 L11.5 19 M19 5 L19 11.5 M19 5 L12.5 5" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 19 L19 5 M5 19 L5 12.5 M5 19 L11.5 19 M19 5 L19 11.5 M19 5 L12.5 5" fill="none" stroke="#1b1d3a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 		document.documentElement.appendChild(w);
 	};
-	window.__cursor = (x, y, vis, press, ripple) => {
+	window.__cursor = (x, y, vis, press, ripple, shape) => {
 		mk();
-		const p = document.getElementById("clip-pointer"), r = document.getElementById("clip-ripple");
-		p.style.opacity = vis;
+		const p = document.getElementById("clip-pointer"), r = document.getElementById("clip-ripple"), z = document.getElementById("clip-resize");
+		const resize = shape === "resize";
+		p.style.opacity = resize ? 0 : vis;
+		z.style.opacity = resize ? vis : 0;
+		z.style.transform = "translate(" + x + "px, " + y + "px)";
 		p.style.transform = "translate(" + (x - 4) + "px, " + (y - 2) + "px) scale(" + press + ")";
 		if (ripple >= 0 && ripple <= 1) { r.style.opacity = (1 - ripple) * vis; r.style.left = x + "px"; r.style.top = y + "px"; r.style.transform = "scale(" + (0.4 + ripple * 1.15) + ")"; }
 		else r.style.opacity = 0;
@@ -187,7 +192,7 @@ export class Recorder {
 		for (const h of this.hooks) await h(this);
 		const rip = (this.t - this.clickT) / 0.3;
 		const press = this.t > this.clickT - 0.02 && this.t < this.clickT + 0.08 ? 0.85 : 1;
-		await page.evaluate((x, y, v, p, r) => window.__cursor(x, y, v, p, r), this.pos[0], this.pos[1], this.vis, press, rip);
+		await page.evaluate((x, y, v, p, r, sh) => window.__cursor(x, y, v, p, r, sh), this.pos[0], this.pos[1], this.vis, press, rip, this.shape || "arrow");
 		if (this.cap) {
 			// the key cap: in over 0.08 s, held to CAP_HOLD, out over CAP_FADE (absolute seconds, not paced); pressed look for 0.1 s
 			const a = this.t - this.cap.t + 1 / FPS;    // the frame right after the press already shows it
@@ -197,6 +202,11 @@ export class Recorder {
 			if (a > CAP_HOLD + CAP_FADE) this.cap = null;
 		}
 		await page.screenshot({ path: join(this.dir, String(this.n).padStart(4, "0") + ".png"), type: "png", clip: { x: 0, y: 0, width: SIZE.w, height: SIZE.h, scale: OUT_SCALE } });
+		// `resend` (the stage clip, whose popup is an iframe): the screenshot (captureScreenshot with a clip scale) makes Chrome send the
+		// iframe a mouseleave and a new mouseover for the pointer at rest, every frame or two, and the popup closes its hover card on a
+		// mouseleave: the card flickered. The pointer position is sent again after the screenshot, which restores the iframe's hover
+		// state before anything can leave (measured: 126-133 leaves in 40 frames without it, none with it)
+		if (this.resend) await page.mouse.move(this.pos[0], this.pos[1]);
 		this.n++; this.t = this.n / FPS;
 	}
 	async wait(sec) { const k = Math.round(sec * this.pace * FPS); for (let i = 0; i < k; i++) await this.frame(); }

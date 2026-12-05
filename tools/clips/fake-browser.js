@@ -214,7 +214,8 @@ async function fakeWorker(msg) {
 	// the worker the popup was built for (build-app.mjs defines the version); a shot can set
 	// window.__fakeWorkerVersion to make it another one (shoot.mjs `staleWorker`)
 	if (msg && msg.command === "worker_version") return globalThis.__fakeWorkerVersion ?? REQUIRED_WORKER_VERSION;
-	if (msg && msg.command === "focus_on_tab_and_window" && (msg.tab || msg.saved_tab)) {
+	// (the Firefox build sends focus_on_tab_and_window_delayed for a click, the worker then waits a moment; here at once)
+	if (msg && (msg.command === "focus_on_tab_and_window" || msg.command === "focus_on_tab_and_window_delayed") && (msg.tab || msg.saved_tab)) {
 		// (clips copy) the worker switching to a tab (Enter on the keyboard cursor): it becomes its window's active tab and
 		// that window the focused one; the popup hears it through tabs.onActivated / windows.onFocusChanged
 		// (a click on a tab sends saved_tab: {tabId, windowId}, Enter on the keyboard cursor sends tab: {id, windowId})
