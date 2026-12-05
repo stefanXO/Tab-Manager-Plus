@@ -152,6 +152,10 @@ real popup (List), ** only in one of them:
 | selected open tabs -> saved card * | 16 | copies of Charlie and Delta (two windows) go to the end of "Reading", in the order the popup lists the windows; the drag image shows two tiles (titled or icons only, by layout) and "2 tabs" |
 | saved card reorder * | 13 | "Taxes" is listed before "Reading" |
 | open tab -> open tab in another Tab Manager page | | the same across pages: Alpha moves before Echo (before this, the other page moved its own selection, here nothing) |
+| saved tab -> saved card in another Tab Manager page | | the page that takes the drop never saw the drag start: Hotel still moves to the end of "Taxes" (before, the card refused it) |
+| open tab -> saved card / saved tab in another Tab Manager page | | the same for copies of Bravo: at the end of "Reading", before Mike |
+| saved tab / open tab / saved card -> search box | | nothing typed in the box (the drag's address, tab id or name), no drop, nothing changes |
+| saved tab -> open tab: the header message stays over hover text | | after the drop the pointer moves over the target and the new tile: the header keeps "Opened 1 saved tab in ..." |
 | open tab -> open tab | 6.x | Alpha moves before Echo (a control) |
 
 ## Debugging

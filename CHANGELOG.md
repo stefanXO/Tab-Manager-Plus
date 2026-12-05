@@ -19,6 +19,9 @@ Fixes And Small Changes
 - Tabs in incognito windows show their favicon again in Chrome. Sites you had only opened in an incognito window showed a blank page icon (#308)
 - Importing a sessions file no longer replaces a saved window you changed since the backup. The one from the file is added next to yours
 - Dragging a link, an image or text from a web page onto Tab Manager Plus no longer moves your selected tabs
+- Dropping a tab or a saved window on the search box no longer types its address or name into the box
+- With Tab Manager Plus open twice (for example the popup and its own tab), a tab dragged from one onto a saved window in the other is now added there. It used to do nothing
+- After you drop a saved tab on an open window, "Opened 1 saved tab in ..." at the top stays for a few seconds instead of being replaced right away by the title of the tab under the mouse
 - The popup now fits at any browser zoom and on screens with high display scaling. Above 100% zoom the options button, the right side of your tabs and the buttons next to the search box were cut off, between two scrollbars that scrolled nothing (#297)
 
 7.0.0 (2026-10-09)

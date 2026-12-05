@@ -20,6 +20,7 @@
 import type {SavedTabRef} from "./sessionKeys.ts";
 import {SAVED_TAB_DRAG, isSavedTabDrag} from "./savedDrag.ts";
 import {OPEN_TAB_DRAG, isOpenTabDrag} from "./savedAdd.ts";
+import {isSavedWindowDrag} from "./sessionOrder.ts";
 
 export type TabDrag = { kind : "saved", refs : SavedTabRef[] } | { kind : "open", ids : number[] };
 
@@ -76,6 +77,20 @@ export function decodeIds(text : string | null | undefined) : number[] {
 // they take no drop from it and show no marker.
 export function isTabDrag(types : ArrayLike<string> | null | undefined) : boolean {
 	return isSavedTabDrag(types) || isOpenTabDrag(types);
+}
+
+// Any drag of Tab Manager's own: a tab, open or saved, or a saved window card.
+export function isOwnDrag(types : ArrayLike<string> | null | undefined) : boolean {
+	return isTabDrag(types) || isSavedWindowDrag(types);
+}
+
+// An element the browser drops text into: a text input (the search box), a
+// text area, anything editable. Our own drags carry text too (an address, a
+// tab id, a saved window's name; Firefox starts no drag without it), which
+// is not for typing there: over such an element they are refused.
+export function isTextField(el : { tagName? : string, isContentEditable? : boolean } | null | undefined) : boolean {
+	if (!el) return false;
+	return el.tagName === "INPUT" || el.tagName === "TEXTAREA" || !!el.isContentEditable;
 }
 
 // The tabs a dropped drag carries. Null when it is no tab drag of Tab Manager,

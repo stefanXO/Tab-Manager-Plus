@@ -577,6 +577,77 @@ try {
 			const want = ['Delta', 'Alpha', 'Echo', 'Foxtrot']
 			return {got: await settle(() => titlesOf(w2), want), want}
 		}, false)
+		// across pages onto a saved window: the page that takes the drop never
+		// saw the drag start, so its own memory cannot say the drop is allowed;
+		// the drag's types and the drop's data do
+		check('saved tab -> saved card in another Tab Manager page', async () => {
+			await fixture(layout)
+			const p = await openPopup()
+			const other = await openPopup()
+			await p.bringToFront()
+			await drag(p, savedSel('Hotel'), '#session-s2 h3.windowTitle', other)
+			const want = {s1: ['India', 'Juliett', 'Kilo'], s2: ['Lima', 'Mike', 'November', 'Hotel']}
+			return {got: await settle(savedTitles, want), want}
+		}, false)
+		check('open tab -> saved card in another Tab Manager page', async () => {
+			await fixture(layout)
+			const p = await openPopup()
+			const other = await openPopup()
+			await p.bringToFront()
+			await drag(p, tabSel('Bravo'), '#session-s1 h3.windowTitle', other)
+			const want = {s1: ['Hotel', 'India', 'Juliett', 'Kilo', 'Bravo'], s2: ['Lima', 'Mike', 'November']}
+			return {got: await settle(savedTitles, want), want}
+		}, false)
+		check('open tab -> saved tab in another Tab Manager page', async () => {
+			await fixture(layout)
+			const p = await openPopup()
+			const other = await openPopup()
+			await p.bringToFront()
+			await drag(p, tabSel('Bravo'), {selector: savedSel('Mike'), fx: 0.1, fy: 0.1}, other)
+			const want = {s1: ['Hotel', 'India', 'Juliett', 'Kilo'], s2: ['Lima', 'Bravo', 'Mike', 'November']}
+			return {got: await settle(savedTitles, want), want}
+		}, false)
+		// Tab Manager's own drags carry text too (an address, a tab id, a saved
+		// window's name: Firefox starts no drag without it). Dropped on the
+		// search box, none of it is typed there, and nothing else happens.
+		for (const [what, from] of [['saved tab', () => savedSel('India')], ['open tab', () => tabSel('Bravo')], ['saved card', () => '#session-s2 h3.windowTitle']]) {
+			check(what + ' -> search box: nothing typed', async () => {
+				const [w1, w2] = await fixture(layout)
+				const p = await openPopup()
+				const before = [await titlesOf(w1), await titlesOf(w2), await savedTitles(), await savedOrder()]
+				const seen = await watchDrag(p)
+				await drag(p, from(), '.searchBoxInput')
+				await new Promise((r) => setTimeout(r, 600))
+				const box = await p.evaluate(() => document.querySelector('.searchBoxInput').value)
+				const after = [await titlesOf(w1), await titlesOf(w2), await savedTitles(), await savedOrder()]
+				return {got: [box, JSON.stringify(after) === JSON.stringify(before), (await seen())[2]], want: ['', true, 0]}
+			}, false)
+		}
+		// The header's "Opened 1 saved tab in ..." after a drop stays up while
+		// the pointer, still where it was let go, sits on the target and then on
+		// the tile that just opened under it: hover text does not replace it
+		// right away (it did in about half the drops).
+		check('saved tab -> open tab: the header message stays over hover text', async () => {
+			const [, w2] = await fixture(layout)
+			const p = await openPopup()
+			await drag(p, savedSel('India'), {selector: tabSel('Echo'), fx: 0.1, fy: 0.1})
+			const want = ['Delta', 'India', 'Echo', 'Foxtrot']
+			await settle(() => titlesOf(w2), want)
+			await p.waitForSelector(tabSel('India'), {timeout: 5000})
+			const header = () => p.evaluate(() => document.querySelector('input.tabtitle').value)
+			await settle(async () => /^Opened 1 saved tab in/.test(await header()), true)
+			const seenText = [await header()]
+			// the pointer moves over the target and the new tile (mouseover)
+			const cdp = await p.createCDPSession()
+			for (const sel of [tabSel('Echo'), tabSel('India'), tabSel('Foxtrot')]) {
+				const at = await point(p, sel)
+				await cdp.send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: at.x, y: at.y})
+				await new Promise((r) => setTimeout(r, 150))
+				seenText.push(await header())
+			}
+			await cdp.detach()
+			return {got: seenText.map((t) => /^Opened 1 saved tab in/.test(t)), want: [true, true, true, true], extra: {seenText}}
+		}, false)
 		// the 6.x behaviour, as a control: an open tab moved to another window
 		check('open tab -> open tab', async () => {
 			const [, w2] = await fixture(layout)
