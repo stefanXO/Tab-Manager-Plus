@@ -1,6 +1,7 @@
 "use strict";
 
-import {hashcode} from "@helpers/windows"
+import {livePrints, matchOrphans, windowFingerprint} from "@helpers/windows"
+import type {StoredPrint} from "@helpers/windows"
 import {notifyRefresh} from "@background/actions";
 import {debounce} from "@helpers/utils";
 import {getLocalStorageMap, setLocalStorageMap, getLocalStorage, setLocalStorage, serialized} from "@helpers/storage";
@@ -20,7 +21,7 @@ const ORPHAN_MAX_AGE = 24 * 60 * 60 * 1000;
 // the restored "Work" window may well get the id a window named "Old" had
 // last week. Called once at browser start, this moves every stored entry to
 // the negative of its id, which no live window can ever have. From then on
-// only the hash match below can hand an entry to a window, and entries that
+// only the fingerprint match below can hand an entry to a window, and entries that
 // never match age out.
 export async function forgetWindowIds() {
 	await serialized(async function () {
@@ -67,7 +68,7 @@ async function cleanUpLocked(remove_old : boolean) {
 
 	const names : Map<number, string> = await getLocalStorageMap<number, string>(S.windowNames);
 	const colors : Map<number, string> = await getLocalStorageMap<number, string>(S.windowColors);
-	const hashes : Map<number, number> = await getLocalStorageMap<number, number>(S.windowHashes);
+	const hashes : Map<number, StoredPrint> = await getLocalStorageMap<number, StoredPrint>(S.windowHashes);
 	const orphaned : Map<number, number> = await getLocalStorageMap<number, number>(S.windowOrphaned);
 
 	// entries whose window is gone
@@ -82,35 +83,43 @@ async function cleanUpLocked(remove_old : boolean) {
 	let namesChanged = false, colorsChanged = false, hashesChanged = false, orphanedChanged = false;
 	const to_refresh : number[] = [];
 
-	// hand each of them to the live window with the same set of urls, if any
+	// hand each of them to the live window with the same set of urls, if
+	// that match is unique (matchOrphans)
 	if (to_check.size > 0) {
+		const live = [];
 		for (const w of activewindows) {
 			if (w.id === undefined) continue;
 			// a window that already has a name or color must not adopt a stale one
 			if (names.has(w.id) || colors.has(w.id)) continue;
-			const windowhash = hashcode(w);
-			for (const [id, _hash] of hashes) {
-				if (!to_check.has(id)) continue;
-				if (_hash !== windowhash) continue;
-				console.log("found by hash, old id " + id + " new id " + w.id);
-				to_refresh.push(w.id);
-				if (names.has(id)) {
-					names.set(w.id, names.get(id));
-					names.delete(id);
-					namesChanged = true;
-				}
-				if (colors.has(id)) {
-					colors.set(w.id, colors.get(id));
-					colors.delete(id);
-					colorsChanged = true;
-				}
-				hashes.set(w.id, _hash);
-				hashes.delete(id);
-				hashesChanged = true;
-				to_check.delete(id);
-				break;
-			}
+			live.push(await livePrints(w));
 		}
+		const prints = new Map(live.map((w) => [w.id, w.print]));
+		for (const [id, windowId] of matchOrphans(live, hashes, to_check)) {
+			console.log("found by fingerprint, old id " + id + " new id " + windowId);
+			to_refresh.push(windowId);
+			if (names.has(id)) {
+				names.set(windowId, names.get(id));
+				names.delete(id);
+				namesChanged = true;
+			}
+			if (colors.has(id)) {
+				colors.set(windowId, colors.get(id));
+				colors.delete(id);
+				colorsChanged = true;
+			}
+			hashes.set(windowId, prints.get(windowId));
+			hashes.delete(id);
+			hashesChanged = true;
+			to_check.delete(id);
+		}
+	}
+
+	// live windows still carrying the 32-bit hash of an older version get
+	// their fingerprint now, so they are recognized by it after the next restart
+	for (const w of activewindows) {
+		if (w.id === undefined || typeof hashes.get(w.id) !== "number") continue;
+		hashes.set(w.id, await windowFingerprint(w));
+		hashesChanged = true;
 	}
 
 	// remember when each still unmatched entry was first seen without a
@@ -151,7 +160,7 @@ async function cleanUpLocked(remove_old : boolean) {
 	// write only what changed: every write here overwrites the whole map
 	if (namesChanged) await setLocalStorageMap<number, string>(S.windowNames, names);
 	if (colorsChanged) await setLocalStorageMap<number, string>(S.windowColors, colors);
-	if (hashesChanged) await setLocalStorageMap<number, number>(S.windowHashes, hashes);
+	if (hashesChanged) await setLocalStorageMap<number, StoredPrint>(S.windowHashes, hashes);
 	if (orphanedChanged) await setLocalStorageMap<number, number>(S.windowOrphaned, orphaned);
 	if (to_refresh.length > 0) notifyRefresh(to_refresh);
 }
