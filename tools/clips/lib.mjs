@@ -407,3 +407,63 @@ export async function escape(rec) {
 	await press(rec, "Escape");
 	await press(rec, "Escape");
 }
+
+// ---- the pop-out window (clip `popout`) ----
+// The harness page is no browser window, so "the popup became its own window" is staged by the recorder, outside the
+// popup's DOM like the cursor and the key caps: the real page is reloaded as popup.html?popout=true (the page the real worker
+// opens), the last frame of the popup is laid over it and dissolves, and a drawn title bar (neutral, Windows-style
+// minimise / maximise / close) slides in from the top while the page moves down by its height. Every frame is driven by hand.
+export const TITLEBAR = 34;   // CSS px (54 px in the 1280x960 video)
+const TITLEBAR_JS = (h) => {
+	const st = document.createElement("style");
+	st.textContent = "html.popout-window{height:calc(100% - var(--tb,0) * " + h + "px) !important;transform:translateY(calc(var(--tb,0) * " + h + "px))}" +
+		"html.popout-window body{height:100% !important}";
+	document.head.appendChild(st);
+	const btn = (d) => '<span style="width:46px;height:' + h + 'px;display:flex;align-items:center;justify-content:center"><svg width="11" height="11" viewBox="0 0 10 10" fill="none" stroke="#3a3f48" stroke-width="1">' + d + '</svg></span>';
+	const bar = document.createElement("div");
+	bar.id = "clip-titlebar";
+	bar.style.cssText = "position:fixed;left:0;top:-" + h + "px;right:0;height:" + h + "px;z-index:2147483600;pointer-events:none;display:flex;align-items:center;background:#eceef1;border-bottom:1px solid #cfd3d9;" +
+		"font:13px/1 " + getComputedStyle(document.body).fontFamily + ";color:#1b1d22;";   // fixed inside the moved <html>: above the window at first, slides in with the page
+	bar.innerHTML = '<img src="/images/browsers16.png" width="16" height="16" style="margin:0 9px 0 12px"><span style="flex:1">Tab Manager Plus</span>' +
+		btn('<path d="M0 5H10"/>') + btn('<rect x="0.5" y="0.5" width="9" height="9"/>') + btn('<path d="M0 0L10 10M10 0L0 10"/>');
+	const frame = document.createElement("div");
+	frame.id = "clip-winframe";
+	frame.style.cssText = "position:fixed;left:0;width:100vw;height:100vh;top:calc(var(--tb,0) * -" + h + "px);z-index:2147483590;pointer-events:none;box-shadow:inset 0 0 0 1px #aab0b9;opacity:0";
+	document.documentElement.append(bar, frame);
+	window.__titlebar = (p) => {
+		document.documentElement.style.setProperty("--tb", p);
+		frame.style.opacity = p;
+	};
+};
+
+/**
+ * The popup turns into the pop-out window: the page is reloaded as ?popout=true, the popup's last frame (cursor hidden for
+ * the shot) dissolves over it and the title bar slides in. `after(page)` re-applies the per-page set-up of the clip runner.
+ */
+export async function becomePopout(rec, origin, after, sec = 0.6) {
+	const { page } = rec;
+	const shot = await page.evaluate(() => { document.getElementById("clip-cursor").style.display = "none"; })
+		.then(() => page.screenshot({ type: "png", encoding: "base64", clip: { x: 0, y: 0, width: SIZE.w, height: SIZE.h, scale: OUT_SCALE } }));
+	await page.goto(origin + "/popup.html?popout=true", { waitUntil: "load" });
+	await page.waitForFunction(() => document.querySelectorAll(".window").length >= 3 && document.querySelector(".searchBoxInput"), { timeout: 20000 });
+	await page.evaluate(() => document.fonts.ready);
+	await page.evaluate(TITLEBAR_JS, TITLEBAR);
+	await page.evaluate((png, w, h) => {
+		const im = document.createElement("img");
+		im.id = "clip-old"; im.src = "data:image/png;base64," + png;
+		im.style.cssText = "position:fixed;left:0;top:0;width:" + w + "px;height:" + h + "px;z-index:2147483640;pointer-events:none";
+		document.documentElement.appendChild(im);
+		return im.decode();
+	}, shot, SIZE.w, SIZE.h);
+	await after(page);
+	await page.mouse.move(rec.pos[0], rec.pos[1]);
+	await settle(page, 200);
+	const k = Math.max(1, Math.round(sec * rec.pace * FPS));
+	for (let i = 0; i <= k; i++) {
+		const x = i / k;
+		await page.evaluate((fade, bar) => { document.getElementById("clip-old").style.opacity = 1 - fade; window.__titlebar(bar); },
+			easeSine(x / 0.7), easeSine((x - 0.25) / 0.75));        // the old page dissolves first, the bar slides in a little later
+		await rec.frame();
+	}
+	await page.evaluate(() => document.getElementById("clip-old")?.remove());
+}

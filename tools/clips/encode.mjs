@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync, statSync, mkdirSync, existsSync } from "no
 import { join } from "node:path";
 import { work, final, ffmpeg, ffprobe, here } from "./lib.mjs";
 
-const POSTER = { look: 4.1, search: 1.45, saved: 10.05, info: 4.35, options: 5.6, keys: 5.95 };   // seconds into the finished clip (at clips.mjs PACE 1.5)
+const POSTER = { look: 4.1, search: 1.45, saved: 10.05, info: 4.35, options: 5.6, keys: 5.95, popout: 6.6 };   // seconds into the finished clip (at clips.mjs PACE 1.5)
 const LIMIT = 600 * 1024;                     // per webm (400 KB before the 1.5x slower pace)
 const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(POSTER);
 mkdirSync(final, { recursive: true });

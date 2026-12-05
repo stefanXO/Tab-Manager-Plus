@@ -1,7 +1,7 @@
 // node clips.mjs [look search saved info options keys]   renders frames into out/work/<name>/frames (needs `node build-app.mjs` first)
-// The six clips of the 7.0.0 update page. Every clip is a script: the real popup (bundled from the working folder) in
+// The seven clips of the 7.0.0 update page. Every clip is a script: the real popup (bundled from the working folder) in
 // headless Chrome, real mouse / keyboard / drag events, a drawn cursor, one screenshot per frame.
-import { serve, launch, openPopup, Recorder, FPS, SIZE, sleep, centre, settle, noCards, clickAt, themeFade, typeText, press, key, escape, scrollTo, Drag, work } from "./lib.mjs";
+import { serve, launch, openPopup, Recorder, FPS, SIZE, sleep, centre, settle, noCards, clickAt, themeFade, typeText, press, key, escape, scrollTo, Drag, work, becomePopout } from "./lib.mjs";
 import { join } from "node:path";
 import { writeFileSync, mkdirSync } from "node:fs";
 
@@ -223,6 +223,39 @@ clips.keys = {
 	},
 };
 
+// ---------------------------------------------------------------- 7. popout (7.1.0)
+// The header's pop-out button: the popup page is `?popup` (the button shows only there), hover card, click: the page
+// becomes the pop-out window (popup.html?popout=true, reloaded; lib.mjs becomePopout draws the title bar), where a click on
+// a tab switches to it and the window stays open (the fake worker's focus_on_tab_and_window moves the active tab). The end (the
+// pop-out window) differs from the start (the popup): loopFade dissolves back. Uses the list view (the default layout).
+clips.popout = {
+	seed: { layout: "vertical", theme: "light", activeMarked: true },
+	url: "/popup.html?popup",
+	cards: true,
+	loopFade: Math.round(LEAD * PACE * FPS),
+	async run(rec) {
+		const { page } = rec;
+		// the real popup would close itself after the click (window.close()): this page is no window of its own
+		await page.evaluate(() => { window.close = () => {}; });
+		await rec.wait(LEAD + 0.1);
+		await rec.fade(1, 0.12);
+		await rec.moveTo(await centre(page, ".icon.windowaction.popout"), 0.45);
+		await rec.wait(0.9);                                  // the help card; its first line is the title
+		await rec.click(); await settle(page);                // really sends open_popout; window.close is a no-op here
+		await rec.wait(0.1);
+		await becomePopout(rec, rec.origin, rec.pageSetup, 0.6);
+		await rec.wait(0.25);
+		// in the pop-out window a click on a tab switches to it and the window stays: the active-tab marker moves
+		await clickAt(rec, "#tab-3", { move: 0.5 });          // Work
+		await rec.wait(0.6);
+		await clickAt(rec, "#tab-14", { move: 0.55 });        // Life
+		await rec.wait(0.7);
+		await rec.moveTo(REST, 0.4);
+		await rec.fade(0, 0.15);
+		await rec.wait(0.7);
+	},
+};
+
 // ---------------------------------------------------------------- 5. options
 // A settings file to import: one setting differs from the defaults (Count Tabs off: the switch flips, the popup itself looks the same after closing the options, which keeps the loop clean)
 mkdirSync(work, { recursive: true });
@@ -285,7 +318,7 @@ const browser = await launch();
 for (const name of names) {
 	const c = clips[name];
 	const t0 = Date.now();
-	const page = await openPopup(browser, origin, { seed: c.seed });
+	const page = await openPopup(browser, origin, { seed: c.seed, ...(c.url ? { url: c.url } : {}) });
 	if (!c.cards) await noCards(page);
 	const dl = join(work, "dl"); mkdirSync(dl, { recursive: true });
 	await (await browser.target().createCDPSession()).send("Browser.setDownloadBehavior", { behavior: "allowAndName", downloadPath: dl, browserContextId: page.browserContext().id });
@@ -298,6 +331,9 @@ for (const name of names) {
 	const rec = new Recorder(page, join(dir, "frames"));
 	rec.pos = [...REST];
 	rec.pace = PACE;
+	// per-page set-up again after a clip reloads the page (popout)
+	rec.origin = origin;
+	rec.pageSetup = async (p) => { await noCards(p); await noHeaderTimeout(p); await headerIdle(p); };
 	await c.run(rec);
 	writeFileSync(join(dir, "meta.json"), JSON.stringify({ frames: rec.n, fps: FPS, loopFade: c.loopFade }));
 	console.log(name, rec.n, "frames", (rec.n / FPS).toFixed(2) + "s", "in", ((Date.now() - t0) / 1000).toFixed(0) + "s");

@@ -41,14 +41,17 @@ for (const { file, kind } of targets) {
 		data.version = version;
 		after = JSON.stringify(data, null, indent) + (before.endsWith("\n") ? "\n" : "");
 	} else {
-		const m = before.match(MARKER);
-		if (!m) {
+		// every marker in the file (changelog.html has two: the page title and
+		// the "has been updated to" banner, which stayed at 7.0.0 while only
+		// the first one was written)
+		const all = [...before.matchAll(new RegExp(MARKER, "g"))];
+		if (!all.length) {
 			console.error(`${file}: no VERSION marker found`);
 			failed = true;
 			continue;
 		}
-		current = m[2];
-		after = before.replace(MARKER, `$1${version}$3`);
+		current = (all.find((m) => m[2] !== version) || all[0])[2];
+		after = before.replace(new RegExp(MARKER, "g"), `$1${version}$3`);
 	}
 
 	if (current === version) continue;
