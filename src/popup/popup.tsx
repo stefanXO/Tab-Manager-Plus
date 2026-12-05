@@ -3,6 +3,8 @@
 import {migrated} from '@helpers/migrate';
 import {readBootCache} from "@helpers/settings";
 import {sizePopup} from "@helpers/popup_size";
+import {isPopoutSearch, isPopoutUrl, pickPopout, popupAsked} from "@helpers/popout";
+import {watchPopoutBounds} from "./popoutBounds";
 import {applyTheme, readTheme} from "@helpers/theme";
 import {fetchBootData} from "./boot";
 import * as browser from 'webextension-polyfill';
@@ -15,6 +17,7 @@ declare global {
 	interface Window {
 		inPopup: boolean;
 		inPanel: boolean;
+		inPopout: boolean;
 		optionPage: boolean;
 		extensionVersion: string;
 	}
@@ -22,13 +25,42 @@ declare global {
 
 window.inPopup = window.location.search.indexOf("?popup") > -1;
 window.inPanel = window.location.search.indexOf("?panel") > -1;
+// the pop-out window (the header's pop-out button): fills its window like the own tab
+window.inPopout = isPopoutSearch(window.location.search);
+// css/layout/frame.css: no minimum height in a window of its own
+if (window.inPopout) document.documentElement.classList.add("popout-window");
 window.extensionVersion = process.env.VERSION;
 
 
 async function switchToOwnTab() : Promise<boolean> {
+	// asked for by name ("Open popup" in the icon's menu): this popup stays,
+	// whatever else is open
+	if (popupAsked(window.location.search)) return false;
 	const page = browser.runtime.getURL("popup.html");
 	const tabs = await browser.tabs.query({});
 	const current = await browser.windows.getLastFocused();
+	// the pop-out window is open somewhere: it comes to the front instead of
+	// this popup, also from the taskbar, and before an own tab (the icon is
+	// set to Popup here; with Own tab the worker asks the own tab first,
+	// service_worker/ui/open.ts openAsOwnTab)
+	// (only a popup-type window is the pop-out window)
+	// The same page may also sit in a browser window (history, a restored
+	// saved window): the candidates are narrowed to popup-type windows before
+	// one is picked, as the worker's findPopout does.
+	const candidates = tabs.filter((tab) => isPopoutUrl(tab.url || tab.pendingUrl, page));
+	const popups = candidates.length ? await browser.windows.getAll({windowTypes: ["popup"]}) : [];
+	const popout = pickPopout(candidates, popups.map((w) => w.id), page);
+	const win = popout && popups.find((w) => w.id === popout.windowId);
+	if (win && win.id !== undefined) {
+		// gone between the calls: the update fails, the popup shows
+		try {
+			if (win.state === "minimized") await browser.windows.update(win.id, {state: "normal"});
+			await browser.windows.update(win.id, {focused: true});
+			return true;
+		} catch (e) {
+			console.error("pop-out window: gone", e);
+		}
+	}
 	const own = tabs
 		.filter((tab) => (tab.url || tab.pendingUrl || "") === page)
 		.sort((a, b) => (a.windowId === current.id ? 0 : 1) - (b.windowId === current.id ? 0 : 1))[0];
@@ -85,6 +117,8 @@ async function loadApp() {
 		}
 		applyTheme(boot.settings.theme);
 		if (window.inPopup) sizePopup(boot.settings.tabWidth, boot.settings.tabHeight);
+
+		if (window.inPopout) watchPopoutBounds(boot.settings.tabWidth, boot.settings.tabHeight).catch((e) => console.error("pop-out window: place", e));
 
 		const container = document.getElementById('TMP');
 		const root = createRoot(container!);

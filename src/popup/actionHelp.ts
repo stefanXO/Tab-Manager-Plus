@@ -100,3 +100,7 @@ export function themeHelp(theme : Theme) : string {
 	if (next === "system") return themeLabel(theme) + "\nClick for System, which " + follows;
 	return themeLabel(theme) + "\nClick for " + THEME_NAMES[next];
 }
+
+// The header's pop-out button (shown in the popup only)
+export const POPOUT_LABEL = "Pop out to a window";
+export const POPOUT_HELP = POPOUT_LABEL + "\nOpens Tab Manager Plus in a small window of its own, which stays open while you switch tabs";

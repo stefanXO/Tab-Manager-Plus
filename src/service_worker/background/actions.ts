@@ -6,8 +6,9 @@ import { focusOnWindow, focusOnWindowDelayed, createWindowWithTabs, createWindow
 import { hashcode } from "@helpers/windows";
 import { workerVersion } from "@helpers/workerVersion";
 import { getLocalStorageMap, setLocalStorageMap, serialized } from "@helpers/storage";
-import { setupPopup } from "@ui/open";
+import { setupPopup, openPopout, popoutBeingOpened } from "@ui/open";
 import { updateTabCount, discardTabs, moveTabsToWindow, closeTabs, focusOnTabAndWindow, focusOnTabAndWindowDelayed, openSavedTabs } from "@background/tabs";
+import { isPopoutUrl } from "@helpers/popout";
 import * as browser from 'webextension-polyfill';
 import { ICommand } from '@types';
 
@@ -36,6 +37,10 @@ function dispatch(request : ICommand) : Promise<unknown> | void {
 	switch (request.command) {
 		case S.reload_popup_controls:
 			return setupPopup();
+		case S.open_popout:
+			// a refusal goes back to the popup, which shows it (the catch in
+			// handleMessages would resolve with nothing)
+			return openPopout(request.screen, request.displays).then(() => ({}), (e) => { console.error(e); return { error: e instanceof Error ? e.message : String(e) }; });
 		case S.update_tab_count:
 			return updateTabCount();
 		case S.discard_tabs:
@@ -87,6 +92,12 @@ export async function handleCommands(command : string) {
 		// is gone (closed while the history could not be pruned)
 		while (globalTabsActive.length > 1) {
 			const _tab = globalTabsActive[globalTabsActive.length - 2];
+			// the pop-out window is no tab to go back to (recorded before it was left out below)
+			if (await isPopoutTab(_tab)) {
+				globalTabsActive.splice(globalTabsActive.length - 2, 1);
+				await persistTabsActive();
+				continue;
+			}
 			try {
 				await focusOnTabAndWindow(_tab.tabId, _tab.windowId);
 				return;
@@ -98,8 +109,37 @@ export async function handleCommands(command : string) {
 	}
 }
 
-export async function trackLastTab(tab : browser.Tabs.OnActivatedActiveInfoType) {
+// Is this the pop-out window's tab? A popup-type window showing the pop-out
+// page. Its page is not there yet when the tab is first active (Firefox:
+// about:blank), so a blank popup-type window counts too, but only while a
+// pop-out window is being opened: a site's own sign-in or payment window is
+// a blank popup-type window at first as well, and that one belongs in the
+// history like any tab.
+async function isPopoutTab(tab : browser.Tabs.OnActivatedActiveInfoType) : Promise<boolean> {
+	const win = await browser.windows.get(tab.windowId).catch(() => undefined);
+	if (!win || win.type !== "popup") return false;
+	const t = await browser.tabs.get(tab.tabId).catch(() => undefined);
+	const url = (t && (t.url || t.pendingUrl)) || "";
+	if (url === "" || url === "about:blank") return popoutBeingOpened();
+	return isPopoutUrl(url, browser.runtime.getURL("popup.html"));
+}
+
+// The pop-out window's tab is left out of the history: it becomes active when
+// its window opens, and "switch to the previous tab" (and the Own tab icon's
+// way back) would lead to the pop-out window instead of the tab you were on.
+// One activation at a time, in the order the events came: the check for the
+// pop-out window asks the browser (one call for a browser window, two for a
+// popup-type one), and without the queue a later activation could be
+// recorded before an earlier one.
+let trackQueue : Promise<void> = Promise.resolve();
+export function trackLastTab(tab : browser.Tabs.OnActivatedActiveInfoType) : Promise<void> {
+	trackQueue = trackQueue.then(() => recordLastTab(tab)).catch((e) => { console.error(e); });
+	return trackQueue;
+}
+
+async function recordLastTab(tab : browser.Tabs.OnActivatedActiveInfoType) {
 	if (!!tab && !!tab.tabId) {
+		if (await isPopoutTab(tab)) return;
 		await tabsActiveLoaded;
 		if (!!globalTabsActive && globalTabsActive.length > 0) {
 			var lastActive = globalTabsActive[globalTabsActive.length - 1];

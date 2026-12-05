@@ -47,6 +47,10 @@ export interface Settings {
 	// saved), a window's (open or saved). The buttons' help card always shows
 	tabCard : boolean;
 	windowCard : boolean;
+	// leaves a window whose only tab is Tab Manager Plus out of the list (./ownWindow.ts)
+	hideOwnWindow : boolean;
+	// the toolbar icon opens the pop-out window (./popout.ts openMode)
+	openInOwnWindow : boolean;
 }
 
 export const SETTING_DEFAULTS : Settings = {
@@ -69,7 +73,9 @@ export const SETTING_DEFAULTS : Settings = {
 	showMonitors: "unset",
 	"filter-tabs": false,
 	tabCard: true,
-	windowCard: true
+	windowCard: true,
+	hideOwnWindow: true,
+	openInOwnWindow: false
 };
 
 // 6.x kept the theme as a boolean `dark`; it is only read, for the move to

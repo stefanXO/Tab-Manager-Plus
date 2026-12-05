@@ -6,7 +6,7 @@
 
 export const ACTION_ICONS = [
 	"save", "restore", "delete", "add", "close", "minimize", "maximize", "colors",
-	"new", "save-tabs", "trash", "discard", "pin", "duplicates", "filter", "options", "rate",
+	"new", "save-tabs", "trash", "discard", "pin", "duplicates", "filter", "options", "rate", "popout",
 	"view-big-blocks", "view-blocks", "view-horizontal", "view-vertical", "favicon", "recent",
 ] as const;
 
@@ -14,7 +14,7 @@ export const OPTION_ICONS = [
 	"tab-limit", "popup-width", "popup-height", "theme", "compact", "animations",
 	"window-titles", "tab-card", "window-card", "support-links", "sessions", "export-sessions", "import-sessions",
 	"export-settings", "import-settings",
-	"badge", "own-tab", "minimize-inactive", "monitors", "action-buttons",
+	"badge", "own-tab", "hide-own-window", "minimize-inactive", "monitors", "action-buttons",
 	"private-windows", "shortcuts", "changelog", "debug-export",
 	"mouse-right", "mouse-shift-right", "mouse-middle", "key-enter",
 	"help", "back",

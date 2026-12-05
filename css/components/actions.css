@@ -18,7 +18,10 @@
 	padding: 0 var(--bar-edge) 0 0;
 }
 /* the header's four, right to left: options, theme, rate, donate. Without
-   donate and rate (supportLinks) theme stays where it is */
+   donate and rate (supportLinks) theme stays where it is. The popup has a
+   fifth, pop-out, second from the right (.has-popout on the header): theme,
+   rate and donate move one place to the left */
+.popout.icon, .compact .popout.icon,
 .options.icon, .compact .options.icon,
 .theme.icon, .compact .theme.icon,
 .donate.icon, .compact .donate.icon,
@@ -39,6 +42,18 @@
 }
 .donate.icon, .compact .donate.icon {
 	right: calc(var(--bar-edge) + 3 * (var(--bar-button) + var(--bar-gap)));
+}
+.popout.icon, .compact .popout.icon {
+	right: calc(var(--bar-edge) + var(--bar-button) + var(--bar-gap));
+}
+.has-popout .theme.icon, .compact .has-popout .theme.icon {
+	right: calc(var(--bar-edge) + 2 * (var(--bar-button) + var(--bar-gap)));
+}
+.has-popout .rate.icon, .compact .has-popout .rate.icon {
+	right: calc(var(--bar-edge) + 3 * (var(--bar-button) + var(--bar-gap)));
+}
+.has-popout .donate.icon, .compact .has-popout .donate.icon {
+	right: calc(var(--bar-edge) + 4 * (var(--bar-button) + var(--bar-gap)));
 }
 
 /* the buttons take the Tab key (src/popup/buttonKeys.ts): a ring for the
@@ -95,7 +110,7 @@
 .close:hover {
 	background-color: var(--action-close-hover);
 }
-.rate, .theme, .options {
+.rate, .theme, .options, .popout {
 	float: right;
 }
 /* the one image that is not drawn by the icon set: PayPal's mark */

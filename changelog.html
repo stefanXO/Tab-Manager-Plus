@@ -15,22 +15,24 @@
 			<div class="logo-options">
 				<div class="logo-box">
 					<img src="images/browsers.svg" style="max-width: 3rem;">
-					<h2>Tab Manager Plus <!-- VERSION -->7.0.1<!-- /VERSION --></h2>
+					<h2>Tab Manager Plus <!-- VERSION -->7.1.0<!-- /VERSION --></h2>
 				</div>
 			</div>
 			<div class="toggle-options">
 				<div class="optionsBox">
 					<div class="updated-banner" hidden>
-						<strong>Tab Manager Plus has been updated to the all new <!-- VERSION -->7.0.0<!-- /VERSION -->!</strong>
-						Here is what changed. Your windows, saved sessions and settings are all still there. Enjoy an all new look, faster performance and better search!
+						<strong>Tab Manager Plus has been updated to <!-- VERSION -->7.1.0<!-- /VERSION -->!</strong>
+						Here is what changed. Your windows, saved windows and settings are all still there. New this time: a pop-out button that keeps your tab list open in a small window next to your browser.
+						<p class="updated-rate only-chrome"><strong>Do you like Tab Manager Plus? Please rate it.</strong> It takes one minute, and ratings are how other people find it: <a href="https://chrome.google.com/webstore/detail/tab-manager-plus-for-chro/cnkdjjdmfiffagllbiiilooaoofcoeff/reviews" target="_blank" rel="noopener">rate it on the Chrome Web Store</a>.</p>
+						<p class="updated-rate only-firefox"><strong>Do you like Tab Manager Plus? Please rate it.</strong> It takes one minute, and ratings are how other people find it: <a href="https://addons.mozilla.org/en-US/firefox/addon/tab-manager-plus-for-firefox/reviews/" target="_blank" rel="noopener">rate it on Firefox Add-ons</a>.</p>
 					</div>
 					<p><strong>A free browser extension for your tabs - no tracking, open source and as much support as
 						we can do!</strong></p>
 
 					<h3>Like it? Found a problem?</h3>
 					<ul>
-						<li class="only-chrome">A short review helps others find it: <a href="https://chrome.google.com/webstore/detail/tab-manager-plus-for-chro/cnkdjjdmfiffagllbiiilooaoofcoeff/reviews" target="_blank" rel="noopener">rate it on the Chrome Web Store</a></li>
-						<li class="only-firefox">A short review helps others find it: <a href="https://addons.mozilla.org/en-US/firefox/addon/tab-manager-plus-for-firefox/reviews/" target="_blank" rel="noopener">rate it on Firefox Add-ons</a></li>
+						<li class="only-chrome"><strong>Please rate it.</strong> It is free, and a rating is the best way to say thanks: it takes one minute, and it decides how many people find Tab Manager Plus. <a href="https://chrome.google.com/webstore/detail/tab-manager-plus-for-chro/cnkdjjdmfiffagllbiiilooaoofcoeff/reviews" target="_blank" rel="noopener">Rate it on the Chrome Web Store</a></li>
+						<li class="only-firefox"><strong>Please rate it.</strong> It is free, and a rating is the best way to say thanks: it takes one minute, and it decides how many people find Tab Manager Plus. <a href="https://addons.mozilla.org/en-US/firefox/addon/tab-manager-plus-for-firefox/reviews/" target="_blank" rel="noopener">Rate it on Firefox Add-ons</a></li>
 						<li>New here, or missed a feature? <a href="documentation.html">How to use Tab Manager Plus</a>: searching, the keyboard, windows and saved windows, with examples</li>
 						<li>Something broken or missing? <a href="https://github.com/stefanXO/Tab-Manager-Plus/issues" target="_blank" rel="noopener">Open an issue on GitHub</a>, that is where the work gets planned</li>
 						<li>I made this extension because I need it myself, and I keep it going for the other tab junkies out there. It will never pay for itself, and that is fine. If you want to chip in anyway, small donations cover the running costs (tools, AI, store fees): <a href="https://www.patreon.com/bePatron?u=26287710" target="_blank" rel="noopener">Patreon</a> or <a href="https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&amp;hosted_button_id=67TZLSEGYQFFW" target="_blank" rel="noopener">PayPal</a>. A review or a good bug report helps just as much. 🙏</li>
@@ -41,7 +43,28 @@
 					<div class="toggle-box">
 					<!-- CHANGELOG -->
 
-						<h3>7.0.1</h3>
+						<h3>7.1.0</h3>
+						<h4>Your Tabs In Their Own Window</h4>
+						<figure class="clip only-chrome"><video muted loop playsinline preload="none" poster="features/7.1.0/popout.jpg" aria-label="The pop-out button moves Tab Manager Plus out of the browser into a window of its own: drag it aside, make it larger, and it stays open while you click tabs"><source src="features/7.1.0/popout.webm" type="video/webm"></video></figure>
+						<figure class="clip only-firefox"><video muted loop playsinline preload="none" poster="features/7.1.0/popout-firefox.jpg" aria-label="In Firefox: the pop-out button moves Tab Manager Plus out of the browser into a window of its own: drag it aside, make it larger, and it stays open while you click tabs"><source src="features/7.1.0/popout-firefox.webm" type="video/webm"></video></figure>
+						<ul>
+							<li>New pop-out button at the top of the popup, next to the options: it opens Tab
+								Manager Plus in a small window of its own, which stays open while you switch
+								tabs, so you can keep your tab list next to the browser. The window remembers
+								its size and where you put it, and comes back onto the screen when that monitor
+								is gone</li>
+							<li>"Open in own window" is also in the menu of the Tab Manager Plus icon (right
+								click), and you can make it what the icon opens: the option "Open in own Tab by
+								default" is now a choice between Popup, Own tab and Own window. While the window
+								is open, a click on the icon brings it to the front (with Own tab chosen and
+								that tab open, the icon keeps switching to the tab)</li>
+							<li>New option "Hide Tab Manager Plus's own window", on by default: a window that
+								holds nothing but Tab Manager Plus (the pop-out window, or its own tab alone in
+								a window) is left out of the list, of the tab count and of the number on the
+								icon</li>
+							<li>"Minimize inactive windows" leaves the pop-out window alone: it is not minimized, and your browser is not minimized when you click into it</li>
+						</ul>
+						<h4>Fixes And Small Changes</h4>
 						<ul>
 							<li>Sleeping tabs show their favicon in grey again, as in 6.x, so you can tell at a glance which tabs the browser has put to sleep
 								(<a href="https://github.com/stefanXO/Tab-Manager-Plus/issues/311" target="_blank" rel="noopener">#311</a>)

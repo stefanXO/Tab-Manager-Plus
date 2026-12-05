@@ -85,10 +85,14 @@ h3 time {
 	color: var(--notice-text);
 	line-height: 1.5;
 }
-.updated-banner strong {
+.updated-banner > strong {
 	display: block;
 	font-size: 1.1em;
 	margin-bottom: 0.2rem;
+}
+/* the ask to rate, under the banner's text (one line per store, the other is hidden) */
+.updated-banner .updated-rate {
+	margin: 0.6rem 0 0;
 }
 
 /* clips: short silent loops of the popup under a 7.0.0 subsection, played by

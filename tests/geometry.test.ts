@@ -220,6 +220,26 @@ describe("windowsToMinimize", () => {
 		assert.deepEqual(windowsToMinimize(1, windows, [left]), [2, 3]);
 	});
 
+	test("the pop-out window is left alone, and minimizes nothing", () => {
+		const windows = [w(1, 10, 10), w(2, 100, 50), { ...w(3, 500, 300), type: "popup" }];
+		assert.deepEqual(windowsToMinimize(1, windows, [left], 3), [2]);
+		assert.deepEqual(windowsToMinimize(3, windows, [left], 3), []);
+		// Firefox: no displays
+		assert.deepEqual(windowsToMinimize(1, windows, null, 3), [2]);
+		assert.deepEqual(windowsToMinimize(3, windows, null, 3), []);
+	});
+
+	test("only the pop-out window is exempt: another popup-type window is treated as before", () => {
+		const windows = [w(1, 10, 10), w(2, 100, 50), { ...w(3, 500, 300), type: "popup" }, { ...w(4, 600, 300), type: "popup" }];
+		// Chrome: by place on the monitor, whatever the type; window 4 is the pop-out window
+		assert.deepEqual(windowsToMinimize(1, windows, [left], 4), [2, 3]);
+		assert.deepEqual(windowsToMinimize(3, windows, [left], 4), [1, 2]);
+		// no pop-out window open: exactly as before
+		assert.deepEqual(windowsToMinimize(1, windows, [left]), [2, 3, 4]);
+		// Firefox: other browser windows only, as before
+		assert.deepEqual(windowsToMinimize(3, windows, null, 4), [1, 2]);
+	});
+
 	test("leaves windows on other displays alone", () => {
 		const windows = [w(1, 10, 10), w(2, 2000, 10), w(3, 300, 300)];
 		assert.deepEqual(windowsToMinimize(1, windows, [left, right]), [3]);

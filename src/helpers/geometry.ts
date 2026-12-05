@@ -209,11 +209,16 @@ export function planBounds(plan : RestorePlan) : Bounds | null {
 export function windowsToMinimize(
 	targetId : number,
 	windows : { id? : number, left? : number, top? : number, state? : string, type? : string }[],
-	displays : Bounds[] | null
+	displays : Bounds[] | null,
+	exemptId? : number
 ) : number[] {
 	const target = windows.find((w) => w.id === targetId);
 	if (!target) return [];
-	const others = windows.filter((w) => w.id !== targetId && typeof w.id === "number" && w.state !== "minimized");
+	// Tab Manager Plus's pop-out window (exemptId) takes no part: getting the
+	// focus it minimizes nothing, and it is never minimized. It is there to
+	// stay next to the browser. Every other window is treated as before.
+	if (exemptId !== undefined && targetId === exemptId) return [];
+	const others = windows.filter((w) => w.id !== targetId && w.id !== exemptId && typeof w.id === "number" && w.state !== "minimized");
 	if (displays === null) {
 		return others.filter((w) => !w.type || w.type === "normal").map((w) => w.id);
 	}

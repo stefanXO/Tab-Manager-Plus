@@ -46,6 +46,10 @@ const all = [
 for (const w of [W1, W2, W3]) all.filter((t) => t.windowId === w).forEach((t, i) => (t.index = i));
 // (clips copy) a clip can seed `noAsleep`: no sleeping tabs. Sleeping icons keep opacity .8 in the icon layouts while a search dims the rest (css/components/tab.css), which a clip about something else need not show
 if (globalThis.__fakeSeed && globalThis.__fakeSeed.noAsleep) for (const t of all) t.discarded = false;
+// (clips copy) a clip can seed `activeMarked`: the active tab of each window is `highlighted`, as in a real browser (the popup draws that as
+// the active-tab marker); the other clips keep the css-baseline's data, where no tab is highlighted. The worker's tab switch below keeps it up
+const markActive = () => { if (globalThis.__fakeSeed && globalThis.__fakeSeed.activeMarked) for (const t of all) t.highlighted = t.active; };
+markActive();
 
 // positions for the window card's monitor map: Work and Life on the primary
 // monitor, Research on the second one (see `displays` below)
@@ -183,6 +187,7 @@ export const tabs = {
 		return all.filter((t) => (q.windowId == null || t.windowId === q.windowId) && (q.active == null || t.active === q.active)).map(asPrivate);
 	},
 	async update() {}, async remove() {}, async move() {}, async discard() {}, async create() {}, async captureTab() { return ""; },
+	async getCurrent() { return undefined; },   // (clips copy) popoutBounds.ts (never reached: the fake windows are "normal")
 	async getZoom(id) { return zoom[id] || 1; },
 	onCreated: event(), onUpdated: event(), onRemoved: event(), onMoved: event(), onActivated: emitter(),
 	onAttached: event(), onDetached: event(), onReplaced: event(),
@@ -209,16 +214,23 @@ async function fakeWorker(msg) {
 	// the worker the popup was built for (build-app.mjs defines the version); a shot can set
 	// window.__fakeWorkerVersion to make it another one (shoot.mjs `staleWorker`)
 	if (msg && msg.command === "worker_version") return globalThis.__fakeWorkerVersion ?? REQUIRED_WORKER_VERSION;
-	if (msg && msg.command === "focus_on_tab_and_window" && msg.tab) {
+	// (the Firefox build sends focus_on_tab_and_window_delayed for a click, the worker then waits a moment; here at once)
+	if (msg && (msg.command === "focus_on_tab_and_window" || msg.command === "focus_on_tab_and_window_delayed") && (msg.tab || msg.saved_tab)) {
 		// (clips copy) the worker switching to a tab (Enter on the keyboard cursor): it becomes its window's active tab and
 		// that window the focused one; the popup hears it through tabs.onActivated / windows.onFocusChanged
-		const { id, windowId } = msg.tab;
+		// (a click on a tab sends saved_tab: {tabId, windowId}, Enter on the keyboard cursor sends tab: {id, windowId})
+		const { id, windowId } = msg.tab || { id: msg.saved_tab.tabId, windowId: msg.saved_tab.windowId };
 		for (const t of all) if (t.windowId === windowId) t.active = t.id === id;
+		markActive();
 		for (const w of winList) w.focused = w.id === windowId;
+		// (clips copy) inside the popout clip's stage (an iframe) the stage's browser strip follows the switch
+		if (parent !== window) parent.postMessage({ clipSwitch: { id, windowId } }, "*");
 		tabs.onActivated.fire({ tabId: id, windowId });
 		windows.onFocusChanged.fire(windowId);
 		return undefined;
 	}
+	// (clips copy) open_popout (the header's pop-out button): the real worker opens popup.html?popout=true in a popup-type window
+	// and the popup closes; here the answer is just "no error" and the clip's recorder stages the new window (lib.mjs becomePopout)
 	if (!msg || msg.command !== "open_saved_tabs") return undefined;
 	let index = msg.index;
 	if (index !== undefined) index -= all.filter((t) => droppedIds.includes(t.id) && t.windowId === msg.window_id && t.index < msg.index).length;

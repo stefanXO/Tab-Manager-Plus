@@ -125,6 +125,8 @@
 	font-size: 0.75rem;
 	line-height: 1rem;
 	color: var(--choice-text);
+	/* a choice of two words ("Own window") stays on one line in a narrow pop-out window */
+	white-space: nowrap;
 }
 .choice input:checked + span {
 	background-color: var(--switch-knob);
