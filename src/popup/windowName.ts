@@ -695,7 +695,7 @@ export function publicSuffix(host: string): { suffix: string; private: boolean }
 	}
 	for (let i = 0; i < n - 1; i++) {
 		const rest = labels.slice(i + 1, n - 1).join(".");
-		const hit = find(labels.slice(i, n - 1).join(".")) ?? (rest ? find("*." + rest) : null);
+		const hit = find(labels.slice(i, n - 1).join(".")) ?? find(rest ? "*." + rest : "*");
 		if (hit !== null) return { suffix: labels.slice(i).join("."), private: hit };
 	}
 	return { suffix: tld, private: false };

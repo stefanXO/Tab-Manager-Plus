@@ -288,6 +288,20 @@ describe("public suffix list", () => {
 		assert.equal(key("https://shop.foo.kawasaki.jp/"), "shop.foo.kawasaki.jp");
 	});
 
+	test("bare wildcard rules (*.np, *.ck) and their exceptions", () => {
+		assert.deepEqual(publicSuffix("foo.com.np"), { suffix: "com.np", private: false });
+		assert.equal(name("https://foo.com.np/"), "FOO");
+		assert.equal(key("https://foo.com.np/"), "foo.com.np");
+		assert.deepEqual(publicSuffix("example.np"), { suffix: "example.np", private: false });
+		assert.deepEqual(publicSuffix("shop.example.np"), { suffix: "example.np", private: false });
+		assert.equal(name("https://shop.example.np/"), "Shop");
+		for (const tld of ["jm", "mm", "pg", "er", "fk"]) assert.deepEqual(publicSuffix("a.b." + tld), { suffix: "b." + tld, private: false });
+		assert.deepEqual(publicSuffix("www.ck"), { suffix: "ck", private: false });
+		assert.deepEqual(publicSuffix("a.www.ck"), { suffix: "ck", private: false });
+		assert.deepEqual(publicSuffix("x.foo.ck"), { suffix: "foo.ck", private: false });
+		assert.deepEqual(publicSuffix("example.com"), { suffix: "com", private: false });
+	});
+
 	test("private suffixes are tenants", () => {
 		assert.equal(name("https://phuket-padel.web.app/"), "Phuket Padel");
 		assert.equal(key("https://phuket-padel.web.app/"), "phuket-padel.web.app");
