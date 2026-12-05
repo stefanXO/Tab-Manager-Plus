@@ -42,13 +42,21 @@ async function switchToOwnTab() : Promise<boolean> {
 	// service_worker/ui/open.ts openAsOwnTab)
 	// (not when this popup was asked for by name, "Open popup" in the icon's
 	// menu; and only a popup-type window is the pop-out window)
-	const popout = popupAsked(window.location.search) ? undefined : tabs.find((tab) => isPopoutUrl(tab.url || tab.pendingUrl, page));
-	// gone between the two calls: no window, the popup shows
-	const win = popout ? await browser.windows.get(popout.windowId).catch(() => undefined) : undefined;
-	if (popout && win && win.type === "popup") {
-		if (win.state === "minimized") await browser.windows.update(popout.windowId, {state: "normal"});
-		await browser.windows.update(popout.windowId, {focused: true});
-		return true;
+	// The same page may also sit in a browser window (history, a restored
+	// saved window): the candidates are narrowed to popup-type windows before
+	// one is picked, as the worker's findPopout does.
+	const candidates = popupAsked(window.location.search) ? [] : tabs.filter((tab) => isPopoutUrl(tab.url || tab.pendingUrl, page));
+	const popups = candidates.length ? await browser.windows.getAll({windowTypes: ["popup"]}) : [];
+	const win = popups.find((w) => candidates.some((tab) => tab.windowId === w.id));
+	if (win && win.id !== undefined) {
+		// gone between the calls: the update fails, the popup shows
+		try {
+			if (win.state === "minimized") await browser.windows.update(win.id, {state: "normal"});
+			await browser.windows.update(win.id, {focused: true});
+			return true;
+		} catch (e) {
+			console.error("pop-out window: gone", e);
+		}
 	}
 	const own = tabs
 		.filter((tab) => (tab.url || tab.pendingUrl || "") === page)
