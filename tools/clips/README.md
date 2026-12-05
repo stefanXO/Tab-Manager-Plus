@@ -33,7 +33,7 @@ the 600 KB webm budget needed it), no audio, light theme unless noted. In `out/f
 | `info` | 9.4 | hover card of a tab (the muted Lofi tab), the window card of Research with the monitor map (monitor 2 of 2), the bottom-bar trash button with 2 tabs selected: card with the Ctrl Del key caps |
 | `options` | 9.8 | options screen: the Donate and Rate switch, Settings backup: Export Settings click, Import Settings with a prepared file (`out/work/settings-backup.json`, written by `clips.mjs`, real file chooser): grey notice "Settings imported: 1 setting changed (Count Tabs)" and the Count Tabs switch flips; then the keyboard shortcuts list; the options close |
 | `keys` | 14.9 | the keyboard cursor, no mouse, Block view: Right x2 (the ring walks), Space ("Selected 1 tab"), Right x2, Space (2 selected), Shift+Right x2 (4 selected), Esc; `git` typed, Ctrl+Right x2 (the ring walks the matches, the text stays), Esc; Left (wraps to the last Research tab), Enter (switches to it: Research becomes the current window, its outline moves); Tab x2 (the header, then the focus ring on the Work window's star), Esc. Each key shown as a key cap bottom right |
-| `popout` | 9.2 | 7.1.0: List view in the `?popup` page, hover on the header's pop-out button (help card "Pop out to a window"), click (ripple), the popup dissolves into the pop-out window (`?popout=true`, a drawn title bar "Tab Manager Plus" with minimise / maximise / close slides in), a tab of Work then a tab of Life is clicked: the window stays open and the ACTIVE badge moves each time; dissolves back to the popup |
+| `popout` | 13.7 | 7.1.0, on a composed stage: the top right corner of a neutral browser window on a desktop, the real popup (List view, scale 0.8) under our toolbar icon; hover on the pop-out button (help card), click; the popup closes and a window of its own (title bar, shadow) opens in its place; its title bar is dragged along a curve out over the desktop; its bottom left corner is pulled out to a window far larger than the popup (the page reflows live, more of the list shows); a click on a Work tab keeps the window open, the ACTIVE badge moves and the browser's tab strip behind follows; dissolves back |
 
 ## Pace
 
@@ -59,15 +59,17 @@ and two dropped tabs stay): it records 0.4 s of untouched popup first and the la
 
 ## Pop-out window (`popout`)
 
-The harness page is no browser window, so the "own window" look is staged by the recorder (`lib.mjs` `becomePopout`), outside the popup DOM
-like the cursor and key caps. The clip's page is `popup.html?popup` (the pop-out button shows only there; `window.close` is a no-op in
-it, the real popup closes itself after the click). After the real click (it sends `open_popout`, which the fake worker just
-acknowledges) the recorder screenshots the popup, reloads the page as `popup.html?popout=true` (the page the real worker opens), lays the shot over it
-and dissolves it while a drawn 34 px title bar (neutral grey, "Tab Manager Plus", minimise / maximise / close) slides in and the page moves down by
-its height. In the pop-out page a tab click really sends `focus_on_tab_and_window`; the fake worker makes that tab its window's active tab
-(`tabs.onActivated` fires, the popup re-renders). The clip seeds `activeMarked`: the fake marks each window's active tab `highlighted` as a real browser
-does, which is what the list view draws as the ACTIVE badge (the other clips keep the css-baseline data without it). Loop: `loopFade` as `keys`
-(the end is the pop-out window, the start the popup).
+Staged in `stage.html` (served by `lib.mjs` `serve`, next to the scripts, not in the generated `app/`): 800x600 CSS px like the other clips.
+A neutral browser corner (tab strip with four tabs, address bar, extension icons with our own `images/browsers48.png`, a placeholder page; no
+brand) on a plain desktop, with desktop left visible to the right and below. The popup is a real iframe of the built app
+(`popup.html?popup`, `tabWidth 500 x tabHeight 480` seeded, scaled 0.8 by a CSS transform; real mouse events pass through it) under the icon; a second iframe
+(`popup.html?popout=true`) sits in a window frame with a drawn title bar ("Tab Manager Plus", neutral buttons), hidden until the click. Both load at the start,
+so the swap is a short dissolve between two real pages (`window.__stage.swap`). The title bar and the bottom left corner handle use pointer capture: the
+clip's real mouse press / move / release (a cubic curve per frame, `curve()` in `clips.mjs`) moves the frame and, while resizing, sets the pop-out iframe's CSS width and height
+every frame, so the real page reflows (`settleEach` waits two animation frames). The fake worker posts a tab switch to the stage (`parent.postMessage`), which moves the browser's
+active tab (the first four Work tabs). The clip seeds `activeMarked`: the fake marks each window's active tab `highlighted` as a real browser does, which the list draws as the
+ACTIVE badge (other clips keep the css-baseline data). Loop: `loopFade` as `keys` (end: big window, start: popup). Encoding: 30 fps CRF 38 did not fit 600 KB, so 24 fps CRF 40
+(`encode.mjs` also allows `popout` up to 900 KB at 24 fps if needed).
 
 ## Files
 

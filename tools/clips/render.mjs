@@ -13,7 +13,7 @@ const CLIPS = {
 	info: "tab hover card, window card with the monitor map, the trash button card with key caps",
 	options: "Donate / Rate switch, Export / Import Settings, keyboard shortcuts list",
 	keys: "the keyboard cursor: arrows, Space, Shift+arrows, Ctrl+arrows in a search, Enter switches, Tab, Esc",
-	popout: "7.1.0: the header's pop-out button (hover card, click), the popup becomes its own window with a title bar, tab clicks keep it open",
+	popout: "7.1.0: browser corner on a desktop, the pop-out button, the popup becomes a window of its own that is dragged out and resized far past the popup, tab click keeps it open",
 };
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(n);

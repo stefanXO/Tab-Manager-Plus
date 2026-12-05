@@ -222,6 +222,8 @@ async function fakeWorker(msg) {
 		for (const t of all) if (t.windowId === windowId) t.active = t.id === id;
 		markActive();
 		for (const w of winList) w.focused = w.id === windowId;
+		// (clips copy) inside the popout clip's stage (an iframe) the stage's browser strip follows the switch
+		if (parent !== window) parent.postMessage({ clipSwitch: { id, windowId } }, "*");
 		tabs.onActivated.fire({ tabId: id, windowId });
 		windows.onFocusChanged.fire(windowId);
 		return undefined;

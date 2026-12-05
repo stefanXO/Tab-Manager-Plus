@@ -1,7 +1,7 @@
 // node clips.mjs [look search saved info options keys]   renders frames into out/work/<name>/frames (needs `node build-app.mjs` first)
 // The seven clips of the 7.0.0 update page. Every clip is a script: the real popup (bundled from the working folder) in
 // headless Chrome, real mouse / keyboard / drag events, a drawn cursor, one screenshot per frame.
-import { serve, launch, openPopup, Recorder, FPS, SIZE, sleep, centre, settle, noCards, clickAt, themeFade, typeText, press, key, escape, scrollTo, Drag, work, becomePopout } from "./lib.mjs";
+import { serve, launch, openPopup, Recorder, FPS, SIZE, sleep, centre, settle, noCards, clickAt, themeFade, typeText, press, key, escape, scrollTo, Drag, work, easeIO } from "./lib.mjs";
 import { join } from "node:path";
 import { writeFileSync, mkdirSync } from "node:fs";
 
@@ -224,33 +224,79 @@ clips.keys = {
 };
 
 // ---------------------------------------------------------------- 7. popout (7.1.0)
-// The header's pop-out button: the popup page is `?popup` (the button shows only there), hover card, click: the page
-// becomes the pop-out window (popup.html?popout=true, reloaded; lib.mjs becomePopout draws the title bar), where a click on
-// a tab switches to it and the window stays open (the fake worker's focus_on_tab_and_window moves the active tab). The end (the
-// pop-out window) differs from the start (the popup): loopFade dissolves back. Uses the list view (the default layout).
+// A composed stage (stage.html): the top right corner of a neutral browser window on a plain desktop, the real popup hanging under
+// our toolbar icon (an iframe of the built app, `popup.html?popup`, scaled 0.8), and a second iframe, `popup.html?popout=true`,
+// inside a window frame with a title bar. The pop-out button is clicked for real; the popup then closes and the window opens at the
+// same place; the title bar drags it out over the desktop, its bottom left corner resizes it far past the popup's size (the iframe's
+// CSS size follows every frame, the real page reflows), and a click on a Work tab switches the browser's tab strip in the background
+// (the fake worker posts the switch to the stage). The end (big window) differs from the start: loopFade dissolves back.
+const IFR = { popup: "#fa", popout: "#fo" };
+/** Where `sel` of the page inside an iframe is, in stage px (the iframe is scaled by its transform). */
+async function inFrame(page, which, sel, fx = 0.5, fy = 0.5) {
+	const f = await (await page.$(IFR[which])).contentFrame();
+	const r = await f.evaluate((sel) => { const el = document.querySelector(sel); el.scrollIntoView({ block: "nearest" }); const b = el.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; }, sel);
+	const box = await page.evaluate((s) => { const e = document.querySelector(s), b = e.getBoundingClientRect(); return [b.left, b.top, b.width / e.offsetWidth]; }, IFR[which]);
+	return [box[0] + (r[0] + r[2] * fx) * box[2], box[1] + (r[1] + r[3] * fy) * box[2]];
+}
+/** The real mouse and the cursor along a cubic curve through p0..p3 (a drag that is not a straight line), one frame per step. */
+async function curve(rec, [p0, p1, p2, p3], sec, { settleEach = false } = {}) {
+	const k = Math.max(1, Math.round(sec * rec.pace * FPS));
+	for (let i = 1; i <= k; i++) {
+		const t = easeIO(i / k), u = 1 - t;
+		const at = (c) => u * u * u * p0[c] + 3 * u * u * t * p1[c] + 3 * u * t * t * p2[c] + t * t * t * p3[c];
+		rec.pos = [at(0), at(1)];
+		await rec.page.mouse.move(rec.pos[0], rec.pos[1]);
+		if (settleEach) await rec.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+		await rec.frame();
+	}
+}
 clips.popout = {
-	seed: { layout: "vertical", theme: "light", activeMarked: true },
-	url: "/popup.html?popup",
+	seed: { layout: "vertical", theme: "light", activeMarked: true, tabWidth: 500, tabHeight: 480 },
+	url: "/stage.html",
+	ready: () => [...document.querySelectorAll("iframe")].every((f) => f.contentDocument && f.contentDocument.querySelectorAll(".window").length >= 3),
 	cards: true,
 	loopFade: Math.round(LEAD * PACE * FPS),
 	async run(rec) {
 		const { page } = rec;
-		// the real popup would close itself after the click (window.close()): this page is no window of its own
-		await page.evaluate(() => { window.close = () => {}; });
-		await rec.wait(LEAD + 0.1);
+		// both pages: the header's 15 s idle timeout off and the plain header (as every clip); no hover cards of tabs in the window
+		for (const id of ["#fa", "#fo"]) {
+			const f = await (await page.$(id)).contentFrame();
+			await noHeaderTimeout(f);
+			await f.evaluate(([x, y]) => document.elementFromPoint(x, y)?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })), [150, 30]);
+		}
+		await (await (await page.$("#fo")).contentFrame()).evaluate(() => { const s = document.createElement("style"); s.textContent = ".stats-card{display:none !important}"; document.head.appendChild(s); });
+		const stage = (fn, ...a) => page.evaluate(fn, ...a);
+		rec.pos = [640, 230];
+		await rec.wait(LEAD + 0.3);                                       // 1. the browser corner, the popup under the icon
 		await rec.fade(1, 0.12);
-		await rec.moveTo(await centre(page, ".icon.windowaction.popout"), 0.45);
-		await rec.wait(0.9);                                  // the help card; its first line is the title
-		await rec.click(); await settle(page);                // really sends open_popout; window.close is a no-op here
-		await rec.wait(0.1);
-		await becomePopout(rec, rec.origin, rec.pageSetup, 0.6);
-		await rec.wait(0.25);
-		// in the pop-out window a click on a tab switches to it and the window stays: the active-tab marker moves
-		await clickAt(rec, "#tab-3", { move: 0.5 });          // Work
-		await rec.wait(0.6);
-		await clickAt(rec, "#tab-14", { move: 0.55 });        // Life
-		await rec.wait(0.7);
-		await rec.moveTo(REST, 0.4);
+		await rec.moveTo(await inFrame(page, "popup", ".icon.windowaction.popout"), 0.5);   // 2. the pop-out button, its help card
+		await rec.wait(0.85);
+		await rec.click(); await settle(page);                           // really sends open_popout
+		await rec.wait(0.15);
+		// 3. the popup closes, the window opens in its place (a short dissolve)
+		const k = Math.round(0.25 * rec.pace * FPS);
+		for (let i = 1; i <= k; i++) { await stage((p) => window.__stage.swap(p), i / k); await rec.frame(); }
+		await rec.wait(0.3);
+		// 4. the title bar is grabbed and the window dragged out over the desktop, along a curve
+		const t0 = await stage(() => window.__stage.title());
+		await rec.moveTo(t0, 0.4);
+		await page.mouse.down(); await rec.wait(0.08);
+		const t1 = [t0[0] + 358, t0[1] + 12];
+		await curve(rec, [t0, [t0[0] + 70, t0[1] + 95], [t1[0] - 150, t1[1] + 80], t1], 0.95);
+		await page.mouse.up(); await rec.wait(0.35);
+		// 5. its bottom left corner is pulled out to the bottom left: much larger than the popup can be
+		const c0 = await stage(() => window.__stage.corner());
+		await rec.moveTo([c0[0] + 2, c0[1] - 2], 0.5);
+		await page.mouse.down(); await rec.wait(0.08);
+		const c1 = [26, 584];
+		await curve(rec, [rec.pos, [rec.pos[0] - 90, rec.pos[1] + 30], [c1[0] + 120, c1[1] - 40], c1], 1.1, { settleEach: true });
+		await page.mouse.up(); await settle(page, 200); await rec.wait(0.4);
+		// 6. a click on a Work tab: the window stays, the ACTIVE badge moves, the browser behind follows
+		await rec.moveTo(await inFrame(page, "popout", "#tab-4", 0.45), 0.55);
+		await rec.click(); await settle(page, 200);
+		await rec.wait(0.95);
+		// 7. out of the way, hold, dissolve back to the start
+		await rec.moveTo([640, 230], 0.45);
 		await rec.fade(0, 0.15);
 		await rec.wait(0.7);
 	},
@@ -318,7 +364,7 @@ const browser = await launch();
 for (const name of names) {
 	const c = clips[name];
 	const t0 = Date.now();
-	const page = await openPopup(browser, origin, { seed: c.seed, ...(c.url ? { url: c.url } : {}) });
+	const page = await openPopup(browser, origin, { seed: c.seed, ...(c.url ? { url: c.url } : {}), ...(c.ready ? { ready: c.ready } : {}) });
 	if (!c.cards) await noCards(page);
 	const dl = join(work, "dl"); mkdirSync(dl, { recursive: true });
 	await (await browser.target().createCDPSession()).send("Browser.setDownloadBehavior", { behavior: "allowAndName", downloadPath: dl, browserContextId: page.browserContext().id });
@@ -331,9 +377,6 @@ for (const name of names) {
 	const rec = new Recorder(page, join(dir, "frames"));
 	rec.pos = [...REST];
 	rec.pace = PACE;
-	// per-page set-up again after a clip reloads the page (popout)
-	rec.origin = origin;
-	rec.pageSetup = async (p) => { await noCards(p); await noHeaderTimeout(p); await headerIdle(p); };
 	await c.run(rec);
 	writeFileSync(join(dir, "meta.json"), JSON.stringify({ frames: rec.n, fps: FPS, loopFade: c.loopFade }));
 	console.log(name, rec.n, "frames", (rec.n / FPS).toFixed(2) + "s", "in", ((Date.now() - t0) / 1000).toFixed(0) + "s");

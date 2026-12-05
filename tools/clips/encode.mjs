@@ -7,7 +7,8 @@ import { readFileSync, writeFileSync, statSync, mkdirSync, existsSync } from "no
 import { join } from "node:path";
 import { work, final, ffmpeg, ffprobe, here } from "./lib.mjs";
 
-const POSTER = { look: 4.1, search: 1.45, saved: 10.05, info: 4.35, options: 5.6, keys: 5.95, popout: 6.6 };   // seconds into the finished clip (at clips.mjs PACE 1.5)
+const POSTER = { look: 4.1, search: 1.45, saved: 10.05, info: 4.35, options: 5.6, keys: 5.95, popout: 11.5 };   // seconds into the finished clip (at clips.mjs PACE 1.5)
+const SOFT = { popout: 900 * 1024 };      // clips that may go past LIMIT (not past this)
 const LIMIT = 600 * 1024;                     // per webm (400 KB before the 1.5x slower pace)
 const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(POSTER);
 mkdirSync(final, { recursive: true });
@@ -30,12 +31,24 @@ for (const name of names) {
 
 	// webm: first the highest quality that fits LIMIT (30 fps, then 24 fps)
 	let chosen = null;
-	for (const [r, crf] of [[30, 34], [30, 36], [30, 38], [24, 36], [24, 38], [24, 40], [24, 43]]) {
+	// `popout` (a moving and resizing window on a composed stage) may be bigger: after the ladder to 600 KB it takes the first 24 fps rung <= 900 KB
+	const tried = [];
+	const ladder = [[30, 34], [30, 36], [30, 38], [24, 36], [24, 38], [24, 40], [24, 43]];
+	for (const [r, crf] of ladder) {
 		ff([...input, "-filter_complex", target(r), "-map", "[v]", "-an", "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", String(crf),
 			"-row-mt", "1", "-deadline", "good", "-cpu-used", "1", "-g", "240", "-pix_fmt", "yuv420p", out + ".webm"]);
 		const size = statSync(out + ".webm").size;
 		chosen = { r, crf, size };
+		tried.push(chosen);
 		if (size <= LIMIT) break;
+	}
+	if (chosen.size > LIMIT && SOFT[name]) {
+		const pick = tried.find((t) => t.r === 24 && t.size <= SOFT[name]) || tried[tried.length - 1];
+		if (pick !== chosen) {
+			ff([...input, "-filter_complex", target(pick.r), "-map", "[v]", "-an", "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", String(pick.crf),
+				"-row-mt", "1", "-deadline", "good", "-cpu-used", "1", "-g", "240", "-pix_fmt", "yuv420p", out + ".webm"]);
+			chosen = { ...pick, size: statSync(out + ".webm").size };
+		}
 	}
 	// mp4 at the same frame rate
 	ff([...input, "-filter_complex", target(chosen.r), "-map", "[v]", "-an", "-c:v", "libx264", "-profile:v", "main", "-preset", "slow", "-crf", "27",
