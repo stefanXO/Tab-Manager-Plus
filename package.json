@@ -31,7 +31,8 @@
     "store:list": "node tools/store-shots/shoot.mjs --list",
     "clips": "node tools/clips/render.mjs",
     "icons:css": "node scripts/icons-css.mjs",
-    "icons:sheet": "node tools/icons/sheet.mjs muted"
+    "icons:sheet": "node tools/icons/sheet.mjs muted",
+    "icons:render": "node tools/icons/sharper.mjs"
   },
   "repository": {
     "type": "git",

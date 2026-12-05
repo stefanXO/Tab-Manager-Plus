@@ -10,6 +10,7 @@
 	"minimum_chrome_version": "104",
 	"icons": {
 		"16": "images/browsers16.png",
+		"32": "images/browsers32.png",
 		"48": "images/browsers48.png",
 		"64": "images/browsers64.png",
 		"128": "images/browsers128.png",
@@ -33,6 +34,7 @@
 	"action": {
 		"default_icon": {
 			"16": "images/browsers16.png",
+			"32": "images/browsers32.png",
 			"48": "images/browsers48.png",
 			"64": "images/browsers64.png",
 			"128": "images/browsers128.png",
