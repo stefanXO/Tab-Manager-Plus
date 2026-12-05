@@ -36,3 +36,8 @@ test("a notice that had the focus tells its owner when it goes, and the list tak
 	assert.match(manager, /noticeGone = \(hadFocus : boolean\) => \{\n\t\tif \(hadFocus\) this\.focusRoot\(\);/);
 });
 
+test("the freshness timer is armed after a render and cleared on unmount", () => {
+	assert.ok(manager.includes("nextFreshChange("));
+	assert.ok(manager.includes("this.armFreshTimer();\n\t\tthis.syncMasonry();"));
+	assert.match(manager, /componentWillUnmount\(\) \{\n\t\tclearTimeout\(this\.freshTimer\);/);
+});
