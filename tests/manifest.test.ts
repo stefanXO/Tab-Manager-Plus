@@ -87,6 +87,16 @@ describe("mergeManifest", () => {
 // ---------------------------------------------------------------------------
 // the real Chrome manifest merged with the real Firefox overlay
 // ---------------------------------------------------------------------------
+describe("the Chrome manifest", () => {
+	// system.display shows no install or update warning
+	// (developer.chrome.com/docs/extensions/reference/permissions-list), so
+	// asking for it up front cannot disable the extension on update
+	test("asks for system.display up front, not as an optional permission", () => {
+		assert.ok(realBase.permissions.includes("system.display"));
+		assert.equal("optional_permissions" in realBase, false);
+	});
+});
+
 describe("the Firefox manifest", () => {
 	const firefox = firefoxManifest(realBase, realOverlay);
 
@@ -105,6 +115,10 @@ describe("the Firefox manifest", () => {
 		assert.equal("offline_enabled" in firefox, false);
 		assert.equal("optional_permissions" in firefox, false);
 		assert.equal("content_security_policy" in firefox, false);
+	});
+
+	test("has no system.display: Firefox has no such API", () => {
+		assert.equal(firefox.permissions.includes("system.display"), false);
 	});
 
 	test("asks for no favicon permission", () => {

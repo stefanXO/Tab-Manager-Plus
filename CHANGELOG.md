@@ -16,6 +16,7 @@ Fixes And Small Changes
 - When an option cannot be saved (the browser refuses the write), you now get a red notice and the switch goes back to where it was. Before, the option looked changed but was gone the next time you opened the popup
 - After an Undo or error notice goes away while you were using it with the keyboard, the focus stays in the list, so typing, arrows and Space keep working without a click
 - The "active ... ago" bars of the List view keep up when Tab Manager Plus stays open in its own tab, window or the Firefox sidebar. They used to change only when something else made the list redraw
+- "Show all monitors" is on for new installs, and Chrome no longer asks for a separate permission for it. If you switched it off, it stays off
 - Pressing Space in the empty search box selects every open tab again, as in 6.x, so Space and then Enter moves all your tabs into one window. Saved tabs are not selected (#295)
 - Two new switches in the options, under Window style: "Tab info on hover" and "Window info on hover". Turn one off when its card gets in the way; the tab's title and address still show at the top (#296, #306)
 - New installs start in List view. If you already use Tab Manager Plus, your layout stays as it is
