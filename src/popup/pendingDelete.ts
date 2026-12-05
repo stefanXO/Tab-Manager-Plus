@@ -213,6 +213,14 @@ export class PendingDeletes {
 		return [...this.items, ...this.committing];
 	}
 
+	// What storage does not have yet: the items Undo would bring back and the
+	// ones whose write is queued and has not started (a write that started
+	// carries them already). The journal a page keeps for when it closes
+	// (./pendingJournal.ts).
+	unwritten() : PendingItem[] {
+		return [...this.items, ...this.committing.filter((item) => !this.started.has(item))];
+	}
+
 	// Hides `item` and (re)starts its batch's countdown. `batch`: the key of
 	// the batch it joins (several deletes in a row share one notice); null: a
 	// batch of its own (a new notice); left out: the newest batch. A batch

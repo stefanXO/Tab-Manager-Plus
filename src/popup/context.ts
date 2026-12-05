@@ -56,6 +56,9 @@ export interface ITabManagerActions {
 	openSessionOptions(id : string, autoName : string) : void;
 	// rename / recolour a saved window (written to storage at once)
 	editSession(id : string, edit : SessionEdit) : Promise<void>;
+	// a name typed and not written yet (it is, a moment later, through
+	// editSession): kept for the background in case the page closes first
+	noteSessionEdit(id : string, edit : SessionEdit) : void;
 	closeWindowOptions() : void;
 	scrollTo(what : string, id : string) : void;
 	setSetting<K extends keyof ISettings>(key : K, value : ISettings[K]) : void;

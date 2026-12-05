@@ -91,9 +91,11 @@ export class WindowOptions extends React.Component<IWindowOptions, IWindowOption
 		const name = e.target.value || "";
 		this.setState({ name: name });
 		if (this.props.session) {
-			// the whole saved windows list is rewritten: not on every keystroke
+			// the whole saved windows list is rewritten: not on every keystroke;
+			// meanwhile the name is in the journal (closing the page keeps it)
 			window.clearTimeout(this.nameTimer);
 			this.nameTimer = window.setTimeout(this.saveSession, 300);
+			this.context.noteSessionEdit(this.props.session.id, { name, color: this.color });
 			return;
 		}
 		await browser.runtime.sendMessage<ICommand>({

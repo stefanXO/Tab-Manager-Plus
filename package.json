@@ -26,6 +26,7 @@
     "package": "node scripts/package.mjs",
     "css:baseline": "node tools/css-baseline/shoot.mjs tools/css-baseline/baseline",
     "perf:check": "node tools/perf-check/check.mjs",
+    "close:check": "node tools/close-check/check.mjs",
     "css:compare": "node tools/css-baseline/compare.mjs tools/css-baseline/baseline",
     "store:shots": "node tools/store-shots/shoot.mjs",
     "store:list": "node tools/store-shots/shoot.mjs --list",

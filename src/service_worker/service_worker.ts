@@ -5,6 +5,7 @@ import * as _a from "@background/actions";
 import * as _w from '@background/windows';
 import * as _t from '@background/tabs';
 import { cleanupDebounce, cleanUp, forgetWindowIds } from '@background/tracking';
+import { setupPendingWrites, settleLeftJournals } from '@background/pendingWrites';
 
 import * as _c from '@ui/context_menus';
 import * as _o from '@ui/open';
@@ -22,6 +23,7 @@ _t.setupTabListeners();
 _w.setupWindowListeners();
 _c.setupContextMenuListeners();
 _o.setupPopupListeners();
+setupPendingWrites();
 
 // A suspended worker discards its timers, which is why the old
 // setTimeout/setInterval based cleanup never ran; alarms survive suspension.
@@ -50,6 +52,7 @@ browser.runtime.onInstalled.addListener(async function (details) {
 		console.error(e);
 	}
 	await reconcileWindowAge();
+	await settleLeftJournals();
 });
 
 browser.runtime.onStartup.addListener(async function () {
@@ -61,6 +64,8 @@ browser.runtime.onStartup.addListener(async function () {
 		console.error(e);
 	}
 	await reconcileWindowAge();
+	// deletes and names a Tab Manager page had not written when the browser closed
+	await settleLeftJournals();
 	// hand names and colors to whatever the session restore has recreated so
 	// far; later windows get theirs through windowCreated
 	try {

@@ -47,7 +47,8 @@ export async function launchFirefox({profile, port, headless, prefs = {}, log}) 
 	writeFileSync(join(profile, 'user.js'), user + '\n')
 	const args = ['--marionette', '--remote-allow-system-access', '--profile', profile, '--no-remote', '--new-instance', 'about:blank']
 	if (headless) args.unshift('--headless')
-	const env = {...process.env, MOZ_CRASHREPORTER_DISABLE: '1'}
+	// chrome-context scripts (h.chrome) need system access since Firefox 138
+	const env = {...process.env, MOZ_CRASHREPORTER_DISABLE: '1', MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1'}
 	const proc = spawn(FIREFOX, args, {env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: false})
 	const out = []
 	proc.stdout.on('data', (d) => out.push(String(d)))

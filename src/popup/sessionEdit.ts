@@ -48,12 +48,15 @@ export function shownSavedName(s : Pick<EditableSession, "name" | "customName" |
 export function editSession<T extends EditableSession>(sessions : Record<string, T>, id : string, edit : SessionEdit) : Record<string, T> | null {
 	const old = sessions[id];
 	if (!old) return null;
+	return { ...sessions, [id]: { ...old, ...editFields(old, edit) } };
+}
+
+// the fields `edit` sets on the saved window `old` (editSession)
+export function editFields(old : Pick<EditableSession, "name" | "tabs">, edit : SessionEdit) : Pick<EditableSession, "name" | "color" | "customName"> {
 	const name = edit.name.trim();
-	const next : T = {
-		...old,
+	return {
 		name: name || windowName(old.tabs) || old.name,
 		color: edit.color || "default",
 		customName: !!name
 	};
-	return { ...sessions, [id]: next };
 }
