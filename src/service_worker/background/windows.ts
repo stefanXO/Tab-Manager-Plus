@@ -5,7 +5,8 @@ import {getLocalStorage, getLocalStorageMap, setLocalStorage, setLocalStorageMap
 import {restorePlan, knownDisplayList, windowsToMinimize, chooseRestoreDisplays, displayList} from "@helpers/geometry";
 import {maximizeOnDisplay, WindowApi} from "@helpers/restoreMaximize";
 import {RestoreTrace, appendRestoreLog, buildRestoreDiagnostic, RestoreDiagnostic, savedBox, windowBox} from "@helpers/restoreDiagnostic";
-import {hashcode} from "@helpers/windows";
+import {windowFingerprint} from "@helpers/windows";
+import type {StoredPrint} from "@helpers/windows";
 import {firefoxCanOpen} from "@helpers/aboutPages";
 import {setWindowColor, setWindowName} from "@background/actions";
 import {holdWindow, releaseWindow} from "@background/limitHold";
@@ -431,10 +432,10 @@ export async function checkWindow(windowId : number) {
 		// closed since the tab event that queued this check
 		return;
 	}
-	const newHash = hashcode(window);
+	const newHash = await windowFingerprint(window);
 
 	await serialized(async function () {
-		const hashes: Map<number, number> = await getLocalStorageMap<number, number>(S.windowHashes);
+		const hashes: Map<number, StoredPrint> = await getLocalStorageMap<number, StoredPrint>(S.windowHashes);
 		if (hashes.get(windowId) === newHash) return;
 		hashes.set(windowId, newHash);
 		await setLocalStorageMap(S.windowHashes, hashes);
