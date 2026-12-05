@@ -30,7 +30,7 @@ import {StatsLayer, StatsSource} from "./StatsLayer";
 import {escapeClosedCard} from "../statsHover";
 import {escapeKey} from "../escapeKey";
 import {Notice} from "./Notice";
-import {MAX_NOTICES, NoticeBoard, NoticeOrder, NoticeRef, isMacPlatform, isUndoKey, undoKeyCaps, undoKeyForField, refusedText, openFailedText} from "../notices";
+import {INFO_MS, MAX_NOTICES, NoticeBoard, NoticeOrder, NoticeRef, isMacPlatform, isUndoKey, undoKeyCaps, undoKeyForField, refusedText, openFailedText} from "../notices";
 import {PendingDeletes, PendingItem, withoutItems, visibleSessions, noticeText, goneUrls, flushOnHide, UNDO_MS} from "../pendingDelete";
 import {savedDeleteItems} from "../savedDelete";
 import {editSession, shownSavedName, SessionEdit} from "../sessionEdit";
@@ -48,7 +48,7 @@ import {SavedWrites, SavedChange} from "../savedWrites";
 import {stampUpdated} from "../savedUpdated";
 import {moveUndoRecord, undoMove, emptiedText, undoneText, UndoOffers, MoveUndo} from "../moveUndo";
 import type {SavedTabRef} from "../sessionKeys";
-import {stackTiles, stackKind, encodeSaved, encodeIds, TabDrag} from "../dragPayload";
+import {stackTiles, stackKind, encodeSaved, encodeIds, TabDrag, isOwnDrag, isTextField} from "../dragPayload";
 import {setStackImage, StackTile} from "../dragImage";
 import {ACTION_BUTTON, nativeButtonKeyDown} from "../buttonKeys";
 import {Icon} from "@icons/Icon";
@@ -374,6 +374,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		document.removeEventListener("dragend", this.dragDone);
 		document.removeEventListener("drop", this.dragDone);
 		document.removeEventListener("dragover", this.dragOverBegin, true);
+		document.removeEventListener("drop", this.refuseTextDrop, true);
 		// written from the copy; the component is going, its state stays
 		this.unmounted = true;
 		this.pending.flush(true);
@@ -506,7 +507,18 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// the first line of the held help text hoverIcon showed last, null when
 	// the last one was not held
 	private helpHeld : string | null = null;
+	// A drop's result in the header ("Opened 1 saved tab in ..."): hover text
+	// does not replace it until this time. The pointer is still where the
+	// drag was let go, over the target or the tile that just came in under
+	// it, and its mouseover would put that tile's title there at once.
+	private actionHeldUntil = 0;
+	private showAction(text : Pick<ITabManagerState, "topText" | "bottomText">) {
+		this.actionHeldUntil = Date.now() + INFO_MS;
+		clearTimeout(this.state.resetTimeout);
+		this.setState({ ...text, dirty: true });
+	}
 	hoverIcon = (text : string, hold = false) => perfSpan("hoverIcon", () => {
+		if (Date.now() < this.actionHeldUntil) return;
 		let bottom = " ";
 		if (text.indexOf("\n") > -1) {
 			const a = text.split("\n");
@@ -1035,6 +1047,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		document.addEventListener("drop", this.dragDone);
 		// before the cards' and tabs' own dragover handlers, which say what they refuse
 		document.addEventListener("dragover", this.dragOverBegin, true);
+		// our own drags type nothing into the search box (dragOverBegin)
+		document.addEventListener("drop", this.refuseTextDrop, true);
 
 		await this.sessionSync();
 
@@ -1345,7 +1359,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private dropAnswer(sessionId : string, index : number | undefined, before : boolean) : { verdict : DropAnswer, text : string } {
 		const open = this.draggingOpen;
 		const dragged = this.draggingSaved || open;
-		if (!dragged) return { verdict: "none", text: "" };
+		// a drag started in another Tab Manager page is not known here: taken,
+		// the drop reads its data (as for the open windows, openDropAnswer)
+		if (!dragged) return { verdict: "moves", text: "" };
 		const shown = this.visibleSessions();
 		const search = this.savedSearch(shown);
 		const filter = this.state.filterTabs;
@@ -1423,7 +1439,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			return;
 		}
 		const name = this.storedName(moved.stored, sessionId);
-		this.setState({ ...movedText(moved.count, name, moved.emptied.length) });
+		this.showAction(movedText(moved.count, name, moved.emptied.length));
 		if (seen.plan) this.leftOut("moved", "saved tab", refs.length, moved.count, seen.plan.left);
 		if (undo) this.offerMoveUndo(undo);
 	}
@@ -1496,7 +1512,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// the tabs that went in are done with; selected ones left out stay selected
 		if (seen.plan) this.leaveSelection(seen.plan.go.filter((tab) => !whyUnsavable(tab, IS_FIREFOX)).map((tab) => tab.id));
 		const name = this.storedName(added.stored, target.sessionId);
-		this.setState({ ...addedText(added.count, name, asked), dirty: true });
+		this.showAction(addedText(added.count, name, asked));
 		if (seen.plan) this.leftOut("added", "tab", asked, added.count, [...gone, ...seen.plan.left]);
 	}
 	// A change to the stored saved windows that numbers saved tabs anew (a
@@ -2641,9 +2657,19 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.draggingOpen = null;
 	}
 	// every dragover starts without a refusing target: the handlers of the
-	// target under the pointer set it again (noteRefusal)
-	private readonly dragOverBegin = () => {
+	// target under the pointer set it again (noteRefusal). Over the search box
+	// (or any text field) a drag of our own is refused: the text it carries
+	// (an address, a tab id, a saved window's name) is not typed there.
+	private readonly dragOverBegin = (e : DragEvent) => {
 		this.refusal = null;
+		if (e.dataTransfer && isOwnDrag(e.dataTransfer.types) && isTextField(e.target as HTMLElement | null)) {
+			e.preventDefault();
+			e.dataTransfer.dropEffect = "none";
+		}
+	}
+	// a drop of our own drag that still reaches a text field types nothing
+	private readonly refuseTextDrop = (e : DragEvent) => {
+		if (e.dataTransfer && isOwnDrag(e.dataTransfer.types) && isTextField(e.target as HTMLElement | null)) e.preventDefault();
 	}
 	// A tab drag starts: what it takes is remembered for the drop markers, and
 	// returned as the drag data (../dragPayload.ts): the saved tabs by saved
@@ -2880,7 +2906,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		if (count < tabs.length) left.push({ reason: "open-failed", n: tabs.length - count });
 		// none opened, or only some: an error notice says so and why, not the header
 		this.leftOut("opened", "saved tab", asked, count, left);
-		if (count > 0) this.setState({ ...openedText(count, name), dirty: true });
+		if (count > 0) this.showAction(openedText(count, name));
 		else this.setState({ dirty: true });
 	}
 	toggleFilterMismatchedTabs = async () => {
