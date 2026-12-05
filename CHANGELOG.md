@@ -9,6 +9,7 @@ Your Tabs In Their Own Window
 - "Minimize inactive windows" leaves the pop-out window alone: it is not minimized, and your browser is not minimized when you click into it
 
 Fixes And Small Changes
+- The toolbar icon is sharper at small sizes: the three windows are redrawn for 16 and 32 pixels, so it looks crisp on normal and high-resolution screens, and on dark toolbars too
 - Sleeping tabs show their favicon in grey again, as in 6.x, so you can tell at a glance which tabs the browser has put to sleep (#311)
 - Limit Tabs Per Window no longer pulls your windows apart. When the browser brought your tabs back (after a restart, or when you reopened a closed window), every tab could end up in a window of its own. Restored tabs and saved windows you open are now left where they are
 - Limit Tabs Per Window counts the tabs of the window a new tab opens in. It used to count the window that had the focus, so a new tab could be moved out of a small window, or stay in a full one
