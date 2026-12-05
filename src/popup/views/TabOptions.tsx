@@ -11,7 +11,7 @@ import {buildSessionsFile, everythingFileName, sessionsFileName, settingsFileNam
 import {buildSettingsFile, planSettingsImport, settingsSummary, settingsWorked} from "../settingsFile";
 import {importNoticeKind, importSummary, planImport} from "../importCount";
 import {debugExportNote, sessionsExportNote, settingsExportNote} from "../exportNotes";
-import {ERROR_MS} from "../notices";
+import {ERROR_MS, refusedText} from "../notices";
 import {switchShowMonitors} from "@helpers/monitors";
 import {sizePopup, popupScreen} from "@helpers/popup_size";
 import {restoreDisplays} from "../restoreDisplays";
@@ -616,17 +616,30 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 		this.context.setBottomText(HELP[key]);
 	}
 	// Puts a setting into the popup's state and into storage.
-	async store<K extends OptionSetting>(key : K, value : ISettings[K] & Settings[K]) {
+	// A refused write puts the old value back (and the theme or popup size
+	// that went with it) and says so in an error notice; resolves to whether
+	// the value was saved.
+	async store<K extends OptionSetting>(key : K, value : ISettings[K] & Settings[K]) : Promise<boolean> {
+		const before = this.props[key] as unknown as ISettings[K] & Settings[K];
 		this.context.setSetting(key, value);
-		await saveSetting(key, value);
+		try {
+			await saveSetting(key, value);
+			return true;
+		} catch (err) {
+			console.error(err);
+			this.context.setSetting(key, before);
+			if (key === "theme") applyTheme(before as Theme);
+			this.context.showError(refusedText("save the setting", err));
+			return false;
+		}
 	}
 	// Flips an on/off setting and shows the option's help text; resolves to
 	// the new value, for the options with a side effect.
 	toggle = async (key : SwitchSetting, help : HelpKey) : Promise<boolean> => {
 		const value = !this.props[key];
-		await this.store(key, value);
+		const saved = await this.store(key, value);
 		this.showHelp(help);
-		return value;
+		return saved ? value : !value;
 	}
 
 	// the number fields hand over real numbers only (options/NumberOption.tsx)
@@ -635,12 +648,12 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 		this.showHelp("tabLimit");
 	}
 	changeTabWidth = async (value : number) => {
-		await this.store("tabWidth", value);
+		if (!await this.store("tabWidth", value)) return;
 		if (window.inPopup) sizePopup(value, this.props.tabHeight);
 		this.showHelp("tabWidth");
 	}
 	changeTabHeight = async (value : number) => {
-		await this.store("tabHeight", value);
+		if (!await this.store("tabHeight", value)) return;
 		if (window.inPopup) sizePopup(this.props.tabWidth, value);
 		this.showHelp("tabHeight");
 	}
@@ -666,7 +679,7 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 	}
 	toggleSessions = async () => {
 		var _sessionsFeature = !this.props.sessionsFeature;
-		await this.store("sessionsFeature", _sessionsFeature);
+		if (!await this.store("sessionsFeature", _sessionsFeature)) return;
 		// the help text only once the sync is done
 		if (_sessionsFeature) await this.context.sessionSync();
 		this.showHelp("sessions");
@@ -930,7 +943,12 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 			? await chrome.permissions.request({ permissions: ["system.display"] }).catch(() => false)
 			: false;
 		const setting = switchShowMonitors(this.state.showMonitors || "unset", turnOn, granted);
-		await saveSetting("showMonitors", setting);
+		try {
+			await saveSetting("showMonitors", setting);
+		} catch (err) {
+			console.error(err);
+			this.context.showError(refusedText("save the setting", err));
+		}
 		await this.checkMonitorAccess();
 		this.showHelp("monitors");
 	}
@@ -950,8 +968,13 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 			_hide_windows = false;
 		}
 
-		await saveSetting("hideWindows", _hide_windows);
-		this.context.setSetting("hideWindows", _hide_windows);
+		try {
+			await saveSetting("hideWindows", _hide_windows);
+			this.context.setSetting("hideWindows", _hide_windows);
+		} catch (err) {
+			console.error(err);
+			this.context.showError(refusedText("save the setting", err));
+		}
 		this.showHelp("hide");
 	}
 
