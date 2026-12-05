@@ -143,6 +143,13 @@ export function openPopout(screen? : IScreenBounds, sent? : IScreenBounds[]) : P
 	return opening;
 }
 
+// Is a pop-out window being opened right now? Its tab is blank at first
+// (Firefox: about:blank); only then may a blank popup-type window be taken
+// for it. A site's own sign-in or payment window is blank at first too.
+export function popoutBeingOpened() : boolean {
+	return opening !== null;
+}
+
 // resolves when no pop-out window is being opened (at once when none is)
 export function popoutOpening() : Promise<void> {
 	return opening ? opening.catch(() => {}) : Promise.resolve();

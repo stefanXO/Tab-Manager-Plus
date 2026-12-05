@@ -6,7 +6,7 @@ import { focusOnWindow, focusOnWindowDelayed, createWindowWithTabs, createWindow
 import { hashcode } from "@helpers/windows";
 import { workerVersion } from "@helpers/workerVersion";
 import { getLocalStorageMap, setLocalStorageMap, serialized } from "@helpers/storage";
-import { setupPopup, openPopout } from "@ui/open";
+import { setupPopup, openPopout, popoutBeingOpened } from "@ui/open";
 import { updateTabCount, discardTabs, moveTabsToWindow, closeTabs, focusOnTabAndWindow, focusOnTabAndWindowDelayed, openSavedTabs } from "@background/tabs";
 import { isPopoutUrl } from "@helpers/popout";
 import * as browser from 'webextension-polyfill';
@@ -110,14 +110,18 @@ export async function handleCommands(command : string) {
 }
 
 // Is this the pop-out window's tab? A popup-type window showing the pop-out
-// page; its page is not there yet when the tab is first active (Firefox:
-// about:blank), so an empty popup-type window counts too.
+// page. Its page is not there yet when the tab is first active (Firefox:
+// about:blank), so a blank popup-type window counts too, but only while a
+// pop-out window is being opened: a site's own sign-in or payment window is
+// a blank popup-type window at first as well, and that one belongs in the
+// history like any tab.
 async function isPopoutTab(tab : browser.Tabs.OnActivatedActiveInfoType) : Promise<boolean> {
 	const win = await browser.windows.get(tab.windowId).catch(() => undefined);
 	if (!win || win.type !== "popup") return false;
 	const t = await browser.tabs.get(tab.tabId).catch(() => undefined);
 	const url = (t && (t.url || t.pendingUrl)) || "";
-	return url === "" || url === "about:blank" || isPopoutUrl(url, browser.runtime.getURL("popup.html"));
+	if (url === "" || url === "about:blank") return popoutBeingOpened();
+	return isPopoutUrl(url, browser.runtime.getURL("popup.html"));
 }
 
 // The pop-out window's tab is left out of the history: it becomes active when

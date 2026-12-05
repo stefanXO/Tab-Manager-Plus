@@ -147,6 +147,20 @@ export function samePlace(a : Bounds, b : Bounds, px = SAME_PLACE_PX) : boolean 
 	return Math.abs(a.left - b.left) <= px && Math.abs(a.top - b.top) <= px && Math.abs(a.width - b.width) <= px && Math.abs(a.height - b.height) <= px;
 }
 
+// What the page saves when its window has come to rest (null: nothing).
+// - The stored place but for rounding: nothing, as above.
+// - Moved, but the size is the stored one but for rounding: the new place
+//   with the STORED size. The window reports a pixel or two more than it was
+//   created with; saved with every move, that would let it grow move by move.
+// - Otherwise (resized, or nothing usable stored): the bounds as they are.
+export function boundsToSave(now : Bounds, stored : unknown) : Bounds | null {
+	if (!stored || typeof stored !== "object" || !usableBounds(stored as Partial<Bounds>)) return now;
+	const was = stored as Bounds;
+	if (samePlace(now, was)) return null;
+	const sameSize = Math.abs(now.width - was.width) <= SAME_PLACE_PX && Math.abs(now.height - was.height) <= SAME_PLACE_PX;
+	return sameSize ? { left: now.left, top: now.top, width: was.width, height: was.height } : now;
+}
+
 // A window opened for the first time (nothing remembered) is created at the
 // popup size plus a guessed frame, and the frame differs a lot: Chrome on
 // macOS gives a popup-type window a title bar and an address bar, 88 px

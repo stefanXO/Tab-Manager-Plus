@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { POPOUT_FRAME_HEIGHT, POPOUT_FRAME_WIDTH, isPopoutSearch, isPopoutUrl, fitToPopupSize, monitorsToJudgeBy, openMode, pickPopout, popoutTries, openModeSettings, placeVisible, popoutCreate, popoutSize, popoutUrl, popupAsked, pullOnScreen, samePlace, screenInWindowUnits, visibleShare } from "../src/helpers/popout.ts";
+import { POPOUT_FRAME_HEIGHT, POPOUT_FRAME_WIDTH, boundsToSave, isPopoutSearch, isPopoutUrl, fitToPopupSize, monitorsToJudgeBy, openMode, pickPopout, popoutTries, openModeSettings, placeVisible, popoutCreate, popoutSize, popoutUrl, popupAsked, pullOnScreen, samePlace, screenInWindowUnits, visibleShare } from "../src/helpers/popout.ts";
 
 const PAGE = "chrome-extension://abcdefghijklmnop/popup.html";
 
@@ -220,4 +220,23 @@ test("what is asked for when the browser refuses, step by step", () => {
 	assert.deepEqual(popoutTries(fresh, fresh), [{ create: fresh, dropped: "" }]);
 	// a remembered place at the popup's size: no third step
 	assert.equal(popoutTries({ left: 10, top: 10, ...fresh }, fresh).length, 2);
+});
+
+// ---- third adversarial review of PR #322 ----
+test("what the page saves when its window has come to rest", () => {
+	const stored = { left: 53, top: 262, width: 435, height: 402 };
+	// reopened, untouched: the browser reports a pixel or two more. Nothing is saved
+	assert.equal(boundsToSave({ left: 53, top: 262, width: 436, height: 404 }, stored), null);
+	// moved: the new place, with the stored size, not the rounded-up one
+	assert.deepEqual(boundsToSave({ left: 300, top: 120, width: 436, height: 404 }, stored), { left: 300, top: 120, width: 435, height: 402 });
+	// so ten moves later the size is still the stored one
+	let s = stored;
+	for (let i = 1; i <= 10; i++) s = boundsToSave({ left: 53 + 40 * i, top: 262, width: s.width + 1, height: s.height + 2 }, s)!;
+	assert.deepEqual([s.width, s.height], [435, 402]);
+	// resized on purpose: saved as it is
+	assert.deepEqual(boundsToSave({ left: 53, top: 262, width: 700, height: 402 }, stored), { left: 53, top: 262, width: 700, height: 402 });
+	// nothing usable stored: saved as it is
+	const now = { left: 10, top: 10, width: 500, height: 400 };
+	assert.deepEqual(boundsToSave(now, null), now);
+	assert.deepEqual(boundsToSave(now, {}), now);
 });

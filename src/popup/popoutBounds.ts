@@ -3,7 +3,7 @@
 import * as browser from 'webextension-polyfill';
 import * as S from "@strings";
 import {popupScreen} from "@helpers/popup_size";
-import {fitToPopupSize, pullOnScreen, samePlace, screenInWindowUnits} from "@helpers/popout";
+import {boundsToSave, fitToPopupSize, pullOnScreen, screenInWindowUnits} from "@helpers/popout";
 import {usableBounds} from "@helpers/geometry";
 import type {Bounds} from "@helpers/geometry";
 
@@ -30,14 +30,13 @@ export async function watchPopoutBounds(tabWidth : number, tabHeight : number) {
 		return { id: w.id, bounds: { left: w.left, top: w.top, width: w.width, height: w.height } };
 	};
 	const stored = async () : Promise<unknown> => (await browser.storage.local.get(S.popoutBounds))[S.popoutBounds];
-	// not when it is the stored place but for rounding: saving that would
-	// let the window grow by the rounding with every open
+	// not a rounding of what is stored, neither of the place nor of the size
+	// (helpers/popout.ts boundsToSave): saving that would let the window grow
 	const save = async () => {
 		const w = await current();
 		if (!w) return;
-		const was = await stored();
-		if (was && typeof was === "object" && usableBounds(was as Partial<Bounds>) && samePlace(w.bounds, was as Bounds)) return;
-		await browser.storage.local.set({ [S.popoutBounds]: w.bounds });
+		const next = boundsToSave(w.bounds, await stored());
+		if (next) await browser.storage.local.set({ [S.popoutBounds]: next });
 	};
 	(async () => {
 		let w = await current();
