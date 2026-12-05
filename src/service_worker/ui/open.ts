@@ -1,6 +1,7 @@
 ﻿"use strict";
 
-import {getLocalStorage} from "@helpers/storage";
+import {getLocalStorage, getLocalStorageMap} from "@helpers/storage";
+import {lastActiveBrowserWindow} from "@helpers/ownWindow";
 import {globalTabsActive, tabsActiveLoaded} from '@context';
 import {focusOnTabAndWindow} from "@background/tabs";
 import * as browser from 'webextension-polyfill';
@@ -111,13 +112,12 @@ async function togglePopout() {
 	if (existing) {
 		const win = await browser.windows.get(existing.windowId).catch(() => undefined);
 		if (win && win.focused) {
-			// the browser window that had the focus before it (windowAge: the
-			// worker's list of windows, last focused first)
-			const age = await getLocalStorage(S.windowAge, []);
-			const open = new Set((await browser.windows.getAll({windowTypes: ["normal"]})).map((w) => w.id));
-			const back = (age instanceof Array ? age : []).find((id : number) => id !== existing.windowId && open.has(id));
-			if (back !== undefined) {
-				await showWindow(back);
+			// the browser window that had the focus before it, by the record of
+			// real focus (a window opened in the background is not it)
+			const back = lastActiveBrowserWindow(await browser.windows.getAll({populate: true}),
+				await getLocalStorageMap<number, number>(S.windowLastActive), browser.runtime.getURL("popup.html"));
+			if (back && back.id !== undefined) {
+				await showWindow(back.id);
 				return;
 			}
 		}
@@ -141,6 +141,11 @@ let opening : Promise<void> | null = null;
 export function openPopout(screen? : IScreenBounds, sent? : IScreenBounds[]) : Promise<void> {
 	if (!opening) opening = showOrCreatePopout(screen, sent).finally(() => { opening = null; });
 	return opening;
+}
+
+// resolves when no pop-out window is being opened (at once when none is)
+export function popoutOpening() : Promise<void> {
+	return opening ? opening.catch(() => {}) : Promise.resolve();
 }
 
 async function showOrCreatePopout(screen? : IScreenBounds, sent? : IScreenBounds[]) {

@@ -123,7 +123,17 @@ async function isPopoutTab(tab : browser.Tabs.OnActivatedActiveInfoType) : Promi
 // The pop-out window's tab is left out of the history: it becomes active when
 // its window opens, and "switch to the previous tab" (and the Own tab icon's
 // way back) would lead to the pop-out window instead of the tab you were on.
-export async function trackLastTab(tab : browser.Tabs.OnActivatedActiveInfoType) {
+// One activation at a time, in the order the events came: the check for the
+// pop-out window asks the browser (one call for a browser window, two for a
+// popup-type one), and without the queue a later activation could be
+// recorded before an earlier one.
+let trackQueue : Promise<void> = Promise.resolve();
+export function trackLastTab(tab : browser.Tabs.OnActivatedActiveInfoType) : Promise<void> {
+	trackQueue = trackQueue.then(() => recordLastTab(tab)).catch((e) => { console.error(e); });
+	return trackQueue;
+}
+
+async function recordLastTab(tab : browser.Tabs.OnActivatedActiveInfoType) {
 	if (!!tab && !!tab.tabId) {
 		if (await isPopoutTab(tab)) return;
 		await tabsActiveLoaded;

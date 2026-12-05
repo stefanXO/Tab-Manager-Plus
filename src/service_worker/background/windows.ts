@@ -9,7 +9,7 @@ import {hashcode} from "@helpers/windows";
 import {firefoxCanOpen} from "@helpers/aboutPages";
 import {setWindowColor, setWindowName} from "@background/actions";
 import {holdWindow, releaseWindow} from "@background/limitHold";
-import {findPopout} from "@ui/open";
+import {findPopout, popoutOpening} from "@ui/open";
 import * as S from "@strings";
 import * as browser from 'webextension-polyfill';
 import {getSetting} from "@helpers/settings";
@@ -297,8 +297,12 @@ async function hideWindows(windowId : number) {
 	const displays = await hideDisplays();
 	if (displays !== null && displays.length === 0) return;
 
+	// The pop-out window takes no part (helpers/geometry.ts). While it is
+	// being opened it cannot be told yet: Firefox lists its tab as
+	// about:blank at first, and its focus event can arrive before that
+	// changes. So this waits for the opening to finish (ui/open.ts).
+	await popoutOpening();
 	const windows = await browser.windows.getAll();
-	// the pop-out window takes no part (helpers/geometry.ts)
 	const popout = await findPopout().catch(() => undefined);
 	for (const id of windowsToMinimize(windowId, windows, displays, popout?.windowId)) {
 		await browser.windows.update(id, {"state": "minimized"});
@@ -322,7 +326,12 @@ async function hideDisplays() : Promise<IScreenBounds[] | null> {
 	}
 }
 
-export async function windowActive(windowId : number) {
+// `focused` false: a window that was created without getting the focus. It
+// takes its place in the list's order like any new window, but it was not
+// active: the record of when a window was last active (its card's "x minutes
+// ago", and "the browser window you were in" for the pop-out window) is
+// written for real focus only.
+export async function windowActive(windowId : number, focused = true) {
 	if (windowId < 0) return;
 
 	await serialized(async function () {
@@ -335,9 +344,11 @@ export async function windowActive(windowId : number) {
 		await setLocalStorage(S.windowAge, windows);
 
 		// when each window was last active, shown on its card in the popup
-		const lastActive : Map<number, number> = await getLocalStorageMap<number, number>(S.windowLastActive);
-		lastActive.set(windowId, Date.now());
-		await setLocalStorageMap(S.windowLastActive, lastActive);
+		if (focused) {
+			const lastActive : Map<number, number> = await getLocalStorageMap<number, number>(S.windowLastActive);
+			lastActive.set(windowId, Date.now());
+			await setLocalStorageMap(S.windowLastActive, lastActive);
+		}
 	});
 
 	// browser.windows.getLastFocused({ populate: true }, function (w) {
@@ -370,7 +381,7 @@ async function windowFocus(windowId : number) {
 async function windowCreated(window : browser.Windows.Window) {
 	try {
 		if (!!window && !!window.id) {
-			await windowActive(window.id);
+			await windowActive(window.id, window.focused !== false);
 		}
 	} catch (e) {
 
