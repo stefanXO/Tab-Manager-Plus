@@ -70,7 +70,7 @@ for (const dir of ['css', 'images', 'fonts', 'features']) cpSync(join(EXT, dir),
 const NAV = [['index.html', 'Home'], ['help.html', 'Help'], ['changelog.html', "What's new"], ['roadmap.html', 'Roadmap'], ['stats.html', 'Stats']]
 function nav(current, base = '') {
 	const links = NAV.map(([href, label]) => `<a href="${base}${href}"${href === current ? ' aria-current="page"' : ''}>${label}</a>`).join('')
-	return `<nav class="site-nav" aria-label="Site"><div class="site-nav-in"><a class="site-home" href="${base}index.html"><img src="${base}images/browsers.svg" alt="" width="22" height="22"><span>Tab Manager Plus</span></a><div class="site-links">${links}<a href="${REPO}">GitHub</a></div></div></nav>`
+	return `<nav class="site-nav" aria-label="Site"><div class="site-nav-in"><a class="site-home" href="${base}index.html"><img src="${base}images/icon.svg" alt="" width="22" height="22"><span>Tab Manager Plus</span></a><div class="site-links">${links}<a href="${REPO}">GitHub</a></div></div></nav>`
 }
 
 const SITE_CSS = `/* Tab Manager Plus site. Same palette as the roadmap page. The nav bar is also
@@ -166,7 +166,7 @@ function page({file, title, desc = '', body, narrow = false, base = ''}) {
 	return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>
-${DESCS[file] ? seo(file, title) + '\n' : '<meta name="robots" content="noindex">\n'}<link rel="icon" type="image/png" href="${base}images/browsers128.png">
+${DESCS[file] ? seo(file, title) + '\n' : '<meta name="robots" content="noindex">\n'}<link rel="icon" type="image/png" href="${base}images/icon-128.png">
 <link rel="stylesheet" href="${base}site.css">
 </head>
 <body class="site">
@@ -278,7 +278,7 @@ const CARDS = [
 write('index.html', page({file: 'index.html', title: 'Tab Manager Plus: find and sort your tabs fast', desc: tagline, body: `
 <section class="hero">
  <div>
-  <img class="logo" src="images/browsers.svg" alt="" width="64" height="64">
+  <img class="logo" src="images/icon.svg" alt="" width="64" height="64">
   <h1>Tab Manager Plus</h1>
   <p class="lead">${esc(tagline)}</p>
   <p class="muted">${esc(intro)} It is free and open source, with no tracking.</p>
@@ -330,7 +330,7 @@ write('license.html', page({file: 'license.html', title: 'Tab Manager Plus licen
 
 // roadmap, with the same nav bar
 let roadmap = buildRoadmap(read('IMPROVEMENTS.md'), {sha, date: today, source: 'master'})
-roadmap = roadmap.replace('</head>', seo('roadmap.html', (roadmap.match(/<title>([^<]*)<\/title>/) || [, 'Tab Manager Plus roadmap'])[1]) + '\n<link rel="stylesheet" href="site.css">\n<link rel="icon" type="image/png" href="images/browsers128.png">\n</head>').replace(/<body([^>]*)>/, (m) => `${m}\n${nav('roadmap.html')}`)
+roadmap = roadmap.replace('</head>', seo('roadmap.html', (roadmap.match(/<title>([^<]*)<\/title>/) || [, 'Tab Manager Plus roadmap'])[1]) + '\n<link rel="stylesheet" href="site.css">\n<link rel="icon" type="image/png" href="images/icon-128.png">\n</head>').replace(/<body([^>]*)>/, (m) => `${m}\n${nav('roadmap.html')}`)
 write('roadmap.html', roadmap)
 
 // 404 is served at any depth, so it links with absolute paths

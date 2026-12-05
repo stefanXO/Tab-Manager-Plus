@@ -68,7 +68,7 @@ body.ff #wc { top: 50px; }
 <div id="br"><div id="strip"></div><div id="bar"></div><div id="page"><div class="h1" id="h1"></div></div></div>
 <div id="pop"><iframe id="fa" width="500" height="480"></iframe></div>
 <div id="win">
-	<div id="tb"><img src="/images/browsers16.png" alt=""><span class="t">Tab Manager Plus</span>
+	<div id="tb"><img src="/images/icon-16.png" alt=""><span class="t">Tab Manager Plus</span>
 		<span class="b"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#3a3f48"><path d="M0 5H10"/></svg></span>
 		<span class="b"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#3a3f48"><rect x=".5" y=".5" width="9" height="9"/></svg></span>
 		<span class="b"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#3a3f48"><path d="M0 0L10 10M10 0L0 10"/></svg></span></div>
@@ -99,7 +99,7 @@ add(strip, TABS.map(([id, t, h], i) => '<div class="bt" id="bt' + id + '" style=
 if (!FF) {
 	add(bar, [-4, 20, 44].map((x) => '<div class="nav" style="left:' + g(x) + 'px"></div>').join("") + '<div id="addr" style="left:' + g(72) + 'px;width:258px">acme.dev/webapp/issues/412</div>' +
 		[[342, "#c9d1dc"], [366, "#d3c9dc"], [390, "#c9dcd3"]].map(([x, c]) => '<div class="ext" style="left:' + g(x) + 'px;background:' + c + '"></div>').join("") +
-		'<div id="ours" style="left:' + g(414) + 'px"><img src="/images/browsers48.png" alt=""></div><div id="dots" style="left:' + g(448) + 'px">&#8942;</div>');
+		'<div id="ours" style="left:' + g(414) + 'px"><img src="/images/icon-48.png" alt=""></div><div id="dots" style="left:' + g(448) + 'px">&#8942;</div>');
 } else {
 	// back, forward, reload; a centred address field; the extensions (puzzle) button, our icon, the menu (three lines)
 	add(bar, '<div class="gl" style="left:' + g(10) + 'px">' + svg('<path d="M10 3L5 8l5 5M5 8h8"/>') + '</div>' +
@@ -107,7 +107,7 @@ if (!FF) {
 		'<div class="gl" style="left:' + g(66) + 'px">' + svg('<path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3"/>') + '</div>' +
 		'<div id="addr" style="left:' + g(98) + 'px;width:244px">acme.dev/webapp/issues/412</div>' +
 		'<div class="gl" style="left:' + g(354) + 'px;top:10px">' + svg(PUZZLE) + '</div>' +
-		'<div id="ours" style="left:' + g(386) + 'px"><img src="/images/browsers48.png" alt=""></div>' +
+		'<div id="ours" style="left:' + g(386) + 'px"><img src="/images/icon-48.png" alt=""></div>' +
 		'<div class="gl" style="left:' + g(440) + 'px">' + svg('<path d="M2.5 4h11M2.5 8h11M2.5 12h11"/>') + '</div>');
 }
 const page = $("page");

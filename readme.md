@@ -1,4 +1,4 @@
-# <sub><img src="images/browsers64.png" width="64px" height="64px"></sub> Tab Manager Plus <!-- VERSION -->7.1.0<!-- /VERSION -->
+# <sub><img src="images/icon-64.png" width="64px" height="64px"></sub> Tab Manager Plus <!-- VERSION -->7.1.0<!-- /VERSION -->
 
 ##### Search your tabs fast, save windows for later, limit open tabs per window, and more.
 

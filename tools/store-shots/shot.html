@@ -230,7 +230,7 @@ if (S.frame === "hero") {
 	placeCard(W - 48 - 736, Math.round((H - h) / 2), s);
 	const b = document.createElement("div");
 	b.className = "hero";
-	b.innerHTML = `<img src="/app/images/browsers.svg" width="210" height="210"><div class="name">${html(S.heroName)}</div>`;
+	b.innerHTML = `<img src="/app/images/icon.svg" width="210" height="210"><div class="name">${html(S.heroName)}</div>`;
 	document.body.appendChild(b);
 	if (S.keycaps) {
 		const k = keycaps(b, 0, 0, 0.8);
@@ -314,7 +314,7 @@ if (S.frame === "hero") {
 	if (big) {
 		const s = 704 / POP_W; placeCard(W - 56 - 704, Math.round((H - POP_H * s) / 2), s, 14);
 		b.style.left = "72px"; b.style.top = "128px";
-		b.innerHTML = `<div class="row" style="gap:22px"><img src="/app/images/browsers128.png" width="104" height="104">
+		b.innerHTML = `<div class="row" style="gap:22px"><img src="/app/images/icon-128.png" width="104" height="104">
 			<div class="name" style="font-size:52px;line-height:1.05">${html(S.name)}</div></div>
 			<div class="line" style="font-size:26px;margin-top:30px;line-height:1.35">${html(S.line)}</div>`;
 		document.body.appendChild(b);
@@ -323,7 +323,7 @@ if (S.frame === "hero") {
 		// the popup peeks in from the bottom-right
 		placeCard(196, 128, 0.62, 10);
 		b.style.left = "26px"; b.style.top = "24px";
-		b.innerHTML = `<div class="row" style="gap:12px"><img src="/app/images/browsers128.png" width="56" height="56">
+		b.innerHTML = `<div class="row" style="gap:12px"><img src="/app/images/icon-128.png" width="56" height="56">
 			<div class="name" style="font-size:30px;line-height:1.05">${html(S.name)}</div></div>
 			<div class="line" style="font-size:16px;margin-top:14px;line-height:1.3;width:160px">${html(S.line)}</div>`;
 		document.body.appendChild(b);

@@ -33,7 +33,7 @@ The store rejects images of the wrong size, so the size is part of the file name
 | `images/promo-small-440x280.png` | 440×280 |
 | `images/promo-marquee-1400x560.png` | 1400×560 |
 
-The store icon is not duplicated here; it is `images/browsers128.png` in the extension
+The store icon is not duplicated here; it is `images/icon-128.png` in the extension
 itself.
 
 ### Regenerate

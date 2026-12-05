@@ -174,7 +174,7 @@ const sparkle = (cx : number, cy : number, R : number, r = R * 0.3) : string => 
 	return [cx + k * Math.cos(a), cy + k * Math.sin(a)] as Pt;
 }));
 
-// the extension's own mark (images/browsers.svg): three cascading windows, amber at the back, lime, coral in front
+// the extension's own mark (images/icon.svg): three cascading windows, amber at the back, lime, coral in front
 function mark(x : number, y : number, w : number, h : number, step : number, barH : number, width = 0.8) : IconPart[] {
 	return (["amber", "lime", "coral"] as ColorKey[]).flatMap((c, i) => {
 		const o = (2 - i) * step;

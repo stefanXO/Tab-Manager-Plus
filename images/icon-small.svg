@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges">
+<!-- The toolbar icon at 16 and 32 px (32 is this drawing at 2x): the three windows of icon.svg with the face cut down
+     to what survives a small size. Every edge sits on the pixel grid; the outline is one 16 px pixel wide. -->
+<!-- back: yellow -->
+<rect x="5" y="5" width="11" height="11" fill="#3B3B3B"/>
+<rect x="6" y="6" width="9" height="9" fill="#FFD966"/>
+<!-- middle: green -->
+<rect x="3" y="3" width="11" height="11" fill="#3B3B3B"/>
+<rect x="4" y="4" width="9" height="9" fill="#9FD0AA"/>
+<!-- front: salmon with the face -->
+<rect x="0" y="0" width="11" height="11" fill="#3B3B3B"/>
+<rect x="1" y="1" width="9" height="9" fill="#FFB89A"/>
+<rect x="1" y="1" width="9" height="2" fill="#D9D9D9"/>
+<rect x="3" y="4" width="1" height="2" fill="#3B3B3B"/>
+<rect x="7" y="4" width="1" height="2" fill="#3B3B3B"/>
+<rect x="2" y="6" width="1" height="1" fill="#3B3B3B"/>
+<rect x="8" y="6" width="1" height="1" fill="#3B3B3B"/>
+<rect x="3" y="7" width="5" height="1" fill="#3B3B3B"/>
+</svg>

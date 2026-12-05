@@ -30,7 +30,7 @@ English
 
 | Asset              | Dimensions  | File                                                                             | Status          |
 |--------------------|-------------|----------------------------------------------------------------------------------|-----------------|
-| Store Icon         | 128×128     | `../images/browsers128.png`                                                      | Uploaded        |
+| Store Icon         | 128×128     | `../images/icon-128.png`                                                         | New in 7.1.0: upload |
 | Screenshots        | 1280×800    | `images/screenshot-1-1280x800.png` … `screenshot-5-1280x800.png`, in store order | 5 (the maximum) |
 | Small Promo Tile   | 440×280     | `images/promo-small-440x280.png`                                                 | Uploaded        |
 | Marquee Promo Tile | 1400×560    | `images/promo-marquee-1400x560.png`                                              | Uploaded        |

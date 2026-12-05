@@ -62,7 +62,7 @@ and two dropped tabs stay): it records 0.4 s of untouched popup first and the la
 
 Staged in `stage.html` (served by `lib.mjs` `serve`, next to the scripts, not in the generated `app/`): 800x600 CSS px like the other clips.
 `?browser=chrome|firefox` picks the drawing, one file for both. A neutral browser corner (tab strip with four tabs, toolbar, our own
-`images/browsers48.png`, a placeholder page; plain greys, no logo or wordmark) on a plain desktop, with desktop visible to the right and below.
+`images/icon-48.png`, a placeholder page; plain greys, no logo or wordmark) on a plain desktop, with desktop visible to the right and below.
 Chrome: flat tabs, three dots, a popup hanging under the icon. Firefox: a floating pill for the active tab, back / forward / reload, a centred address
 field, a puzzle-piece extensions button, our icon, the three-line menu, the popup as a rounded panel with a soft shadow aligned to the toolbar's right edge, and in the
 pop-out window Firefox's slim read-only address row under the title bar. The popup is a real iframe of the built app (`popup.html?popup`, `tabWidth 500 x tabHeight 480` seeded, scaled
