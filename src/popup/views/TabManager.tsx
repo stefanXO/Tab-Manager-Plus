@@ -956,6 +956,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						run={this.board.runs(n.id)}
 						onClose={() => this.board.close(n.id)}
 						onHold={(held) => this.board.hold(n.id, held)}
+						onGone={this.noticeGone}
 					/>)}
 					{/* oldest first, the newest at the bottom: Ctrl+Z is its
 					   Undo, so only it shows the key caps */}
@@ -969,6 +970,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						keys={at === all.length - 1 ? undoKeyCaps(this.mac) : undefined}
 						onClose={() => this.endNotice(u)}
 						onHold={(held) => this.holdNotice(u, held)}
+						onGone={this.noticeGone}
 					/>)}
 				</div>}
 				<StatsLayer source={this.statsSource} version={this.listVersion} />
@@ -1608,6 +1610,11 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// copy, so this one includes it). The ones queued build on it.
 		if (sync) await this.savedWrites.writeNow(change);
 		else await this.mutateSessions(change);
+	}
+	// A notice that held the keyboard focus went away: the focus would fall to
+	// the page body, where no key reaches the list. Bring it back to the list.
+	noticeGone = (hadFocus : boolean) => {
+		if (hadFocus) this.focusRoot();
 	}
 	focusRoot() {
 		this.setState({

@@ -30,3 +30,9 @@ test("the switches that save by themselves report a refused write too", () => {
 	}
 });
 
+test("a notice that had the focus tells its owner when it goes, and the list takes the focus back", () => {
+	assert.ok(notice.includes("this.props.onGone?.(this.focused)"));
+	assert.equal(manager.split("onGone={this.noticeGone}").length - 1, 2);
+	assert.match(manager, /noticeGone = \(hadFocus : boolean\) => \{\n\t\tif \(hadFocus\) this\.focusRoot\(\);/);
+});
+
