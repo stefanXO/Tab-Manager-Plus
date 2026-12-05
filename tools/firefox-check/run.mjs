@@ -19,6 +19,8 @@ const opt = (n) => argv.includes(n)
 const val = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : null }
 const only = val('--only')
 const headless = opt('--headless')
+// --repeat N: each chosen check runs N times, once each (no retry), reported as passes/N
+const repeat = Math.max(1, Number(val('--repeat')) || 1)
 
 mkdirSync(OUT, {recursive: true})
 const buildDir = join(root, 'build', 'firefox')
@@ -33,7 +35,7 @@ const started = Date.now()
 const profile = join(OUT, 'profile-main')
 rmSync(profile, {recursive: true, force: true})
 
-const h = new Harness({profile, extPath: buildDir, headless})
+const h = new Harness({profile, extPath: buildDir, headless, port: Number(process.env.FFCHECK_PORT) || 2871})
 const env = {version: null, buildVersion: JSON.parse(readFileSync(join(buildDir, 'manifest.json'), 'utf8')).version}
 try {
 	await h.start({install: false})
@@ -54,7 +56,15 @@ try {
 	all.sort((a, b) => (a.late ? 1 : 0) - (b.late ? 1 : 0))
 	for (const c of all) {
 		if (!wanted(c)) continue
-		results.push(await runCheck(c, ctx))
+		if (repeat === 1) { results.push(await runCheck(c, ctx)); continue }
+		const runs = []
+		for (let i = 0; i < repeat; i++) runs.push(await runCheck({...c, noRetry: true}, ctx))
+		const passed = runs.filter((r) => r.status === 'PASS').length
+		const fails = runs.filter((r) => r.status === 'FAIL')
+		const r = {...runs[0], status: passed === repeat ? 'PASS' : runs.every((x) => x.status === 'MANUAL') ? 'MANUAL' : 'FAIL',
+			evidence: passed + '/' + repeat + ' passed' + (fails.length ? '; first failure: ' + fails[0].evidence.slice(0, 600) : '')}
+		console.log('REPEAT', c.id, r.evidence.slice(0, 200))
+		results.push(r)
 	}
 } finally {
 	await h.stop()

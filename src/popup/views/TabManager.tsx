@@ -1,4 +1,4 @@
-import {getLocalStorage, setLocalStorage, getLocalStorageMap} from "@helpers/storage";
+import {getLocalStorage, getLocalStorageMap} from "@helpers/storage";
 import {readSettings, writeBootCache, SETTING_DEFAULTS, Settings, Layout, LAYOUT, getSetting, saveSetting} from "@helpers/settings";
 import {sortWindows} from "@helpers/windows";
 import {groupSelection, buildSavedWindow, newSessionId, savedText} from "@helpers/sessions";
@@ -33,7 +33,9 @@ import {Notice} from "./Notice";
 import {MAX_NOTICES, NoticeBoard, NoticeOrder, NoticeRef, isMacPlatform, isUndoKey, undoKeyCaps, undoKeyForField, refusedText, openFailedText} from "../notices";
 import {PendingDeletes, PendingItem, withoutItems, visibleSessions, noticeText, goneUrls, flushOnHide, UNDO_MS} from "../pendingDelete";
 import {savedDeleteItems} from "../savedDelete";
-import {editSession, shownSavedName, SessionEdit} from "../sessionEdit";
+import {editSession, editFields, shownSavedName, SessionEdit} from "../sessionEdit";
+import {journalKey, isJournalKey, isEmptyJournal, PORT_PREFIX, EMPTY_JOURNAL} from "../pendingJournal";
+import type {Journal, JournalEdit} from "../pendingJournal";
 import {searchSaved, searchSummary, SavedSearch, SummaryKind} from "../searchSaved";
 import {isHiddenTab, savedSelectionSignature, shownWithSelection} from "../selectedShown";
 import {SearchPicks, searchSelects, searchSelectsSaved, searchTab, keptByHand, movedLeaving} from "../searchPicks";
@@ -73,6 +75,9 @@ type DropAnswer = DropVerdict;
 // the settings the manager holds in its state and applies
 type ManagerSettings = Omit<Settings, "showMonitors">;
 
+// the empty journal as written (../pendingJournal.ts)
+const EMPTY_JSON = JSON.stringify(EMPTY_JOURNAL);
+
 export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 
     private readonly rootRef: React.RefObject<HTMLDivElement>;
@@ -89,7 +94,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// it), and every change to it, one after the other (../savedWrites.ts)
 	private readonly savedWrites = new SavedWrites<ISavedSession>({
 		read: async () => tidyStored<ISavedSession>(await getLocalStorage(S.sessions, {})),
-		write: (next) => setLocalStorage(S.sessions, next),
+		// with the journal as it is after this write, in the same write
+		write: (next) => this.writeStored({ [S.sessions]: next, ...this.journalValues() }),
 		show: (stored) => this.showSessions(stored),
 		loaded: async (stored) => {
 			if (this.unmounted) return;
@@ -103,7 +109,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// per batch)
 	private readonly pending = new PendingDeletes({
 		commit: (items, sync) => this.commitDeletes(items, sync),
-		onChange: () => { if (!this.unmounted) this.forceUpdate(); },
+		onChange: () => { this.saveJournal(); if (!this.unmounted) this.forceUpdate(); },
 		onError: (err) => this.board.error(refusedText("delete the saved windows", err))
 	});
 	// the error and info notices (the Undo notices are `pending`'s and
@@ -146,6 +152,19 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		if (e.repeat) return;
 		this.undoNotice(newest);
 	};
+	// What is not written to the saved windows yet (the deletes counting
+	// down or queued, the names being typed), also kept in storage under an
+	// owner of its own while there is any, with a port to the background open:
+	// when this page closes before writing them, the background does
+	// (../pendingJournal.ts). Off where the browser API has no ports (the
+	// screenshot tools' fake browser).
+	private readonly journalOn = typeof browser.runtime?.connect === "function";
+	private journalOwner = "";
+	private journalPort : browser.Runtime.Port | null = null;
+	// the journal as last written under journalOwner ("" when unsure: a write failed)
+	private journalJson = EMPTY_JSON;
+	// names typed on the name screen whose write waits (key: saved window id)
+	private readonly typedEdits = new Map<string, { edit : SessionEdit, entry : JournalEdit }>();
 	// leaving the popup writes the deletes that are still counting down
 	private readonly flushPending = () => this.pending.flush(true);
 	private readonly flushPendingHidden = () => { if (flushOnHide(document.visibilityState, window.inPopup)) this.pending.flush(true); };
@@ -314,6 +333,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			openWindowOptions: (windowId, autoName) => this.setState({ colorsActive: windowId, colorsAutoName: autoName }),
 			openSessionOptions: (id, autoName) => this.setState({ colorsSession: id, colorsAutoName: autoName }),
 			editSession: (id, edit) => this.editSession(id, edit),
+			noteSessionEdit: (id, edit) => this.noteSessionEdit(id, edit),
 			closeWindowOptions: () => this.closeWindowOptions(),
 			scrollTo: (what, id) => this.scrollTo(what, id),
 			setSetting: (key, value) => this.setSetting(key, value),
@@ -365,11 +385,11 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 
 		browser.runtime.onMessage.removeListener(this.onRuntimeMessage);
 
-		browser.storage.onChanged.removeListener(this.sessionSync);
 		browser.storage.onChanged.removeListener(this.onStorageChanged);
 
 		window.removeEventListener("pagehide", this.flushPending);
 		document.removeEventListener("visibilitychange", this.flushPendingHidden);
+		browser.storage.onChanged.removeListener(this.onSavedChanged);
 		document.removeEventListener("keydown", this.onUndoKey, true);
 		document.removeEventListener("dragend", this.dragDone);
 		document.removeEventListener("drop", this.dragDone);
@@ -1022,7 +1042,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			onStale: () => { this.board.error(staleWorkerText(IS_FIREFOX)); }
 		});
 
-		browser.storage.onChanged.addListener(this.sessionSync);
+		browser.storage.onChanged.addListener(this.onSavedChanged);
 		browser.storage.onChanged.addListener(this.onStorageChanged);
 
 		window.addEventListener("pagehide", this.flushPending);
@@ -1073,6 +1093,73 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// that a newer read, or a write started here, may have overtaken is
 	// dropped and made again once no write is on its way (../savedWrites.ts).
 	sessionSync = () => this.savedWrites.sync();
+	// a change in storage, not only a journal's (those hold nothing shown)
+	private readonly onSavedChanged = (changes : Record<string, browser.Storage.StorageChange>) => {
+		if (Object.keys(changes).every((key) => isJournalKey(key))) return;
+		void this.sessionSync();
+	};
+	// What is not written yet (../pendingJournal.ts)
+	private journal() : Journal {
+		return { deletes: this.pending.unwritten(), edits: [...this.typedEdits.values()].map((t) => t.entry) };
+	}
+	// The journal entries a write takes along: none when storage has the
+	// journal as it is now. A journal with something in it needs the port:
+	// opened here with a new owner (the old owner's journal, if its port
+	// closed under it, is emptied in the same write).
+	private journalValues() : Record<string, unknown> {
+		if (!this.journalOn) return {};
+		const journal = this.journal();
+		const out : Record<string, unknown> = {};
+		if (!isEmptyJournal(journal) && !this.journalPort) {
+			if (this.journalOwner && this.journalJson !== EMPTY_JSON) out[journalKey(this.journalOwner)] = EMPTY_JOURNAL;
+			this.openJournalPort();
+		}
+		const json = JSON.stringify(journal);
+		if (!this.journalOwner || json === this.journalJson) return out;
+		out[journalKey(this.journalOwner)] = journal;
+		this.journalJson = json;
+		return out;
+	}
+	private openJournalPort() {
+		const owner = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+		this.journalOwner = owner;
+		this.journalJson = EMPTY_JSON;
+		try {
+			const port = browser.runtime.connect({ name: PORT_PREFIX + owner });
+			this.journalPort = port;
+			// the background went away (a service worker that was stopped):
+			// a new port, under a new owner, if anything is still waiting
+			port.onDisconnect.addListener(() => {
+				if (this.journalPort !== port) return;
+				this.journalPort = null;
+				if (!this.unmounted) this.saveJournal();
+			});
+		} catch (e) {
+			console.error(e);
+		}
+	}
+	// writes `values` to storage; the port goes once nothing waits any more
+	private writeStored(values : Record<string, unknown>) : Promise<unknown> {
+		return browser.storage.local.set(values).then(() => this.closeIdlePort(), (err) => {
+			// what the journal holds in storage is not known now: written again
+			// with the next change
+			this.journalJson = "";
+			throw err;
+		});
+	}
+	// writes the journal when it changed (a delete, an Undo, a name typed)
+	private saveJournal() {
+		const values = this.journalValues();
+		if (Object.keys(values).length) this.writeStored(values).catch((e) => console.error(e));
+	}
+	// nothing waits and storage has the empty journal: the background
+	// removes it once the port closes
+	private closeIdlePort() {
+		if (!this.journalPort || this.journalJson !== EMPTY_JSON || !isEmptyJournal(this.journal())) return;
+		const port = this.journalPort;
+		this.journalPort = null;
+		port.disconnect();
+	}
 	// Shows `stored`, with the selection kept in step with it
 	private showSessions(stored : Record<string, ISavedSession>) {
 		// unmounting (its deletes are written from the copy): no state to change
@@ -1222,11 +1309,28 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// at once; storage.onChanged then brings every other popup along.
 	async editSession(id : string, edit : SessionEdit) {
 		try {
-			await this.mutateSessions((stored) => editSession(stored, id, edit));
+			await this.mutateSessions((stored) => {
+				// the typed name this write takes along leaves the journal with it
+				const typed = this.typedEdits.get(id);
+				if (typed && typed.edit.name === edit.name && typed.edit.color === edit.color) this.typedEdits.delete(id);
+				return editSession(stored, id, edit);
+			});
 		} catch (err) {
 			console.error(err);
 			this.board.error(refusedText("save the name and colour", err));
+		} finally {
+			// a saved window gone meanwhile: nothing was written
+			this.saveJournal();
 		}
+	}
+	// A name typed for a saved window, written a moment after the last key
+	// (WindowOptions): in the journal at once, so it is not lost when the page
+	// closes first
+	noteSessionEdit(id : string, edit : SessionEdit) {
+		const old = this.savedWrites.stored?.[id] || this.state.sessions.find((s) => s.id === id);
+		if (!old) return;
+		this.typedEdits.set(id, { edit, entry: { id, ...editFields(old, edit) } });
+		this.saveJournal();
 	}
 	// The ids of the saved window cards on screen, in order: not the ones a
 	// pending delete hides, nor (with "Hide non-matching tabs") the ones

@@ -72,8 +72,9 @@ export function checks(ctx) {
 
 	const GEOS = {tab: {left: 0, top: 0, width: 1000, height: 830}, left: {left: 0, top: 0, width: 760, height: 830}, right: {left: 780, top: 0, width: 760, height: 830}}
 	async function openPopup(kind = 'tab', geo = 'tab', o = {}) {
-		const q = {tab: '', panel: '?panel=true', small: '?popup'}[kind]
-		const {windowId, handle} = await h.newWindow(EXT + '/popup.html' + q, GEOS[geo])
+		const q = {tab: '', panel: '?panel=true', small: '?popup', popout: '?popout=true'}[kind]
+		// the pop-out window is a popup-type window, as the header button opens it
+		const {windowId, handle} = await h.newWindow(EXT + '/popup.html' + q, {...GEOS[geo], ...(kind === 'popout' ? {type: 'popup'} : {})})
 		const p = new Page(h, handle, windowId)
 		await p.waitFor(`document.querySelectorAll('.window:not(.session) .tab').length >= ${o.openTabs ?? 6}`, 15000)
 		if (o.saved !== false) await p.waitFor(`document.querySelector('.session .tab') ? true : false`, 10000)
@@ -478,6 +479,57 @@ export function checks(ctx) {
 		if (st.s2) { await sleep(9500); const later = await savedTitles(); throw new Error('Taxes is still stored right after reopening: ' + JSON.stringify(Object.keys(st)) + ' and still there 9 s later: ' + JSON.stringify(Object.keys(later)) + ' (the delete was lost, not just late) ' + s) }
 		expect([dom, Object.keys(st).length], [2, 2], 'cards and stored windows')
 		return 'Taxes gone, the just saved window kept, ' + s
+	})
+
+	// 14, more ways to close right away: the page closes its own window in the
+	// same script that made the change (no time for anything after it). The
+	// change must be stored once the window is gone (a short wait for the
+	// background, which applies what the page had not written).
+	const closeNow = (p, js) => p.api(js + `; void B.windows.remove(A)`, p.windowId)
+	const goneSoon = async (test, what) => {
+		const t0 = Date.now()
+		let st
+		while (Date.now() - t0 < 3000) { st = await savedTitles(); if (test(st)) return st; await sleep(100) }
+		await sleep(9000)
+		const later = await savedTitles()
+		throw new Error(what + ': not stored 3 s after the window closed (' + JSON.stringify(st) + '), nor 9 s later (' + JSON.stringify(later) + ')')
+	}
+	for (const kind of ['tab', 'small', 'popout']) {
+		add('F14w-' + kind, 'Delete a saved window in the ' + {tab: 'own tab', small: 'popup page', popout: 'pop-out window'}[kind] + ' and close it at once: it stays deleted', '3, 17', async () => {
+			await fixture()
+			const p = await openPopup(kind)
+			await waitIdle(p)
+			await closeNow(p, `document.querySelector('#session-s2 .tabaction.delete').click()`)
+			const st = await goneSoon((x) => !x.s2, 'deleted Taxes')
+			expect(Object.keys(st), ['s1'], 'stored saved windows')
+			return 'Taxes gone, Reading kept'
+		})
+	}
+	add('F14t', 'Delete a saved tab (Ctrl+click, Ctrl+Delete) and close the own tab at once: the tab stays deleted', '3, 17', async () => {
+		await fixture()
+		const p = await openPopup('tab')
+		await waitIdle(p)
+		await p.ctrlClick(savedSel('Mike'))
+		await p.chord(K.Ctrl, K.Delete)
+		await p.waitFor(`document.querySelector('.notice.undo') ? true : false`, 5000)
+		await p.close()
+		const st = await goneSoon((x) => x.s2 && !x.s2.includes('Mike'), 'deleted saved tab Mike')
+		expect(st.s2, ['Lima', 'November'], 'Taxes after the close')
+		return 'Mike gone, Lima and November kept'
+	})
+	add('F14r', 'Type a new name for a saved window and close the own tab at once (before the name is written): the name is kept', '3, 17', async () => {
+		await fixture()
+		const p = await openPopup('tab')
+		await waitIdle(p)
+		await p.click('#session-s2 .windowName')
+		await p.waitFor(`document.querySelector('.window-name-input') ? true : false`, 5000)
+		await closeNow(p, `const input = document.querySelector('.window-name-input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Receipts'); input.dispatchEvent(new Event('input', {bubbles: true}))`)
+		const name = () => h.api(`const {sessions} = await B.storage.local.get('sessions'); return sessions.s2.name`)
+		const t0 = Date.now()
+		let got
+		while (Date.now() - t0 < 3000) { got = await name(); if (got === 'Receipts') break; await sleep(100) }
+		expect(got, 'Receipts', 'stored name of s2')
+		return 'name "Receipts" stored'
 	})
 
 	// 15 import / export
