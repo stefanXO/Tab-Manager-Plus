@@ -1,6 +1,6 @@
 ﻿"use strict";
 
-import {cleanupDebounce, noteRestoreActivity} from "@background/tracking";
+import {cleanupDebounce} from "@background/tracking";
 import {getLocalStorage, getLocalStorageMap, setLocalStorage, setLocalStorageMap, serialized} from "@helpers/storage";
 import {restorePlan, knownDisplayList, windowsToMinimize, chooseRestoreDisplays, displayList} from "@helpers/geometry";
 import {maximizeOnDisplay, WindowApi} from "@helpers/restoreMaximize";
@@ -388,7 +388,6 @@ async function windowCreated(window : browser.Windows.Window) {
 
 	}
 	// console.log("onCreated " + window.id, window);
-	noteRestoreActivity();
 	setTimeout(cleanupDebounce, 250);
 }
 

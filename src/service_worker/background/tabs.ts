@@ -5,7 +5,7 @@ import {trackLastTab} from "@background/actions"
 import {globalTabsActive, tabsActiveLoaded, persistTabsActive, forgetTab, sessionStarted} from '@context';
 import {debounce} from "@helpers/utils";
 import {checkWindow, createWindowWithTabs} from '@background/windows';
-import {noteRestoreActivity} from '@background/tracking';
+import {retryRestoreMatch} from '@background/tracking';
 import {countedTabs} from "@helpers/ownWindow";
 import * as browser from 'webextension-polyfill';
 import {getSetting} from "@helpers/settings";
@@ -211,16 +211,18 @@ function checkWindowDebounced(windowId : number) {
 		checkWindow(windowId).catch(function (e) {
 			console.error(e);
 		});
+		// a window session restore is still filling may only now match its entry
+		retryRestoreMatch().catch(function (e) {
+			console.error(e);
+		});
 	}, 500));
 }
 
 async function checkTabCreate(tab) {
-	noteRestoreActivity();
 	checkWindowDebounced(tab.windowId);
 }
 
 async function checkTabUpdate(tabid, changeinfo, tab) {
-	if (changeinfo.url) noteRestoreActivity();
 	checkWindowDebounced(tab.windowId);
 }
 
@@ -234,7 +236,6 @@ async function checkTabDetached(tabid, detachinfo) {
 }
 
 async function checkTabAttached(tabid, attachinfo) {
-	noteRestoreActivity();
 	checkWindowDebounced(attachinfo.newWindowId);
 }
 

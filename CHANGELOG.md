@@ -20,7 +20,7 @@ Fixes And Small Changes
 - Importing a sessions file no longer replaces a saved window you changed since the backup. The one from the file is added next to yours
 - Dragging a link, an image or text from a web page onto Tab Manager Plus no longer moves your selected tabs
 - The popup now fits at any browser zoom and on screens with high display scaling. Above 100% zoom the options button, the right side of your tabs and the buttons next to the search box were cut off, between two scrollbars that scrolled nothing (#297)
-- After a browser restart, window names and colors come back to the right windows more reliably. A window whose tabs only looked alike, or that had one more empty tab, could take another window's name or color. Restarting the browser twice in a day could lose a name or color. A new empty window could pick up the name of a window you had just closed. Two windows with exactly the same tabs can still swap names. Names and colors you set before this update still come back
+- After a browser restart, window names and colors come back to the right windows more reliably. A window whose tabs only looked alike, or that had one more empty tab, could take another window's name or color. Restarting the browser twice in a day could lose a name or color. A new empty window could pick up the name of a window you had just closed. Two windows with exactly the same tabs can still swap names, and when only one of them has a name, it can go to the other one. Names and colors you set before this update still come back
 
 7.0.0 (2026-10-09)
 =====
