@@ -42,6 +42,22 @@ export function settledNumber(text : string, current : number, bounds : NumberBo
 	return n;
 }
 
+// The draft to keep when the field's value changes from outside while it is
+// typed into: the value the draft already handed over (typing 650 stored 650)
+// keeps it; any other (a refused save put the stored number back, an import)
+// drops it, so the field shows the value. Otherwise the field kept showing
+// the refused number and saved it again when it was left.
+export function draftAfterValue(draft : string | null, value : number, bounds : NumberBounds = {}) : string | null {
+	if (draft === null) return null;
+	return typedInBounds(draft, bounds) === value ? draft : null;
+}
+// One render step of the number field (views/options/NumberOption.tsx): the
+// value it last saw and its draft, given the value now. Unchanged: the same
+// object back.
+export function fieldAfterValue(field : { seen : number, draft : string | null }, value : number, bounds : NumberBounds = {}) : { seen : number, draft : string | null } {
+	if (value === field.seen) return field;
+	return { seen: value, draft: draftAfterValue(field.draft, value, bounds) };
+}
 // A stored setting that should be a number but is not a finite one (a NaN
 // that older versions saved comes back as null) falls back to the default
 export function finiteOr(value : unknown, fallback : number) : number {

@@ -4,33 +4,34 @@
 //
 // Dev-time only: the extension never fetches the list, it ships the checked-in module.
 
-import { writeFileSync } from "node:fs";
+import { realpathSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
 const URL_PSL = "https://publicsuffix.org/list/public_suffix_list.dat";
 const OUT = "src/popup/psl.ts";
 
-const res = await fetch(URL_PSL, { redirect: "follow" });
-if (!res.ok) throw new Error("download failed: " + res.status + " " + res.statusText);
-const text = await res.text();
-
-const icann = [];
-const priv = [];
-let section = null;
-for (const raw of text.split(/\r?\n/)) {
-	const line = raw.trim();
-	if (line.startsWith("//")) {
-		if (line.includes("===BEGIN ICANN DOMAINS===")) section = icann;
-		else if (line.includes("===END ICANN DOMAINS===")) section = null;
-		else if (line.includes("===BEGIN PRIVATE DOMAINS===")) section = priv;
-		else if (line.includes("===END PRIVATE DOMAINS===")) section = null;
-		continue;
+// The list's two sections as rule arrays (lowercase, punycode)
+export function parse(text) {
+	const icann = [];
+	const priv = [];
+	let section = null;
+	for (const raw of text.split(/\r?\n/)) {
+		const line = raw.trim();
+		if (line.startsWith("//")) {
+			if (line.includes("===BEGIN ICANN DOMAINS===")) section = icann;
+			else if (line.includes("===END ICANN DOMAINS===")) section = null;
+			else if (line.includes("===BEGIN PRIVATE DOMAINS===")) section = priv;
+			else if (line.includes("===END PRIVATE DOMAINS===")) section = null;
+			continue;
+		}
+		if (!line || !section) continue;
+		section.push(ascii(line.split(/\s+/)[0].toLowerCase()));
 	}
-	if (!line || !section) continue;
-	section.push(ascii(line.split(/\s+/)[0].toLowerCase()));
+	return { icann, priv };
 }
 
 // "*." and "!" stay aside while the rest becomes punycode
-function ascii(rule) {
+export function ascii(rule) {
 	let prefix = "";
 	let rest = rule;
 	if (rest.startsWith("!")) {
@@ -44,29 +45,43 @@ function ascii(rule) {
 }
 
 // Cloud hosting domains whose PRIVATE rules are one per region or service
-// (561 under amazonaws.com alone). A window name never needs that detail:
-// every such host is the one site, so the sub-rules collapse into the domain
-// itself as a single private rule. windowName.ts names most of them (AWS,
-// Azure, ...) in its table before the list is consulted.
-const COLLAPSE = [
+// (561 under amazonaws.com alone). A window name never needs that detail, so
+// the sub-rules collapse into the domain itself as a single private rule, and
+// KNOWN_SITES in windowName.ts names each domain (AWS, Azure, Replit, ...) so
+// every host under it is the one site (tests check that every entry has a name).
+export const COLLAPSE = [
 	"amazonaws.com", "amazoncognito.com", "elasticbeanstalk.com", "on.aws", "sagemaker.aws",
 	"azurewebsites.net", "azurestaticapps.net", "scw.cloud", "k2.cloud", "replit.dev", "crm.dev",
 	"int.apple", "mythic-beasts.com", "evennode.com", "thingdust.io", "massivegrid.net", "fastly.net", "ngrok.io",
 ];
-function collapse(rules) {
+// A rule goes when it lies below a collapsed domain, and also when it is a
+// wildcard or exception on the domain itself: "*.replit.dev" would make every
+// <id>.<cluster>.replit.dev its own site again.
+export function collapse(rules) {
 	const body = (r) => r.replace(/^(\*\.|!)/, "");
-	const kept = rules.filter((r) => !COLLAPSE.some((c) => body(r).endsWith("." + c)));
-	return [...new Set([...kept, ...COLLAPSE])];
+	const gone = (r) => COLLAPSE.some((c) => body(r).endsWith("." + c) || (body(r) !== r && body(r) === c));
+	return [...new Set([...rules.filter((r) => !gone(r)), ...COLLAPSE])];
 }
 
 // Rules grouped by TLD with the TLD stripped: { jp: "ac co *.kawasaki !city.kawasaki", uk: "co org" }
-function pack(rules) {
+export function pack(rules) {
 	const groups = new Map();
 	for (const r of rules) {
 		const prefix = r.startsWith("!") ? "!" : r.startsWith("*.") ? "*." : "";
 		const body = r.slice(prefix.length);
 		const dot = body.lastIndexOf(".");
-		if (dot < 0) continue; // single-label TLDs need no list: any single label is a public suffix by default
+		if (dot < 0) {
+			// single-label TLDs need no list (any single label is a public suffix by default),
+			// but a bare wildcard ("*.np") is a real rule: stored as "*" under its TLD.
+			// A bare exception ("!np") has no meaning in the format and the lookup could
+			// not carry it: stop rather than drop it unseen.
+			if (prefix === "!") throw new Error("unexpected single-label exception rule: " + r);
+			if (prefix === "*.") {
+				if (!groups.has(body)) groups.set(body, []);
+				groups.get(body).push("*");
+			}
+			continue;
+		}
 		const tld = body.slice(dot + 1);
 		if (!groups.has(tld)) groups.set(tld, []);
 		groups.get(tld).push(prefix + body.slice(0, dot));
@@ -75,11 +90,22 @@ function pack(rules) {
 	return lines.length ? `{\n${lines.join("\n")}\n}` : "";
 }
 
-const icannRules = pack(icann);
-const privRules = pack(collapse(priv));
-if (!icannRules || !privRules) throw new Error("PSL sections not found");
+// Both sections packed; stops when either is missing (collapse() alone
+// would always leave its own domains in PRIVATE)
+export function rulesFrom(text) {
+	const { icann, priv } = parse(text);
+	if (!icann.length || !priv.length) throw new Error("PSL sections not found");
+	return { icannRules: pack(icann), privRules: pack(collapse(priv)) };
+}
 
-const out = `"use strict";
+// run only when executed; realpath because Node resolves the main module
+// through junctions and symlinks while argv[1] keeps the link path
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+	const res = await fetch(URL_PSL, { redirect: "follow" });
+	if (!res.ok) throw new Error("download failed: " + res.status + " " + res.statusText);
+	const { icannRules, privRules } = rulesFrom(await res.text());
+
+	const out = `"use strict";
 
 // The Public Suffix List, as the rules windowName.ts needs.
 // Source: ${URL_PSL}
@@ -87,7 +113,7 @@ const out = `"use strict";
 // Licence: Mozilla Public License 2.0, https://mozilla.org/MPL/2.0/
 // Generated by scripts/psl.mjs, do not edit.
 // Format: object keyed by tld; each value is the space-separated rules minus their final
-// ".tld" ("*." and "!" prefixes kept). Single-label rules are omitted (default rule).
+// ".tld" ("*." and "!" prefixes kept; a bare wildcard "*.tld" is the rule "*"). Plain single-label rules are omitted (default rule).
 
 // ICANN rules
 export const ICANN: Record<string, string> = ${icannRules};
@@ -95,5 +121,6 @@ export const ICANN: Record<string, string> = ${icannRules};
 // PRIVATE rules: hosting suffixes where every tenant is its own site
 export const PRIVATE: Record<string, string> = ${privRules};
 `;
-writeFileSync(OUT, out);
-console.log(`${OUT}: ${Buffer.byteLength(out)} bytes`);
+	writeFileSync(OUT, out);
+	console.log(`${OUT}: ${Buffer.byteLength(out)} bytes`);
+}

@@ -2,7 +2,7 @@
 
 Facts match `../privacy.md`. No host permissions, no remote code, no data collected
 (`data_collection_permissions.required: ["none"]`). Firefox build has no optional
-permissions (`system.display` is Chrome only; the monitor options are unavailable).
+permissions (`system.display` is Chrome only: "Show all monitors" is not offered, and "Minimize inactive windows" minimizes every other window instead of those on one monitor).
 
 | Permission | Why |
 |------------|-----|

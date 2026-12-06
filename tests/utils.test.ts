@@ -8,6 +8,7 @@ import {
 	stringHashcode,
 	toBoolean,
 	parseJsonOr,
+	throttle,
 } from "../src/helpers/utils.ts";
 
 describe("parseJsonOr", () => {
@@ -383,5 +384,37 @@ describe("toBoolean", () => {
 	test("any other type (e.g. object/array) is true", () => {
 		assert.equal(toBoolean({}), true);
 		assert.equal(toBoolean([]), true);
+	});
+});
+
+// ---------------------------------------------------------------------------
+// throttle: the restore retry on tab events (steady events must not starve it)
+// ---------------------------------------------------------------------------
+describe("throttle", () => {
+	test("steady calls still run it once per wait, not only after they stop", (t) => {
+		mock.timers.enable({ apis: ["setTimeout"] });
+		t.after(() => mock.timers.reset());
+		let runs = 0;
+		const throttled = throttle(() => { runs++; }, 1000);
+		// a tab event every 100 ms for 5 s
+		for (let i = 0; i < 50; i++) {
+			throttled();
+			mock.timers.tick(100);
+		}
+		assert.ok(runs >= 4 && runs <= 5, String(runs));
+	});
+
+	test("a single call runs once, after the wait", (t) => {
+		mock.timers.enable({ apis: ["setTimeout"] });
+		t.after(() => mock.timers.reset());
+		let runs = 0;
+		const throttled = throttle(() => { runs++; }, 1000);
+		throttled();
+		mock.timers.tick(999);
+		assert.equal(runs, 0);
+		mock.timers.tick(1);
+		assert.equal(runs, 1);
+		mock.timers.tick(5000);
+		assert.equal(runs, 1);
 	});
 });
