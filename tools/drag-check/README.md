@@ -156,6 +156,7 @@ real popup (List), ** only in one of them:
 | open tab -> saved card / saved tab in another Tab Manager page | | the same for copies of Bravo: at the end of "Reading", before Mike |
 | saved tab / open tab / saved card -> search box | | nothing typed in the box (the drag's address, tab id or name), no drop, nothing changes |
 | saved tab -> open tab: the header message stays over hover text | | after the drop the pointer moves over the target and the new tile: the header keeps "Opened 1 saved tab in ..." |
+| saved tab -> open tab: the header message clears when idle | | the pointer stays where the drag was let go: the header clears after the 15 s idle time, as hover text does |
 | open tab -> open tab | 6.x | Alpha moves before Echo (a control) |
 
 ## Debugging

@@ -648,6 +648,20 @@ try {
 			await cdp.detach()
 			return {got: seenText.map((t) => /^Opened 1 saved tab in/.test(t)), want: [true, true, true, true], extra: {seenText}}
 		}, false)
+		// ... and still goes away on its own: the pointer stays on the new tile
+		// (no further mouseover), and the header clears after the usual 15 s
+		// idle time instead of keeping the message until the next hover.
+		check('saved tab -> open tab: the header message clears when idle', async () => {
+			const [, w2] = await fixture(layout)
+			const p = await openPopup()
+			await drag(p, savedSel('India'), {selector: tabSel('Echo'), fx: 0.1, fy: 0.1})
+			await settle(() => titlesOf(w2), ['Delta', 'India', 'Echo', 'Foxtrot'])
+			const header = () => p.evaluate(() => document.querySelector('input.tabtitle').value)
+			await settle(async () => /^Opened 1 saved tab in/.test(await header()), true)
+			const shown = await header()
+			await new Promise((r) => setTimeout(r, 16500))
+			return {got: [/^Opened/.test(shown), await header()], want: [true, '']}
+		}, false)
 		// the 6.x behaviour, as a control: an open tab moved to another window
 		check('open tab -> open tab', async () => {
 			const [, w2] = await fixture(layout)

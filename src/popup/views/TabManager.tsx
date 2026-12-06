@@ -55,6 +55,9 @@ import {Icon} from "@icons/Icon";
 import {ICON_FAMILY} from "../icons";
 import {perfSpan} from "../perfSpan";
 
+// the header (hover text, a drop's result) clears after this long idle
+const HEADER_IDLE_MS = 15000;
+
 // the saved window and stored index of each of these saved tab keys; keys
 // the popup no longer knows are left out
 function refsOf(keys : readonly number[]) : SavedTabRef[] {
@@ -511,11 +514,18 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// does not replace it until this time. The pointer is still where the
 	// drag was let go, over the target or the tile that just came in under
 	// it, and its mouseover would put that tile's title there at once.
+	// The usual idle clear still runs: the pointer may not move again, and no
+	// mouseover would then schedule one. It clears only this message, never a
+	// newer header text.
 	private actionHeldUntil = 0;
 	private showAction(text : Pick<ITabManagerState, "topText" | "bottomText">) {
 		this.actionHeldUntil = Date.now() + INFO_MS;
 		clearTimeout(this.state.resetTimeout);
-		this.setState({ ...text, dirty: true });
+		const resetTimeout = setTimeout(() => {
+			if (this.state.topText !== text.topText || this.state.bottomText !== text.bottomText) return;
+			this.headerOnly(() => this.setState({ topText: "", bottomText: "" }));
+		}, HEADER_IDLE_MS);
+		this.setState({ ...text, dirty: true, resetTimeout });
 	}
 	hoverIcon = (text : string, hold = false) => perfSpan("hoverIcon", () => {
 		if (Date.now() < this.actionHeldUntil) return;
@@ -536,7 +546,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.headerOnly(() => this.setState({
 			topText: text,
 			bottomText: bottom,
-			resetTimeout: hold ? undefined : setTimeout(() => this.headerOnly(() => this.setState({ topText: "", bottomText: "" })), 15000)
+			resetTimeout: hold ? undefined : setTimeout(() => this.headerOnly(() => this.setState({ topText: "", bottomText: "" })), HEADER_IDLE_MS)
 		}));
 	})
 	// ---- the window list, rendered again only when something it shows changed ----
