@@ -123,17 +123,18 @@ async function cleanUpLocked(remove_old : boolean) {
 	if (state !== before) await browser.storage.session.set({[RESTORE_STATE]: state}).catch(function () {});
 	const result = reconcile(store, live, now, remove_old, ORPHAN_MAX_AGE, restoreStartWindows(state, now));
 	for (const windowId of result.refresh) console.log("found by fingerprint: window " + windowId);
-	// every restart entry is back: no more retries on tab changes
-	if (state && !result.restartOrphans && state.until > 0) {
-		state = {...state, until: 0};
-		await browser.storage.session.set({[RESTORE_STATE]: state}).catch(function () {});
-	}
-
 	// write only what changed (every write overwrites the whole map), in one go
 	const writes : [string, Map<unknown, unknown>][] = [];
 	STORE_FIELDS.forEach((field, i) => {
 		if (result.changed.has(field)) writes.push([STORE_KEYS[i], store[field]]);
 	});
 	await setLocalStorageMaps(writes);
+
+	// every restart entry is back: no more retries on tab changes. Only after
+	// the matches are saved: if the worker stops or the write fails before
+	// this, the entries are still orphans and the retries must stay on
+	if (state && !result.restartOrphans && state.until > 0) {
+		await browser.storage.session.set({[RESTORE_STATE]: {...state, until: 0}}).catch(function () {});
+	}
 	if (result.refresh.length > 0) notifyRefresh(result.refresh);
 }
