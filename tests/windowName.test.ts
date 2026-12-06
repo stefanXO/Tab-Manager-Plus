@@ -305,8 +305,16 @@ describe("public suffix list", () => {
 		assert.equal(key("https://shop.foo.ck/"), "shop.foo.ck");
 	});
 
+	test("collapsed hosting domains stay one site", () => {
+		const repl = "https://8d3f7a2c-1b4e-4c9a-9f1e-2a7b3c4d5e6f-00-1x2y3z4w5v6u.riker.replit.dev/";
+		assert.deepEqual(publicSuffix("x.riker.replit.dev"), { suffix: "replit.dev", private: true });
+		assert.equal(key(repl), "riker.replit.dev");
+		assert.equal(name(repl), "Riker");
+	});
+
 	test("a tld named like a built-in object property", () => {
-		for (const tld of ["constructor", "__proto__", "valueof", "isprototypeof"]) {
+		// hosts arrive lowercase, so these two are the ones that can collide
+		for (const tld of ["constructor", "__proto__"]) {
 			assert.deepEqual(publicSuffix("foo." + tld), { suffix: tld, private: false });
 			assert.equal(key("https://foo." + tld + "/"), "foo." + tld);
 			assert.equal(key("https://" + tld + "/"), tld);

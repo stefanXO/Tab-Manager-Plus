@@ -5,32 +5,33 @@
 // Dev-time only: the extension never fetches the list, it ships the checked-in module.
 
 import { writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
 const URL_PSL = "https://publicsuffix.org/list/public_suffix_list.dat";
 const OUT = "src/popup/psl.ts";
 
-const res = await fetch(URL_PSL, { redirect: "follow" });
-if (!res.ok) throw new Error("download failed: " + res.status + " " + res.statusText);
-const text = await res.text();
-
-const icann = [];
-const priv = [];
-let section = null;
-for (const raw of text.split(/\r?\n/)) {
-	const line = raw.trim();
-	if (line.startsWith("//")) {
-		if (line.includes("===BEGIN ICANN DOMAINS===")) section = icann;
-		else if (line.includes("===END ICANN DOMAINS===")) section = null;
-		else if (line.includes("===BEGIN PRIVATE DOMAINS===")) section = priv;
-		else if (line.includes("===END PRIVATE DOMAINS===")) section = null;
-		continue;
+// The list's two sections as rule arrays (lowercase, punycode)
+export function parse(text) {
+	const icann = [];
+	const priv = [];
+	let section = null;
+	for (const raw of text.split(/\r?\n/)) {
+		const line = raw.trim();
+		if (line.startsWith("//")) {
+			if (line.includes("===BEGIN ICANN DOMAINS===")) section = icann;
+			else if (line.includes("===END ICANN DOMAINS===")) section = null;
+			else if (line.includes("===BEGIN PRIVATE DOMAINS===")) section = priv;
+			else if (line.includes("===END PRIVATE DOMAINS===")) section = null;
+			continue;
+		}
+		if (!line || !section) continue;
+		section.push(ascii(line.split(/\s+/)[0].toLowerCase()));
 	}
-	if (!line || !section) continue;
-	section.push(ascii(line.split(/\s+/)[0].toLowerCase()));
+	return { icann, priv };
 }
 
 // "*." and "!" stay aside while the rest becomes punycode
-function ascii(rule) {
+export function ascii(rule) {
 	let prefix = "";
 	let rest = rule;
 	if (rest.startsWith("!")) {
@@ -53,14 +54,17 @@ const COLLAPSE = [
 	"azurewebsites.net", "azurestaticapps.net", "scw.cloud", "k2.cloud", "replit.dev", "crm.dev",
 	"int.apple", "mythic-beasts.com", "evennode.com", "thingdust.io", "massivegrid.net", "fastly.net", "ngrok.io",
 ];
-function collapse(rules) {
+// A rule goes when it lies below a collapsed domain, and also when it is a
+// wildcard or exception on the domain itself: "*.replit.dev" would make every
+// <id>.<cluster>.replit.dev its own site again.
+export function collapse(rules) {
 	const body = (r) => r.replace(/^(\*\.|!)/, "");
-	const kept = rules.filter((r) => !COLLAPSE.some((c) => body(r).endsWith("." + c)));
-	return [...new Set([...kept, ...COLLAPSE])];
+	const gone = (r) => COLLAPSE.some((c) => body(r).endsWith("." + c) || (body(r) !== r && body(r) === c));
+	return [...new Set([...rules.filter((r) => !gone(r)), ...COLLAPSE])];
 }
 
 // Rules grouped by TLD with the TLD stripped: { jp: "ac co *.kawasaki !city.kawasaki", uk: "co org" }
-function pack(rules) {
+export function pack(rules) {
 	const groups = new Map();
 	for (const r of rules) {
 		const prefix = r.startsWith("!") ? "!" : r.startsWith("*.") ? "*." : "";
@@ -86,11 +90,16 @@ function pack(rules) {
 	return lines.length ? `{\n${lines.join("\n")}\n}` : "";
 }
 
-const icannRules = pack(icann);
-const privRules = pack(collapse(priv));
-if (!icannRules || !privRules) throw new Error("PSL sections not found");
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+	const res = await fetch(URL_PSL, { redirect: "follow" });
+	if (!res.ok) throw new Error("download failed: " + res.status + " " + res.statusText);
+	const { icann, priv } = parse(await res.text());
 
-const out = `"use strict";
+	const icannRules = pack(icann);
+	const privRules = pack(collapse(priv));
+	if (!icannRules || !privRules) throw new Error("PSL sections not found");
+
+	const out = `"use strict";
 
 // The Public Suffix List, as the rules windowName.ts needs.
 // Source: ${URL_PSL}
@@ -106,5 +115,6 @@ export const ICANN: Record<string, string> = ${icannRules};
 // PRIVATE rules: hosting suffixes where every tenant is its own site
 export const PRIVATE: Record<string, string> = ${privRules};
 `;
-writeFileSync(OUT, out);
-console.log(`${OUT}: ${Buffer.byteLength(out)} bytes`);
+	writeFileSync(OUT, out);
+	console.log(`${OUT}: ${Buffer.byteLength(out)} bytes`);
+}
