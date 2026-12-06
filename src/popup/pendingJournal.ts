@@ -30,6 +30,16 @@ import { stampUpdated } from "./savedUpdated.ts";
 export const JOURNAL_PREFIX = "pendingWrites:";
 // name of the port a page keeps open while its journal holds something
 export const PORT_PREFIX = "pending-writes:";
+// A journal last written longer ago than this is removed without being
+// applied: it was missed (the background never heard the page close) and
+// what it holds may undo what the user did since.
+export const JOURNAL_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
+
+// a pending delete as the journal holds it: `token` names it on the port, so
+// that an Undo can take it back there (see the background's settle)
+export interface JournalDelete extends PendingItem {
+	token? : string;
+}
 
 // a saved window's new name and colour, as the popup worked them out
 export interface JournalEdit {
@@ -41,9 +51,11 @@ export interface JournalEdit {
 
 export interface Journal {
 	// deletes still counting down, or queued and not written yet
-	deletes : PendingItem[];
+	deletes : JournalDelete[];
 	// names and colours typed and not written yet
 	edits : JournalEdit[];
+	// when the page wrote it (ms)
+	at? : number;
 }
 
 export const EMPTY_JOURNAL : Journal = { deletes: [], edits: [] };
@@ -72,15 +84,22 @@ const isIndex = (v : unknown) : v is number => typeof v === "number" && Number.i
 // A journal as stored, tidied: only the entries that can be applied
 export function readJournal(value : unknown) : Journal {
 	if (!isObject(value)) return { deletes: [], edits: [] };
-	const deletes : PendingItem[] = [];
+	const deletes : JournalDelete[] = [];
 	for (const d of Array.isArray(value.deletes) ? value.deletes : []) {
 		if (!isObject(d) || !isText(d.id) || !d.id) continue;
-		const item : PendingItem = { id: d.id, name: isText(d.name) ? d.name : "", tabs: typeof d.tabs === "number" ? d.tabs : 0 };
+		const item : JournalDelete = { id: d.id, name: isText(d.name) ? d.name : "", tabs: typeof d.tabs === "number" ? d.tabs : 0 };
 		if (d.indexes !== undefined) {
 			if (!Array.isArray(d.indexes) || !d.indexes.every(isIndex)) continue;
 			item.indexes = d.indexes.slice();
 		}
-		if (Array.isArray(d.urls) && d.urls.every(isText) && (item.indexes === undefined || d.urls.length === item.indexes.length)) item.urls = d.urls.slice();
+		// the addresses guard the delete (only the tabs deleted go): when they
+		// are there but cannot be read, the delete is dropped, not applied
+		// without them
+		if (d.urls !== undefined) {
+			if (!Array.isArray(d.urls) || !d.urls.every(isText) || (item.indexes !== undefined && d.urls.length !== item.indexes.length)) continue;
+			item.urls = d.urls.slice();
+		}
+		if (isText(d.token)) item.token = d.token;
 		deletes.push(item);
 	}
 	const edits : JournalEdit[] = [];
@@ -88,7 +107,9 @@ export function readJournal(value : unknown) : Journal {
 		if (!isObject(e) || !isText(e.id) || !e.id || !isText(e.name) || !isText(e.color)) continue;
 		edits.push({ id: e.id, name: e.name, color: e.color, customName: !!e.customName });
 	}
-	return { deletes, edits };
+	const out : Journal = { deletes, edits };
+	if (typeof value.at === "number") out.at = value.at;
+	return out;
 }
 
 interface SavedLike {
@@ -127,11 +148,15 @@ export interface Settled {
 // storage.local holds) whose owner is `gone`: their edits and deletes applied
 // to the saved windows, the journals emptied in the same write and removed
 // after. The tabs that the deletes of the journals still alive (another page
-// counting down) hide stay for their own Undo (withoutItems' `keep`). Null when
-// no gone owner left a journal.
-export function settleJournals(all : Record<string, unknown>, gone : (owner : string) => boolean, now : number) : Settled | null {
+// counting down) hide stay for their own Undo (withoutItems' `keep`). The
+// deletes whose token is in `withdrawn` were taken back (Undo) before the page
+// closed and are not applied; a journal older than JOURNAL_MAX_AGE is not
+// applied either. The same delete in several journals goes once. Null when no
+// gone owner left a journal.
+export function settleJournals(all : Record<string, unknown>, gone : (owner : string) => boolean, now : number, withdrawn : ReadonlySet<string> = new Set()) : Settled | null {
 	const dead : string[] = [];
 	const deletes : PendingItem[] = [];
+	const seen = new Set<string>();
 	const edits : JournalEdit[] = [];
 	const keep : PendingItem[] = [];
 	for (const key of Object.keys(all)) {
@@ -139,7 +164,15 @@ export function settleJournals(all : Record<string, unknown>, gone : (owner : st
 		const j = readJournal(all[key]);
 		if (gone(key.slice(JOURNAL_PREFIX.length))) {
 			dead.push(key);
-			deletes.push(...j.deletes);
+			if (j.at !== undefined && now - j.at > JOURNAL_MAX_AGE) continue;
+			for (const d of j.deletes) {
+				if (d.token !== undefined && withdrawn.has(d.token)) continue;
+				const { token, ...item } = d;
+				const same = JSON.stringify([item.id, item.indexes, item.urls]);
+				if (seen.has(same)) continue;
+				seen.add(same);
+				deletes.push(item);
+			}
 			edits.push(...j.edits);
 		} else {
 			keep.push(...j.deletes);

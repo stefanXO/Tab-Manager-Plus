@@ -167,6 +167,13 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// until all of them are done, so the background never reads a journal
 	// that a write on its way is about to empty
 	private writesOut = 0;
+	// owners of before (their port closed under them) whose journal is still
+	// to be emptied: taken along by every write until one lands
+	private readonly staleOwners = new Set<string>();
+	// refused journal writes in a row (tried again a moment later, a few times)
+	private journalRetries = 0;
+	// a token per pending delete, named on the port when an Undo takes it back
+	private readonly deleteTokens = new WeakMap<PendingItem, string>();
 	// names typed on the name screen whose write waits (key: saved window id)
 	private readonly typedEdits = new Map<string, { edit : SessionEdit, entry : JournalEdit }>();
 	// leaving the popup writes the deletes that are still counting down
@@ -1104,7 +1111,15 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	};
 	// What is not written yet (../pendingJournal.ts)
 	private journal() : Journal {
-		return { deletes: this.pending.unwritten(), edits: [...this.typedEdits.values()].map((t) => t.entry) };
+		return { deletes: this.pending.unwritten().map((item) => ({ ...item, token: this.deleteToken(item) })), edits: [...this.typedEdits.values()].map((t) => t.entry) };
+	}
+	private deleteToken(item : PendingItem) : string {
+		let token = this.deleteTokens.get(item);
+		if (!token) {
+			token = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+			this.deleteTokens.set(item, token);
+		}
+		return token;
 	}
 	// The journal entries a write takes along: none when storage has the
 	// journal as it is now. A journal with something in it needs the port:
@@ -1115,12 +1130,13 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		const journal = this.journal();
 		const out : Record<string, unknown> = {};
 		if (!isEmptyJournal(journal) && !this.journalPort) {
-			if (this.journalOwner && this.journalJson !== EMPTY_JSON) out[journalKey(this.journalOwner)] = EMPTY_JOURNAL;
+			if (this.journalOwner && this.journalJson !== EMPTY_JSON) this.staleOwners.add(this.journalOwner);
 			this.openJournalPort();
 		}
+		for (const owner of this.staleOwners) out[journalKey(owner)] = EMPTY_JOURNAL;
 		const json = JSON.stringify(journal);
 		if (!this.journalOwner || json === this.journalJson) return out;
-		out[journalKey(this.journalOwner)] = journal;
+		out[journalKey(this.journalOwner)] = { ...journal, at: Date.now() };
 		this.journalJson = json;
 		return out;
 	}
@@ -1147,12 +1163,19 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.writesOut++;
 		return browser.storage.local.set(values).then(() => {
 			this.writesOut--;
+			this.journalRetries = 0;
+			for (const owner of [...this.staleOwners]) if (values[journalKey(owner)] === EMPTY_JOURNAL) this.staleOwners.delete(owner);
 			this.closeIdlePort();
 		}, (err) => {
 			this.writesOut--;
-			// what the journal holds in storage is not known now: written again
-			// with the next change
+			// what the journal holds in storage is not known now: written
+			// again a moment later (an Undo must reach storage even when
+			// nothing else changes), and with the next change
 			this.journalJson = "";
+			if (!this.unmounted && this.journalRetries < 3) {
+				this.journalRetries++;
+				setTimeout(() => { if (!this.unmounted) this.saveJournal(); }, 1000);
+			}
 			throw err;
 		});
 	}
@@ -1647,7 +1670,19 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		return done;
 	}
 	// Undo of the delete batch `key` (the newest when left out)
+	// The background hears of it on the port first: when the page closes
+	// before the write that empties the journal lands, it still knows these
+	// are not to be applied.
 	undoDelete(key? : number) {
+		const groups = this.pending.groups;
+		const batch = key === undefined ? groups[groups.length - 1] : groups.find((g) => g.key === key);
+		if (batch && this.journalPort) {
+			try {
+				this.journalPort.postMessage({ withdraw: batch.items.map((item) => this.deleteToken(item)) });
+			} catch (e) {
+				console.error(e);
+			}
+		}
 		this.pending.undo(key);
 	}
 	// The Undo notices on screen, oldest first: a batch of deletes each, a

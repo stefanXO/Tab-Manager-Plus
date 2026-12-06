@@ -15,8 +15,10 @@ node tools/close-check/check.mjs --repeat 30 --only "(action)"
 Each case makes the change and closes the page in the same script, then reads `storage.local`: the
 change must be stored within 3 s. In the own tab, `popup.html?popup` in a tab, the pop-out window and the
 toolbar button's real popup; plus Undo, the countdown ending with the page open, the background applying
-a journal alone, and the service worker stopped during the countdown. Prints passes/N per case, exits 1
+a journal alone, the service worker stopped during the countdown, a name typed then a colour picked at
+once, Undo followed by a close before the journal is emptied (the page's writes held back), a delete
+taken back on the port, and a journal no port owns applied after the background restarts. Prints passes/N per case, exits 1
 on any failure. Headless Chrome for Testing with a fresh temporary profile (as `tools/drag-check`).
 
 Firefox: `node tools/firefox-check/run.mjs --headless --skip-upgrade --only F14 --repeat 30` runs the same
-cases there (F14, F14w-*, F14t, F14r).
+cases there (F14, F14w-*, F14t, F14u, F14r).

@@ -240,6 +240,68 @@ try {
 			return null
 		}})
 
+	// Undo, then the page closes before the write that empties the journal
+	// lands (Firefox may drop it): the background was told on the port, the
+	// saved window stays. The page's storage writes are held back here.
+	cases.push({name: 'Undo, then close before the journal is emptied: the window stays (tab)', mode: 'tab', keep: true,
+		change: `document.querySelector('#session-s2 .tabaction.delete').click()`,
+		after: async (p) => {
+			await p.waitForSelector('.notice.undo', {timeout: 3000})
+			await sleep(300)
+			const before = await api(async () => { const st = await chrome.storage.local.get(null); return Object.keys(st).filter((k) => k.startsWith('pendingWrites:') && st[k].deletes.length).length })
+			if (before !== 1) return 'journal with the delete not stored: ' + before
+			await p.evaluate(() => { chrome.storage.local.set = () => new Promise(() => {}) })
+			await p.keyboard.down('Control'); await p.keyboard.press('z'); await p.keyboard.up('Control')
+			await sleep(100)
+			await p.close()
+			await sleep(2500)
+			const st = await api(async () => chrome.storage.local.get(null))
+			const left = Object.keys(st).filter((k) => k.startsWith('pendingWrites:'))
+			if (!st.sessions.s2) return 'Taxes deleted after Undo'
+			return left.length ? 'journal left: ' + left : null
+		}})
+	cases.push({name: 'the background skips a delete taken back on the port', direct: true, run: async () => {
+		await fixture()
+		const left = await api(async () => {
+			const owner = 'check' + Math.random().toString(36).slice(2)
+			const port = chrome.runtime.connect({name: 'pending-writes:' + owner})
+			await chrome.storage.local.set({['pendingWrites:' + owner]: {deletes: [{id: 's2', name: 'Taxes', tabs: 3, token: 'tk-' + owner}], edits: [], at: Date.now()}})
+			port.postMessage({withdraw: ['tk-' + owner]})
+			await new Promise((r) => setTimeout(r, 200))
+			port.disconnect()
+			for (let i = 0; i < 30; i++) {
+				await new Promise((r) => setTimeout(r, 100))
+				const st = await chrome.storage.local.get(null)
+				if (!st['pendingWrites:' + owner]) return Object.keys(st.sessions).join()
+			}
+			return 'journal not removed'
+		})
+		return left === 's1,s2' ? null : 'got ' + left
+	}})
+	// a journal the background never heard close (left while it was not
+	// running): applied a moment after the background starts again
+	cases.push({name: 'a journal no port owns is applied after the background restarts', direct: true, run: async () => {
+		await fixture()
+		const owner = 'orphan' + Math.random().toString(36).slice(2)
+		await api(async (owner) => chrome.storage.local.set({['pendingWrites:' + owner]: {deletes: [{id: 's2', name: 'Taxes', tabs: 3}], edits: [], at: Date.now()}}), owner)
+		const cdp = await ctl.createCDPSession()
+		const versions = []
+		cdp.on('ServiceWorker.workerVersionUpdated', (e) => versions.push(...e.versions))
+		await cdp.send('ServiceWorker.enable')
+		await sleep(300)
+		for (const v of versions.filter((v) => v.scriptURL.startsWith(ext) && v.runningStatus === 'running')) await cdp.send('ServiceWorker.stopWorker', {versionId: v.versionId})
+		await sleep(1000)
+		await cdp.detach()
+		// wakes the background
+		await api(async () => { try { await chrome.runtime.sendMessage({ping: true}) } catch {} })
+		for (let i = 0; i < 30; i++) {
+			await sleep(500)
+			const st = await api(async () => chrome.storage.local.get(null))
+			if (!st['pendingWrites:' + owner] && !st.sessions.s2) return null
+		}
+		return 'not applied 15 s after the background started'
+	}})
+
 	for (const c of cases) {
 		if (only && !c.name.includes(only)) continue
 		let pass = 0

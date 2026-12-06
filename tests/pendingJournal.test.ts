@@ -6,7 +6,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { settleJournals, readJournal, applyEdits, journalKey, isJournalKey, ownerOfPort, isEmptyJournal, PORT_PREFIX, EMPTY_JOURNAL } from "../src/popup/pendingJournal.ts";
+import { settleJournals, readJournal, applyEdits, journalKey, isJournalKey, ownerOfPort, isEmptyJournal, PORT_PREFIX, EMPTY_JOURNAL, JOURNAL_MAX_AGE } from "../src/popup/pendingJournal.ts";
 import { PendingDeletes } from "../src/popup/pendingDelete.ts";
 
 const tab = (index : number, url : string) => ({ index, url, title: url });
@@ -39,10 +39,15 @@ describe("readJournal", () => {
 	test("keeps what can be applied, drops the rest", () => {
 		const j = readJournal({
 			deletes: [{ id: "a", name: "A", tabs: 3, urls: ["u"] }, { id: "b", name: "B", tabs: 1, indexes: [1], urls: ["https://b/1"] },
-				{ id: "" }, { id: "c", indexes: [-1] }, { id: "d", indexes: [0], urls: ["x", "y"] }, null, "x"],
+				{ id: "" }, { id: "c", indexes: [-1] }, { id: "d", indexes: [0], urls: ["x", "y"] }, { id: "e", name: "E", tabs: 2, urls: ["u", 5] },
+				{ id: "f", name: "F", tabs: 1, urls: "u" }, { id: "g", name: "G", tabs: 1, token: "t1" }, null, "x"],
+			at: 1234,
 			edits: [{ id: "a", name: "New", color: "color3", customName: true }, { id: "a", name: 5 }, {}]
 		});
-		assert.deepEqual(j.deletes, [{ id: "a", name: "A", tabs: 3, urls: ["u"] }, { id: "b", name: "B", tabs: 1, indexes: [1], urls: ["https://b/1"] }, { id: "d", name: "", tabs: 0, indexes: [0] }]);
+		// a delete whose addresses cannot be read is dropped: without them it
+		// would take whatever tabs are there now
+		assert.deepEqual(j.deletes, [{ id: "a", name: "A", tabs: 3, urls: ["u"] }, { id: "b", name: "B", tabs: 1, indexes: [1], urls: ["https://b/1"] }, { id: "g", name: "G", tabs: 1, token: "t1" }]);
+		assert.equal(j.at, 1234);
 		assert.deepEqual(j.edits, [{ id: "a", name: "New", color: "color3", customName: true }]);
 	});
 	test("anything else is an empty journal", () => {
@@ -118,6 +123,36 @@ describe("settleJournals", () => {
 		const j = { deletes: [{ id: "zz", name: "zz", tabs: 1 }], edits: [] };
 		assert.deepEqual(settleJournals({ ...storage(), [journalKey("p1")]: j }, gone("p1"), 50), { set: {}, remove: [journalKey("p1")] });
 		assert.deepEqual(settleJournals({ [journalKey("p1")]: j }, gone("p1"), 50), { set: {}, remove: [journalKey("p1")] });
+	});
+	test("a delete the page took back (Undo) before it closed is not applied", () => {
+		const all = { ...storage(), [journalKey("p1")]: { deletes: [
+			{ id: "a", name: "a", tabs: 3, urls: ["https://a/1", "https://a/2", "https://a/3"], token: "undone" },
+			{ id: "b", name: "b", tabs: 1, indexes: [2], urls: ["https://b/2"], token: "kept" }], edits: [] } };
+		const r = settleJournals(all, gone("p1"), 50, new Set(["undone"]))!;
+		const sessions = r.set.sessions as any;
+		assert.deepEqual(Object.keys(sessions), ["a", "b"]);
+		assert.deepEqual(urls(sessions.b), ["https://b/1", "https://b/1"]);
+		assert.deepEqual(r.remove, [journalKey("p1")]);
+	});
+	test("a journal older than JOURNAL_MAX_AGE is removed, not applied", () => {
+		const now = 10 * JOURNAL_MAX_AGE;
+		const all = { ...storage(),
+			[journalKey("old")]: { deletes: [{ id: "a", name: "a", tabs: 3, urls: ["https://a/1", "https://a/2", "https://a/3"] }], edits: [{ id: "b", name: "Old", color: "c", customName: true }], at: now - JOURNAL_MAX_AGE - 1 },
+			[journalKey("new")]: { deletes: [], edits: [{ id: "b", name: "New", color: "c", customName: true }], at: now - 1000 } };
+		const r = settleJournals(all, gone("old", "new"), now)!;
+		const sessions = r.set.sessions as any;
+		assert.ok(sessions.a, "the old delete is not applied");
+		assert.equal(sessions.b.name, "New");
+		assert.deepEqual(r.remove.sort(), [journalKey("new"), journalKey("old")]);
+	});
+	test("the same saved tab pending in two gone pages goes once", () => {
+		const all = storage();
+		(all.sessions as any).b = saved("b", ["https://dup", "https://dup", "https://x"]);
+		const d = { id: "b", name: "b", tabs: 1, indexes: [1], urls: ["https://dup"] };
+		all[journalKey("p1")] = { deletes: [{ ...d, token: "t1" }], edits: [] };
+		all[journalKey("p2")] = { deletes: [{ ...d, token: "t2" }], edits: [] };
+		const r = settleJournals(all, gone("p1", "p2"), 50)!;
+		assert.deepEqual(urls((r.set.sessions as any).b), ["https://dup", "https://x"]);
 	});
 	test("never changes what it is given", () => {
 		const all = { ...storage(), [journalKey("p1")]: { deletes: [{ id: "b", name: "b", tabs: 1, indexes: [1] }], edits: [{ id: "a", name: "X", color: "c", customName: true }] } };

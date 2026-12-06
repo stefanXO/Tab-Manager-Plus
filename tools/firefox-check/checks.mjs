@@ -517,6 +517,22 @@ export function checks(ctx) {
 		expect(st.s2, ['Lima', 'November'], 'Taxes after the close')
 		return 'Mike gone, Lima and November kept'
 	})
+	add('F14u', 'Delete a saved window, Undo, and close the own tab at once: the saved window stays', '3, 17', async () => {
+		await fixture()
+		const p = await openPopup('tab')
+		await waitIdle(p)
+		await p.click('#session-s2 .tabaction.delete')
+		await p.waitFor(`document.querySelector('.notice.undo .notice-undo') ? true : false`, 5000)
+		// the journal with the delete has landed
+		await sleep(300)
+		await closeNow(p, `document.querySelector('.notice.undo .notice-undo').click()`)
+		await sleep(3000)
+		const st = await savedTitles()
+		if (!st.s2) throw new Error('Taxes deleted after Undo: ' + JSON.stringify(Object.keys(st)))
+		const left = await h.api(`const all = await B.storage.local.get(null); return Object.keys(all).filter((k) => k.startsWith('pendingWrites:'))`)
+		expect(left, [], 'journals left')
+		return 'Taxes kept, no journal left'
+	})
 	add('F14r', 'Type a new name for a saved window and close the own tab at once (before the name is written): the name is kept', '3, 17', async () => {
 		await fixture()
 		const p = await openPopup('tab')
