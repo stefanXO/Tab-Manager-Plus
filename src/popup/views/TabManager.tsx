@@ -60,6 +60,9 @@ import {perfSpan} from "../perfSpan";
 
 // the header (hover text, a drop's result) clears after this long idle
 const HEADER_IDLE_MS = 15000;
+// how long a drag's token stays after a drop outside its page: the page that
+// took it claims the token right after the drop
+const DRAG_TOKEN_GRACE_MS = 2000;
 // the error after a drop from another Tab Manager page whose tabs could not be read
 const UNREADABLE_DROP = "Could not read the dragged tabs. Drag them again.";
 // the error after a drop of a drag no Tab Manager page here started (no token
@@ -554,12 +557,18 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private showAction(text : Pick<ITabManagerState, "topText" | "bottomText">) {
 		this.actionHeldUntil = Date.now() + INFO_MS;
 		this.actionText = { topText: text.topText, bottomText: text.bottomText };
+		this.showIdle(text, true);
+	}
+	// Header text that clears after the idle time unless something newer
+	// replaced it (no hold against hover text: Undo's "Moved ... back")
+	private showIdle(text : Pick<ITabManagerState, "topText" | "bottomText">, dirty = false) {
 		clearTimeout(this.state.resetTimeout);
 		const resetTimeout = setTimeout(() => {
 			if (this.state.topText !== text.topText || this.state.bottomText !== text.bottomText) return;
 			this.headerOnly(() => this.setState({ topText: "", bottomText: "" }));
 		}, HEADER_IDLE_MS);
-		this.setState({ ...text, dirty: true, resetTimeout });
+		if (dirty) this.setState({ ...text, dirty: true, resetTimeout });
+		else this.setState({ ...text, resetTimeout });
 	}
 	hoverIcon = (text : string, hold = false) => perfSpan("hoverIcon", () => {
 		if (Date.now() < this.actionHeldUntil && this.state.topText === this.actionText.topText && this.state.bottomText === this.actionText.bottomText) return;
@@ -1450,6 +1459,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// `dragged`: what the drop event carries (../dragPayload.ts); without it,
 	// what the popup remembers of the drag.
 	async dropSaved(sessionId : string, index : number | undefined, before : boolean, dragged? : TabDrag | null) {
+		// a drop the page took (its handlers stop it before the document's dragDone)
+		this.dropped = true;
 		const target = { sessionId, index, before };
 		if (dragged && !this.ownTabDrag() && !(await this.dropTrusted(dragged))) {
 			this.board.error(UNTRUSTED_DROP);
@@ -1536,7 +1547,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		if (nothing) this.board.info("Nothing to move back: the moved tabs were deleted or moved again since");
 		if (!done) return;
 		const names = done.restored.map((id) => this.storedName(done.stored, id));
-		this.setState({ ...undoneText(done.count, names) });
+		this.showIdle(undoneText(done.count, names));
 	}
 	// copies of the open tabs `tabs` added at `target` (../savedAdd.ts), in
 	// the order the popup lists the open windows
@@ -2730,7 +2741,11 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		if (e && e.type === "dragend") {
 			if (e === this.lastEnd) return;
 			this.lastEnd = e;
-			this.dragToken = null;
+			// dropped here (a drop of our own needs no token): the token goes now;
+			// otherwise a moment later: another Tab Manager page that took the
+			// drop may still be claiming it (the drag's dropEffect cannot be
+			// trusted to say where it went)
+			this.endDragToken(this.dropped);
 			// a drag that left the page from a refusing target and ended out
 			// there (another window, the desktop) says nothing
 			const end = e as DragEvent;
@@ -2783,6 +2798,23 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			console.error("Tab Manager: the drag's token could not be checked", err);
 			return false;
 		}
+	}
+	// The drag this page started ended: its kept token is removed (under the
+	// same lock as a claim), at once or after DRAG_TOKEN_GRACE_MS, and only
+	// while it is still that drag's. Not removed (this page closed first): it
+	// still runs out DRAG_TOKEN_MAX_MS after the drag started (../dragToken.ts).
+	private endDragToken(now : boolean) {
+		const token = this.dragToken;
+		this.dragToken = null;
+		if (!token) return;
+		const drop = () => {
+			navigator.locks.request(DRAG_TOKEN_KEY, async () => {
+				const stored = (await browser.storage.session.get(DRAG_TOKEN_KEY))[DRAG_TOKEN_KEY] as { token? : string } | undefined;
+				if (stored?.token === token) await browser.storage.session.remove(DRAG_TOKEN_KEY);
+			}).catch(() => {});
+		};
+		if (now) drop();
+		else setTimeout(drop, DRAG_TOKEN_GRACE_MS);
 	}
 	// this page remembers a tab drag of its own
 	private ownTabDrag() : boolean {
@@ -2882,6 +2914,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// Dropped on the open tab `id`. `dragged`: what the drop event carries
 	// (../dragPayload.ts); without it, what the popup remembers of the drag.
 	async drop(id : number, before : boolean, dragged? : TabDrag | null) {
+		// a drop the page took (its handlers stop it before the document's dragDone)
+		this.dropped = true;
 		// a saved window card is no tab (open tabs and windows take no drop from it)
 		if (this.draggingSession && !dragged) return;
 		// another Tab Manager page's drag whose data could not be read
@@ -2912,6 +2946,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		await this.moveOpen(tabs, asked, tab.windowId, tab.index + (before ? 0 : 1));
 	}
 	async dropWindow(windowId : number, dragged? : TabDrag | null) {
+		// a drop the page took (its handlers stop it before the document's dragDone)
+		this.dropped = true;
 		if (this.draggingSession && !dragged) return;
 		// another Tab Manager page's drag whose data could not be read
 		if (!dragged && !this.ownTabDrag()) {

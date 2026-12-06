@@ -726,6 +726,25 @@ try {
 			const kept = await p.evaluate(() => chrome.storage.session.get('dragToken').then((x) => x.dragToken ?? null))
 			return {got: [moved, kept], want: [['Delta', 'Alpha', 'Echo', 'Foxtrot'], null]}
 		}, false)
+		// A drag that ends in its own page, or is let go where nothing takes
+		// it, leaves no token behind: none another page could take later.
+		const keptToken = (page) => page.evaluate(() => chrome.storage.session.get('dragToken').then((x) => x.dragToken ?? null))
+		check('saved tab -> saved tab in the same page: no token kept after the drag', async () => {
+			await fixture(layout)
+			const p = await openPopup()
+			await drag(p, savedSel('Kilo'), {selector: savedSel('India'), fx: 0.1, fy: 0.1})
+			const moved = await settle(savedTitles, {s1: ['Hotel', 'Kilo', 'India', 'Juliett'], s2: ['Lima', 'Mike', 'November']})
+			await new Promise((r) => setTimeout(r, 500))
+			return {got: [moved, await keptToken(p)], want: [{s1: ['Hotel', 'Kilo', 'India', 'Juliett'], s2: ['Lima', 'Mike', 'November']}, null]}
+		}, false)
+		check('open tab drag let go outside the page: no token kept 2 s after the drag', async () => {
+			await fixture(layout)
+			const p = await openPopup()
+			await drag(p, tabSel('Alpha'), {selector: tabSel('Echo'), fx: 0.1, fy: 0.1}, p, {cancel: true})
+			// gone after the short wait a drop in another page gets to claim it
+			await new Promise((r) => setTimeout(r, 2500))
+			return {got: await keptToken(p), want: null}
+		}, false)
 		// unreadable data on an open tab: said too, as on a saved tab
 		check('open tab -> open tab in another Tab Manager page, data unreadable: an error notice', async () => {
 			const [w1, w2] = await fixture(layout)
@@ -1229,6 +1248,10 @@ try {
 			await drag(p, savedSel('November'), '#session-s1 h3.windowTitle')
 			const header = () => p.evaluate(() => document.querySelector('input.tabtitle').value)
 			await settle(async () => /^Moved/.test(await header()), true)
+			// the pointer off every tile (no mouseover may bring hover text and its own clear)
+			const cdp = await p.createCDPSession()
+			await cdp.send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: 2, y: 2})
+			await cdp.detach()
 			await withMod(p, 'KeyZ')
 			const undone = await settle(async () => / back$/.test(await header()), true)
 			await new Promise((r) => setTimeout(r, 16500))

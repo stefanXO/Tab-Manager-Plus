@@ -37,7 +37,7 @@ stacked Undo notices (a move that empties "Taxes", then "Reading" deleted) it ta
 first, then the move, and storage is as before; Ctrl+Z held down (auto-repeat) takes back only the newest of
 the two; a delete followed by an emptying move keeps both
 notices, and the older notice's Undo button still takes back its delete; after Ctrl+Z replaces a
-drop's "Moved ..." header message, hovering a tile shows its title at once, inside the message's 5 s hold; Undo's own header text clears after the 15 s idle time.
+drop's "Moved ..." header message, hovering a tile shows its title at once, inside the message's 5 s hold; Undo's own header text clears after the 15 s idle time (the pointer moved off every tile first, so no hover brings its own clear).
 
 Thirty-four more checks (`--only "drops "`, own tab, Blocks and List) are the drops of Round 3 (patch drops3) and the rule of
 Round 4 that selected tabs are always shown: a search, a Ctrl+click on a tab it fades (Bravo) and "Hide non-matching tabs"
@@ -161,6 +161,8 @@ real popup (List), ** only in one of them:
 | replayed token with other tabs -> open tab in another Tab Manager page | | a legit drop of Alpha, then a drag of Bravo carrying Alpha's token with the kept token put back (as if its page closed before the token was used): Bravo stays, one error notice |
 | saved tab -> saved tab in another Tab Manager page, its saved window reordered meanwhile | | during the drag, storage swaps India and Juliett (as another page would): the dragged index now names Juliett, whose address differs, so nothing moves, one error notice |
 | open tab -> open tab in another Tab Manager page: the token is used up | | after the drop, storage.session keeps no token |
+| saved tab -> saved tab in the same page: no token kept after the drag | | a drop in the page the drag started in removes the drag's token from storage.session at its dragend |
+| open tab drag let go outside the page: no token kept 2 s after the drag | | a drag dropped nowhere (or in another page, which claims it first) leaves no token after the 2 s grace |
 | open tab -> open tab in another Tab Manager page, data unreadable | | the open tab payload does not decode: nothing moves, one error notice |
 | saved tab -> saved tab in another Tab Manager page whose search hides it | | "Hide non-matching tabs" and a search for Mike in the receiving page hide India there: India still moves before Mike, no notice (before, "the dragged saved tab is gone") |
 | saved tab -> saved tab in another Tab Manager page, data unreadable | | the drop carries a payload that does not decode: nothing moves and the receiving page shows one error notice (before, nothing was said) |
