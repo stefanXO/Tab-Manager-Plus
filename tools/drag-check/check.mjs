@@ -632,6 +632,63 @@ try {
 			const want = [['Alpha', 'Bravo', 'Charlie'], ['Delta', 'Echo', 'Foxtrot'], 1]
 			return {got: [await titlesOf(w1), await titlesOf(w2), (await errorsIn(other)).length], want}
 		}, false)
+		// a token that is not the one kept: no drop on an open window or a saved card either
+		const wrongToken = (data) => ({...data, items: data.items.map((i) => /x-tab-manager-drag-token/.test(i.mimeType) ? {...i, data: 'not-the-token'} : i)})
+		check('wrong token: open tab -> open window in another Tab Manager page: nothing moves', async () => {
+			const [w1, w2] = await fixture(layout)
+			const p = await openPopup()
+			const other = await openPopup()
+			await p.bringToFront()
+			await drag(p, tabSel('Alpha'), {selector: '#window-' + w2, fx: 0.97, fy: 0.97}, other, {mapData: wrongToken})
+			await new Promise((r) => setTimeout(r, 800))
+			const want = [['Alpha', 'Bravo', 'Charlie'], ['Delta', 'Echo', 'Foxtrot'], 1]
+			return {got: [await titlesOf(w1), await titlesOf(w2), (await errorsIn(other)).length], want}
+		}, false)
+		check('wrong token: saved tab -> saved card in another Tab Manager page: nothing moves', async () => {
+			await fixture(layout)
+			const p = await openPopup()
+			const other = await openPopup()
+			await p.bringToFront()
+			await drag(p, savedSel('India'), '#session-s2 h3.windowTitle', other, {mapData: wrongToken})
+			await new Promise((r) => setTimeout(r, 800))
+			const want = [{s1: ['Hotel', 'India', 'Juliett', 'Kilo'], s2: ['Lima', 'Mike', 'November']}, 1]
+			return {got: [await savedTitles(), (await errorsIn(other)).length], want}
+		}, false)
+		// A token a page saw on an earlier drop (a web page the drag was dropped
+		// on reads it), replayed while it is still kept (the page that started
+		// the drag closed before it went), with other tabs: nothing moves.
+		check('replayed token with other tabs -> open tab in another Tab Manager page: nothing moves', async () => {
+			const [w1, w2] = await fixture(layout)
+			const p = await openPopup()
+			const other = await openPopup()
+			await p.bringToFront()
+			const kept = () => p.evaluate(() => chrome.storage.session.get('dragToken').then((x) => x.dragToken))
+			let record
+			const first = await drag(p, tabSel('Alpha'), {selector: tabSel('Echo'), fx: 0.1, fy: 0.1}, other, {afterStart: async () => { await new Promise((r) => setTimeout(r, 100)); record = await kept() }})
+			await settle(() => titlesOf(w2), ['Delta', 'Alpha', 'Echo', 'Foxtrot'])
+			const token = first.items.find((i) => /x-tab-manager-drag-token/.test(i.mimeType)).data
+			const replay = (data) => ({...data, items: data.items.map((i) => /x-tab-manager-drag-token/.test(i.mimeType) ? {...i, data: token} : i)})
+			await p.bringToFront()
+			await drag(p, tabSel('Bravo'), {selector: tabSel('Echo'), fx: 0.1, fy: 0.1}, other, {mapData: replay, afterStart: async () => {
+				await new Promise((r) => setTimeout(r, 100))
+				await p.evaluate((r) => chrome.storage.session.set({dragToken: r}), record)
+			}})
+			await new Promise((r) => setTimeout(r, 800))
+			const want = [['Bravo', 'Charlie'], ['Delta', 'Alpha', 'Echo', 'Foxtrot'], 1]
+			return {got: [await titlesOf(w1), await titlesOf(w2), (await errorsIn(other)).length], want, extra: {record}}
+		}, false)
+		// unreadable data on an open tab: said too, as on a saved tab
+		check('open tab -> open tab in another Tab Manager page, data unreadable: an error notice', async () => {
+			const [w1, w2] = await fixture(layout)
+			const p = await openPopup()
+			const other = await openPopup()
+			await p.bringToFront()
+			const garble = (data) => ({...data, items: data.items.map((i) => /x-tab-manager-open-tab/.test(i.mimeType) ? {...i, data: 'not a payload'} : i)})
+			await drag(p, tabSel('Alpha'), {selector: tabSel('Echo'), fx: 0.1, fy: 0.1}, other, {mapData: garble})
+			await new Promise((r) => setTimeout(r, 800))
+			const want = [['Alpha', 'Bravo', 'Charlie'], ['Delta', 'Echo', 'Foxtrot'], 1]
+			return {got: [await titlesOf(w1), await titlesOf(w2), (await errorsIn(other)).length], want}
+		}, false)
 		// A drag from another Tab Manager page is taken on trust (its data can
 		// be read only on the drop). When that data turns out unreadable, the
 		// drop says so instead of doing nothing without a word.
