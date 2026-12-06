@@ -6,7 +6,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { settleJournals, readJournal, applyEdits, journalKey, isJournalKey, ownerOfPort, isEmptyJournal, PORT_PREFIX, EMPTY_JOURNAL, JOURNAL_MAX_AGE } from "../src/popup/pendingJournal.ts";
+import { settleJournals, readJournal, applyEdits, journalKey, isJournalKey, ownerOfPort, isEmptyJournal, PORT_PREFIX, EMPTY_JOURNAL } from "../src/popup/pendingJournal.ts";
 import { PendingDeletes } from "../src/popup/pendingDelete.ts";
 
 const tab = (index : number, url : string) => ({ index, url, title: url });
@@ -134,16 +134,23 @@ describe("settleJournals", () => {
 		assert.deepEqual(urls(sessions.b), ["https://b/1", "https://b/1"]);
 		assert.deepEqual(r.remove, [journalKey("p1")]);
 	});
-	test("a journal older than JOURNAL_MAX_AGE is removed, not applied", () => {
-		const now = 10 * JOURNAL_MAX_AGE;
+	test("a journal of a browser that was closed for days is still applied (nothing could change meanwhile)", () => {
+		const now = 30 * 24 * 60 * 60 * 1000;
 		const all = { ...storage(),
-			[journalKey("old")]: { deletes: [{ id: "a", name: "a", tabs: 3, urls: ["https://a/1", "https://a/2", "https://a/3"] }], edits: [{ id: "b", name: "Old", color: "c", customName: true }], at: now - JOURNAL_MAX_AGE - 1 },
-			[journalKey("new")]: { deletes: [], edits: [{ id: "b", name: "New", color: "c", customName: true }], at: now - 1000 } };
-		const r = settleJournals(all, gone("old", "new"), now)!;
+			[journalKey("old")]: { deletes: [{ id: "a", name: "a", tabs: 3, urls: ["https://a/1", "https://a/2", "https://a/3"] }], edits: [{ id: "b", name: "Old", color: "c", customName: true }], at: 1000 } };
+		const r = settleJournals(all, gone("old"), now)!;
 		const sessions = r.set.sessions as any;
-		assert.ok(sessions.a, "the old delete is not applied");
-		assert.equal(sessions.b.name, "New");
-		assert.deepEqual(r.remove.sort(), [journalKey("new"), journalKey("old")]);
+		assert.ok(!sessions.a, "the delete is applied");
+		assert.equal(sessions.b.name, "Old");
+	});
+	test("tabs pending in two gone pages go once each, never a look-alike the user kept", () => {
+		const all = storage();
+		(all.sessions as any).b = saved("b", ["https://dup", "https://y", "https://dup"]);
+		all[journalKey("p1")] = { deletes: [{ id: "b", name: "b", tabs: 1, indexes: [0], urls: ["https://dup"], token: "t1" }], edits: [] };
+		all[journalKey("p2")] = { deletes: [{ id: "b", name: "b", tabs: 2, indexes: [0, 1], urls: ["https://dup", "https://y"], token: "t2" }], edits: [] };
+		const r = settleJournals(all, gone("p1", "p2"), 50)!;
+		const b = (r.set.sessions as any).b;
+		assert.deepEqual(b.tabs.map((t : any) => [t.index, t.url]), [[2, "https://dup"]]);
 	});
 	test("the same saved tab pending in two gone pages goes once", () => {
 		const all = storage();

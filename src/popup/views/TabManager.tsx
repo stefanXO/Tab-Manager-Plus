@@ -172,6 +172,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private readonly staleOwners = new Set<string>();
 	// refused journal writes in a row (tried again a moment later, a few times)
 	private journalRetries = 0;
+	// wait before the next port when the last one closed right away (the
+	// background cannot be reached): 0, then 1 s doubling up to 30 s
+	private reconnectDelay = 0;
 	// a token per pending delete, named on the port when an Undo takes it back
 	private readonly deleteTokens = new WeakMap<PendingItem, string>();
 	// names typed on the name screen whose write waits (key: saved window id)
@@ -1146,13 +1149,19 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.journalJson = EMPTY_JSON;
 		try {
 			const port = browser.runtime.connect({ name: PORT_PREFIX + owner });
+			const opened = Date.now();
 			this.journalPort = port;
 			// the background went away (a service worker that was stopped):
-			// a new port, under a new owner, if anything is still waiting
+			// a new port, under a new owner, if anything is still waiting. A
+			// port that closed at once is not opened again at once (no loop
+			// of ports and writes while the background cannot be reached).
 			port.onDisconnect.addListener(() => {
 				if (this.journalPort !== port) return;
 				this.journalPort = null;
-				if (!this.unmounted) this.saveJournal();
+				if (this.unmounted) return;
+				this.reconnectDelay = Date.now() - opened < 1000 ? Math.min(Math.max(1000, this.reconnectDelay * 2), 30000) : 0;
+				if (this.reconnectDelay === 0) this.saveJournal();
+				else setTimeout(() => { if (!this.unmounted && !this.journalPort) this.saveJournal(); }, this.reconnectDelay);
 			});
 		} catch (e) {
 			console.error(e);

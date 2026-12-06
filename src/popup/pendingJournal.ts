@@ -30,11 +30,6 @@ import { stampUpdated } from "./savedUpdated.ts";
 export const JOURNAL_PREFIX = "pendingWrites:";
 // name of the port a page keeps open while its journal holds something
 export const PORT_PREFIX = "pending-writes:";
-// A journal last written longer ago than this is removed without being
-// applied: it was missed (the background never heard the page close) and
-// what it holds may undo what the user did since.
-export const JOURNAL_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
-
 // a pending delete as the journal holds it: `token` names it on the port, so
 // that an Undo can take it back there (see the background's settle)
 export interface JournalDelete extends PendingItem {
@@ -136,6 +131,34 @@ export function applyEdits<T extends SavedLike>(stored : Record<string, T>, edit
 	return out;
 }
 
+// The deletes of several journals as one per saved window: a whole window
+// once (the first), the saved tabs of a window once each by index (the
+// first's address). Two pages that both hide a tab must not take it and then
+// a look-alike of it (the address fallback of withoutItems).
+export function mergeDeletes(deletes : readonly PendingItem[]) : PendingItem[] {
+	const out : PendingItem[] = [];
+	for (const d of deletes) {
+		const at = out.findIndex((o) => o.id === d.id && (o.indexes === undefined) === (d.indexes === undefined));
+		if (at < 0) {
+			out.push({ ...d, indexes: d.indexes?.slice(), urls: d.urls?.slice() });
+			if (out[out.length - 1].indexes === undefined) delete out[out.length - 1].indexes;
+			if (out[out.length - 1].urls === undefined) delete out[out.length - 1].urls;
+			continue;
+		}
+		if (d.indexes === undefined) continue;
+		const o = out[at];
+		const pairs = new Map<number, string | undefined>();
+		o.indexes!.forEach((index, i) => pairs.set(index, o.urls?.[i]));
+		d.indexes.forEach((index, i) => { if (!pairs.has(index)) pairs.set(index, d.urls?.[i]); });
+		const sorted = [...pairs.entries()].sort((x, y) => x[0] - y[0]);
+		o.indexes = sorted.map(([index]) => index);
+		if (sorted.every(([, url]) => url !== undefined)) o.urls = sorted.map(([, url]) => url as string);
+		else delete o.urls;
+		o.tabs = o.indexes.length;
+	}
+	return out;
+}
+
 export interface Settled {
 	// one storage.local.set: the saved windows (when they change) and the
 	// applied journals, emptied
@@ -150,13 +173,13 @@ export interface Settled {
 // after. The tabs that the deletes of the journals still alive (another page
 // counting down) hide stay for their own Undo (withoutItems' `keep`). The
 // deletes whose token is in `withdrawn` were taken back (Undo) before the page
-// closed and are not applied; a journal older than JOURNAL_MAX_AGE is not
-// applied either. The same delete in several journals goes once. Null when no
-// gone owner left a journal.
+// closed and are not applied. A saved tab pending in several journals goes
+// once (mergeDeletes). Null when no gone owner left a journal. A journal is
+// applied however old it is: the background looks for left ones every time
+// it starts, so its age is the time the browser was not running.
 export function settleJournals(all : Record<string, unknown>, gone : (owner : string) => boolean, now : number, withdrawn : ReadonlySet<string> = new Set()) : Settled | null {
 	const dead : string[] = [];
 	const deletes : PendingItem[] = [];
-	const seen = new Set<string>();
 	const edits : JournalEdit[] = [];
 	const keep : PendingItem[] = [];
 	for (const key of Object.keys(all)) {
@@ -164,13 +187,9 @@ export function settleJournals(all : Record<string, unknown>, gone : (owner : st
 		const j = readJournal(all[key]);
 		if (gone(key.slice(JOURNAL_PREFIX.length))) {
 			dead.push(key);
-			if (j.at !== undefined && now - j.at > JOURNAL_MAX_AGE) continue;
 			for (const d of j.deletes) {
 				if (d.token !== undefined && withdrawn.has(d.token)) continue;
 				const { token, ...item } = d;
-				const same = JSON.stringify([item.id, item.indexes, item.urls]);
-				if (seen.has(same)) continue;
-				seen.add(same);
 				deletes.push(item);
 			}
 			edits.push(...j.edits);
@@ -185,7 +204,7 @@ export function settleJournals(all : Record<string, unknown>, gone : (owner : st
 		const stored = sessions as Record<string, SavedLike>;
 		const edited = applyEdits(stored, edits);
 		// only deletes of saved windows that are there to take them
-		const mine = deletes.filter((d) => isSaved(edited[d.id]));
+		const mine = mergeDeletes(deletes).filter((d) => isSaved(edited[d.id]));
 		const next = mine.length ? stampUpdated(edited, withoutItems(edited, mine, keep), now) : edited;
 		if (JSON.stringify(next) !== JSON.stringify(stored)) set.sessions = next;
 	}
