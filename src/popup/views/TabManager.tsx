@@ -1686,9 +1686,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// flush may have written one whose queued write had not started.
 	async commitDeletes(items : PendingItem[], sync : boolean) {
 		const change = (stored : Record<string, ISavedSession>) => {
-			// (not the ones the background applied meanwhile: ../journalKeeper.ts)
-			const keeper = this.keeper;
-			const mine = this.pending.claim(items).filter((item) => !keeper?.isApplied(keeper.tokenOf(item)));
+			const mine = this.pending.claim(items);
 			// the tabs another batch still hides stay for its own Undo, also
 			// when this one takes their whole window (../pendingDelete.ts)
 			const others = this.pending.hiding().filter((item) => !mine.includes(item));
@@ -1699,7 +1697,12 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// the changes queued before it (one on its way already went from the
 		// copy, so this one includes it). The ones queued build on it.
 		if (sync) await this.savedWrites.writeNow(change);
-		else await this.mutateSessions(change);
+		else {
+			// the ones the background applied meanwhile (a frozen page) are let
+			// go first (../journalKeeper.ts refresh): claim leaves them out
+			await this.keeper?.refresh();
+			await this.mutateSessions(change);
+		}
 	}
 	focusRoot() {
 		this.setState({

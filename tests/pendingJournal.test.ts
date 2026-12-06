@@ -143,14 +143,24 @@ describe("settleJournals", () => {
 		// the Undo is recorded with the write: it holds after a restart
 		assert.deepEqual(r.set[OUTCOMES_KEY], { undone: { o: "withdrawn", at: 50 }, kept: { o: "applied", at: 50 } });
 	});
-	test("a token the ledger has an outcome for is not applied again", () => {
-		const all = { ...storage(), [OUTCOMES_KEY]: { done: { o: "applied", at: 1 }, undone: { o: "withdrawn", at: 1 } },
+	test("the ledger: an Undo is never applied, applied saved tabs not again, an applied name or whole window again", () => {
+		const all = { ...storage(), [OUTCOMES_KEY]: { done: { o: "applied", at: 1 }, undone: { o: "withdrawn", at: 1 }, whole: { o: "applied", at: 1 } },
 			[journalKey("p1")]: { deletes: [
 				{ id: "a", name: "a", tabs: 3, urls: ["https://a/1", "https://a/2", "https://a/3"], token: "undone" },
 				{ id: "b", name: "b", tabs: 1, indexes: [2], urls: ["https://b/2"], token: "done" }],
-				edits: [{ id: "a", name: "Gone", color: "c", customName: true, token: "done" }] } };
-		assert.deepEqual(settleJournals(all, gone("p1"), 50), { set: {}, remove: [journalKey("p1")], applied: [] });
+				edits: [{ id: "a", name: "Named", color: "c", customName: true, token: "done" }] } };
+		const r = settleJournals(all, gone("p1"), 50)!;
+		const sessions = r.set.sessions as any;
+		assert.equal(sessions.a.name, "Named", "a late write took the name back: applied again");
+		assert.equal(sessions.a.tabs.length, 3, "the Undo holds");
+		assert.deepEqual(urls(sessions.b), urls((storage().sessions as any).b), "an applied saved tab is not taken again");
+		assert.ok(!(OUTCOMES_KEY in r.set), "the ledger already has them");
+		// a whole window back after a late write goes again
+		const again = { ...storage(), [OUTCOMES_KEY]: { whole: { o: "applied", at: 1 } },
+			[journalKey("p1")]: { deletes: [{ id: "a", name: "a", tabs: 3, urls: ["https://a/1", "https://a/2", "https://a/3"], token: "whole" }], edits: [] } };
+		assert.ok(!(settleJournals(again, gone("p1"), 50)!.set.sessions as any).a);
 	});
+
 	test("a live page's delete that the ledger has as applied or withdrawn keeps nothing back", () => {
 		const all = { ...storage(), [OUTCOMES_KEY]: { old: { o: "applied", at: 1 } },
 			[journalKey("dead")]: { deletes: [{ id: "a", name: "a", tabs: 3, urls: ["https://a/1", "https://a/2", "https://a/3"] }], edits: [] },

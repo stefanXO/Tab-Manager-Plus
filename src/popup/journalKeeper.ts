@@ -21,7 +21,8 @@
 // counts down.
 //
 // No browser APIs here (JournalKeeperApi): TabManager wires it up and
-// tests/journalKeeper.test.ts runs it against a fake browser.
+// tests/pendingWrites.test.ts runs it against a fake browser
+// (tests/fakeBrowser.ts).
 
 import { journalKey, portName, isEmptyJournal, EMPTY_JOURNAL, PING_KEY } from "./pendingJournal.ts";
 import type { JournalDelete, JournalEdit, Outcomes } from "./pendingJournal.ts";
@@ -103,9 +104,15 @@ export class JournalKeeper {
 		return token;
 	}
 
-	// whether the background applied `token` (the page must not write it again)
-	isApplied(token : string) : boolean {
-		return this.settled.has(token);
+	// Reads the ledger now (outcomes()): before the page writes deletes whose
+	// countdown ran out, in case the background applied them meanwhile (a
+	// frozen page wakes up; its countdown may run before the storage event)
+	async refresh() : Promise<void> {
+		try {
+			this.outcomes(await this.api.outcomes());
+		} catch (e) {
+			this.api.error(e);
+		}
 	}
 
 	// The journal entry a write takes along: none when storage has the
@@ -155,12 +162,16 @@ export class JournalKeeper {
 	}
 
 	// An Undo took back the deletes with these tokens: the background hears
-	// of it now (or on the next port), the journal loses them (save, through
-	// the caller's change)
+	// of it now, the journal loses them (save, through the caller's change).
+	// With no port open (the background stopped, or the page waits before the
+	// next port) one opens now: the journal may be empty after this Undo, so
+	// nothing else would open one, and the page may close before its write
+	// lands. open() sends the Undos the ledger does not have.
 	withdraw(tokens : readonly string[]) : void {
 		if (tokens.length === 0) return;
 		for (const t of tokens) this.withdrawals.add(t);
-		this.post(tokens);
+		if (this.port) this.post(tokens);
+		else if (!this.gone) this.open();
 	}
 
 	// The ledger changed (or was read): Undos it has are not sent any more;

@@ -113,18 +113,20 @@ class End {
 	other! : End;
 	open = true;
 	readonly name : string;
+	// how events reach this end's listeners (a frozen page defers them)
+	deliver : (fn : () => void) => void = (fn) => fn();
 	constructor(name : string) { this.name = name; }
 	postMessage(m : unknown) {
 		if (!this.open) throw new Error("Attempting to use a disconnected port object");
 		const to = this.other;
 		const copy = clone(m);
-		setImmediate(() => { if (to.open) to.onMessage.fire(copy); });
+		setImmediate(() => to.deliver(() => { if (to.open) to.onMessage.fire(copy); }));
 	}
 	disconnect() {
 		if (!this.open) return;
 		this.open = false;
 		const to = this.other;
-		setImmediate(() => { if (!to.open) return; to.open = false; to.onDisconnect.fire(); });
+		setImmediate(() => { if (!to.open) return; to.open = false; to.deliver(() => to.onDisconnect.fire()); });
 	}
 }
 
@@ -137,6 +139,7 @@ export class FakeBrowser {
 	errors : unknown[] = [];
 	// the background is there but closes every port at once (it cannot be reached)
 	unreachable = false;
+	private generation = 0;
 	// new ports reach the background only on releaseConnects() (null: at once)
 	heldConnects : (() => void)[] | null = null;
 	releaseConnects() {
@@ -157,11 +160,16 @@ export class FakeBrowser {
 	startBackground() {
 		this.queue = Promise.resolve();
 		const area = this.storage.area("bg");
+		// a stopped background's work that is still on its way goes nowhere
+		const gen = ++this.generation;
+		const alive = () => { if (gen !== this.generation) throw new Error("background stopped"); };
 		this.background = new PendingWritesBackground({
-			get: area.get, set: area.set, remove: area.remove,
-			ping: async (owner) => this.pages.some((p) => !p.frozen && p.keeper.answer({ pendingWritesOwner: owner }) !== undefined),
+			get: async (keys) => { alive(); return area.get(keys); },
+			set: async (values) => { alive(); return area.set(values); },
+			remove: async (keys) => { alive(); return area.remove(keys); },
+			ping: async (owner) => { await idle(); return this.pages.some((p) => !p.frozen && !p.closed && p.keeper.answer({ pendingWritesOwner: owner }) !== undefined); },
 			now: this.clock.now,
-			setTimeout: this.clock.setTimeout,
+			setTimeout: (fn, ms) => this.clock.setTimeout(() => { if (gen === this.generation) fn(); }, ms),
 			clearTimeout: this.clock.clearTimeout,
 			serialized: <T>(fn : () => Promise<T>) => {
 				const run = this.queue.then(fn, fn);
@@ -175,6 +183,7 @@ export class FakeBrowser {
 
 	// the background stops: its ports close, its memory and timers are gone
 	stopBackground() {
+		this.generation++;
 		this.background = null;
 		for (const e of this.bgPorts) e.disconnect();
 		this.bgPorts = [];
@@ -221,8 +230,10 @@ export class Page {
 	readonly pending : PendingDeletes;
 	readonly saved : SavedWrites<Saved>;
 	readonly typed = new Map<string, JournalEdit>();
+	// frozen: timers, storage events and port events wait (thaw runs them)
 	frozen = false;
 	closed = false;
+	private deferred : { kind : "timer" | "event" | "port", fn : () => void }[] = [];
 	private readonly area;
 	private readonly browser : FakeBrowser;
 	readonly who : string;
@@ -236,9 +247,13 @@ export class Page {
 			api: {
 				set: (values) => this.area.set(values),
 				outcomes: async () => readOutcomes((await this.area.get([OUTCOMES_KEY]))[OUTCOMES_KEY]),
-				connect: (name) => browser.connect(name) as unknown as KeeperPort,
+				connect: (name) => {
+					const end = browser.connect(name);
+					end.deliver = (fn) => this.run("port", fn);
+					return end as unknown as KeeperPort;
+				},
 				now: clock.now,
-				setTimeout: (fn, ms) => clock.setTimeout(() => { if (!this.frozen) fn(); }, ms),
+				setTimeout: (fn, ms) => clock.setTimeout(() => this.run("timer", fn), ms),
 				error: (e) => { browser.errors.push(e); }
 			},
 			current: () => ({
@@ -261,14 +276,14 @@ export class Page {
 		this.pending = new PendingDeletes({
 			commit: (items, sync) => {
 				const change = (stored : Record<string, Saved>) => {
-					const mine = this.pending.claim(items).filter((item) => !this.keeper.isApplied(this.keeper.tokenOf(item)));
+					const mine = this.pending.claim(items);
 					const others = this.pending.hiding().filter((item) => !mine.includes(item));
 					return mine.length ? withoutItems(stored, mine, others) : null;
 				};
-				return sync ? this.saved.writeNow(change) : this.saved.mutate(change);
+				return sync ? this.saved.writeNow(change) : this.keeper.refresh().then(() => this.saved.mutate(change));
 			},
 			onChange: () => this.keeper.save(),
-			timers: { now: clock.now, setTimeout: (fn, ms) => clock.setTimeout(() => { if (!this.frozen) fn(); }, ms) as never, clearTimeout: clock.clearTimeout as never }
+			timers: { now: clock.now, setTimeout: (fn, ms) => clock.setTimeout(() => this.run("timer", fn), ms) as never, clearTimeout: clock.clearTimeout as never }
 		});
 	}
 
@@ -276,8 +291,31 @@ export class Page {
 		await this.saved.sync();
 	}
 
+	// runs `fn` now, or when the page thaws; never once it is closed
+	run(kind : "timer" | "event" | "port", fn : () => void) {
+		if (this.closed) return;
+		if (this.frozen) this.deferred.push({ kind, fn });
+		else fn();
+	}
+
+	// The page runs again: what waited runs, `first` kind first (a countdown
+	// that ran out while frozen may run before the storage events). `lose`:
+	// the waiting storage events are lost.
+	thaw(first : "timer" | "event" | "port" = "event", lose : boolean | ("event" | "port")[] = false) {
+		const lost = lose === true ? ["event"] : lose || [];
+		this.frozen = false;
+		const waiting = this.deferred;
+		this.deferred = [];
+		const order = [...waiting.filter((d) => d.kind === first), ...waiting.filter((d) => d.kind !== first)];
+		// (the storage events are the ones lost; a port's close still comes)
+		for (const d of order) if (!(lost as string[]).includes(d.kind)) d.fn();
+	}
+
 	storageChanged(keys : string[]) {
-		if (this.closed || this.frozen) return;
+		this.run("event", () => this.onStorage(keys));
+	}
+
+	private onStorage(keys : string[]) {
 		if (keys.includes(OUTCOMES_KEY)) void this.area.get([OUTCOMES_KEY]).then((v) => this.keeper.outcomes(readOutcomes(v[OUTCOMES_KEY])));
 		if (keys.includes("sessions")) void this.saved.sync();
 	}
@@ -309,7 +347,14 @@ export class Page {
 	// now on are lost (Firefox drops the work of a page that is gone).
 	close(drop = false) {
 		if (drop) this.browser.storage.drop.add(this.who);
-		this.keeper.dispose();
+		// (no keeper.dispose(): componentWillUnmount does not run on unload)
+		// the name screen's pagehide write is queued, the deletes' starts now
+		for (const [id, e] of [...this.typed]) {
+			void this.saved.mutate((stored) => {
+				if (this.typed.get(id) === e) this.typed.delete(id);
+				return stored[id] ? { ...stored, [id]: { ...stored[id], name: e.name, color: e.color, customName: e.customName } } : null;
+			}).catch(() => {});
+		}
 		this.pending.flush(true);
 		this.closed = true;
 		this.frozen = true;

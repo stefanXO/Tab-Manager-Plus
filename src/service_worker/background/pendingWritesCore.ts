@@ -21,9 +21,19 @@
 // depends on and starts over when that changed; what remains is the time
 // between that re-read and the write (one storage call): a page's write of
 // the saved windows landing just then is overwritten, as between two pages.
+// Concretely: page A closes while live page B's own write (its countdown ran
+// out) lands between the re-read and the write here; B's deleted saved window
+// comes back, with no error. Two pages and one storage call of timing.
 // A journal is removed only when it is still what was applied; a page's write
 // landing between that check and the remove is lost (its tokens' outcomes
-// are recorded already, so nothing it held is applied twice).
+// are recorded already, so nothing it held is applied twice). A late write
+// that lands after the settle (a page's write from a copy without a name it
+// typed) is settled again on its storage change: names and whole saved
+// windows the ledger has as applied are applied again (pendingJournal.ts).
+//
+// Not handled here, as on master: two pages that each delete the same single
+// saved tab of a window holding two tabs with that address take both (the
+// address fallback of withoutItems).
 
 import { settleJournals, portOf, isJournalKey, readJournal, readOutcomes, recordOutcomes, JOURNAL_PREFIX, OUTCOMES_KEY } from "../../popup/pendingJournal.ts";
 import type { Journal } from "../../popup/pendingJournal.ts";

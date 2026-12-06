@@ -33,7 +33,7 @@ import { withoutItems } from "./pendingDelete.ts";
 import type { PendingItem } from "./pendingDelete.ts";
 import { stampUpdated } from "./savedUpdated.ts";
 
-// storage.local key of a journal: this prefix and the owner (one per port)
+// storage.local key of a journal: this prefix and the owner (one per page)
 export const JOURNAL_PREFIX = "pendingWrites:";
 // name of the port a page keeps open while its journal holds something:
 // this prefix, the owner, ":" and the port's number (epoch: 1 for the page's
@@ -44,7 +44,8 @@ export const OUTCOMES_KEY = "pendingOutcomes";
 // runtime message key the background asks an open page with: is the journal
 // of this owner yours? (only that page answers, true)
 export const PING_KEY = "pendingWritesOwner";
-// how many outcomes the ledger keeps (the newest)
+// how many outcomes the ledger keeps (the newest): about 30 KB when full,
+// written whole on every Undo the background hears of and every settle
 export const MAX_OUTCOMES = 500;
 
 // a pending delete as the journal holds it: `token` names it on the port (an
@@ -243,8 +244,14 @@ export interface Settled {
 // storage.local holds) that `dead` says are left by a page that is gone:
 // their edits and deletes applied to the saved windows and the ledger
 // (OUTCOMES_KEY) told so, in one write; the journals removed after. A token
-// that has an outcome already, or is in `withdrawn` (an Undo the background
-// heard of and has not recorded yet), is not applied again. The tabs that the
+// taken back (an Undo in the ledger, or in `withdrawn`: heard of and not
+// recorded yet) is never applied. One the ledger has as applied is applied
+// again when it can be, without harm: a name, a whole saved window (gone
+// already, or the same tabs again). A page's write that lands late, from a
+// copy without them (the name screen's write and the deletes' write of a
+// closing page are two writes), would otherwise take them back for good.
+// Saved tabs it applied are not taken again (by address that could take a
+// look-alike). The tabs that the
 // deletes of the journals still alive (another page counting down) hide stay
 // for their own Undo (withoutItems' `keep`). A saved tab pending in several
 // journals goes once (mergeDeletes). Null when no journal is dead. A journal
@@ -252,6 +259,7 @@ export interface Settled {
 // it starts, so its age is the time the browser was not running.
 export function settleJournals(all : Record<string, unknown>, dead : (owner : string, journal : Journal) => boolean, now : number, withdrawn : ReadonlySet<string> = new Set()) : Settled | null {
 	const ledger = readOutcomes(all[OUTCOMES_KEY]);
+	const undone = (token : string | undefined) => token !== undefined && (ledger[token]?.o === "withdrawn" || withdrawn.has(token));
 	const settled = (token : string | undefined) => token !== undefined && (token in ledger || withdrawn.has(token));
 	const remove : string[] = [];
 	const applied : string[] = [];
@@ -264,13 +272,13 @@ export function settleJournals(all : Record<string, unknown>, dead : (owner : st
 		if (dead(key.slice(JOURNAL_PREFIX.length), j)) {
 			remove.push(key);
 			for (const d of j.deletes) {
-				if (settled(d.token)) continue;
+				if (d.indexes === undefined ? undone(d.token) : settled(d.token)) continue;
 				const { token, ...item } = d;
 				deletes.push(item);
 				if (token !== undefined) applied.push(token);
 			}
 			for (const e of j.edits) {
-				if (settled(e.token)) continue;
+				if (undone(e.token)) continue;
 				const { token, ...edit } = e;
 				edits.push(edit);
 				if (token !== undefined) applied.push(token);

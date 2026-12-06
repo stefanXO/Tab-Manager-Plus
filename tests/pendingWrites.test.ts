@@ -145,8 +145,7 @@ describe("the faults of the two-writer design", () => {
 		b.startBackground();
 		await b.clock.advance(SWEEP_DELAY + 100);
 		assert.deepEqual(urls(b, "b"), ["https://x", "https://dup"], "applied once");
-		page.frozen = false;
-		page.storageChanged([OUTCOMES_KEY, "sessions"]);
+		page.thaw("event");
 		await b.clock.advance(UNDO_MS + 100);
 		assert.deepEqual(urls(b, "b"), ["https://x", "https://dup"], "the look-alike stays");
 		assert.equal(page.pending.items.length, 0);
@@ -184,5 +183,142 @@ describe("the faults of the two-writer design", () => {
 		assert.ok(b.storage.data[journalKey(other.keeper.owner)]);
 		await b.clock.advance(UNDO_MS);
 		assert.deepEqual(urls(b, "b"), ["https://dup", "https://dup"]);
+	});
+
+	test("a frozen page whose countdown runs out before the ledger reaches it does not delete again", async () => {
+		const { b, page } = await setup([["b", ["https://x", "https://dup", "https://dup"]]]);
+		page.delete("b", [1]);
+		await idle();
+		page.frozen = true;
+		b.stopBackground();
+		b.startBackground();
+		await b.clock.advance(SWEEP_DELAY + UNDO_MS);
+		assert.deepEqual(urls(b, "b"), ["https://x", "https://dup"], "applied once");
+		// it read the saved windows again (they are what it shows), not the
+		// ledger yet; its countdown runs first
+		await page.saved.sync();
+		page.thaw("timer", ["event", "port"]);
+		await b.clock.advance(100);
+		assert.deepEqual(urls(b, "b"), ["https://x", "https://dup"], "the look-alike stays");
+	});
+	test("a frozen page that missed the ledger change lets go of what was applied when its port opens again", async () => {
+		const { b, page } = await setup();
+		page.delete("a");
+		page.pending.hold(true);
+		await idle();
+		page.frozen = true;
+		b.stopBackground();
+		b.startBackground();
+		await b.clock.advance(SWEEP_DELAY + 100);
+		assert.equal(b.sessions.a, undefined, "applied by the background");
+		// its storage events are lost; the port's close (the stop) reaches it
+		page.thaw("event", true);
+		await b.clock.advance(100);
+		assert.equal(page.pending.items.length, 0, "no Undo notice for a delete that is done");
+	});
+});
+
+describe("review round 3", () => {
+	test("a late write that takes a typed name back is set right again (the name's own write is lost)", async () => {
+		const { b, page } = await setup();
+		page.delete("a");
+		page.type("b", "Receipts", "name1");
+		await idle();
+		let held : (() => void) | null = null;
+		b.storage.before = (op) => {
+			if (op.who !== page.who || op.op !== "set") return;
+			// the first write of the close (the deletes, from the copy) waits
+			// until the background applied the journal; the name's write is lost
+			if (!held) return new Promise<void>((ok) => { held = ok; });
+			return new Promise<void>(() => {});
+		};
+		page.close();
+		for (let i = 0; i < 20 && !b.storage.ops.some((o) => o.who === "bg" && o.op === "remove"); i++) await idle();
+		assert.equal(b.sessions.b.name, "Receipts", "applied by the background");
+		held!();
+		await b.clock.advance(200);
+		assert.equal(b.sessions.a, undefined);
+		assert.equal(b.sessions.b.name, "Receipts", "the name holds after the late write");
+		assert.deepEqual(journals(b), []);
+	});
+	test("an Undo while the port is down and the journal empty reaches the background (the page closes before its write lands)", async () => {
+		const { b, page } = await setup();
+		page.delete("a");
+		await idle();
+		// the background stops within 1 s of the port opening: the page waits before the next port
+		b.stopBackground();
+		b.startBackground();
+		await idle();
+		assert.equal((page.keeper as unknown as { port : unknown }).port, null, "port down");
+		b.storage.drop.add(page.who);
+		page.undo();
+		await idle();
+		page.close();
+		await b.clock.advance(SWEEP_DELAY + 100);
+		assert.deepEqual(urls(b, "a"), ["https://a/1", "https://a/2"]);
+	});
+	test("a late write landing just before the background removes the journal is applied (compare before remove)", async () => {
+		const { b, page } = await setup();
+		page.delete("a");
+		await idle();
+		let held : (() => void) | null = null;
+		let keyed = 0;
+		b.storage.before = (op) => {
+			if (op.who === page.who && op.op === "set") {
+				// the name's journal write waits; the close's own writes are lost
+				if (!held) return new Promise<void>((ok) => { held = ok; });
+				if (!page.closed) return;
+				return new Promise<void>(() => {});
+			}
+			// the background's read right before the remove
+			if (op.who === "bg" && op.op === "get" && op.keys !== null && ++keyed === 2 && held) { held(); return idle(); }
+		};
+		page.type("b", "Receipts", "name1");
+		page.close();
+		await b.clock.advance(200);
+		b.storage.before = null;
+		await b.clock.advance(200);
+		assert.equal(b.sessions.b.name, "Receipts");
+		assert.deepEqual(journals(b), []);
+	});
+	test("a late write landing after the remove is settled too (storage change)", async () => {
+		const { b, page } = await setup();
+		page.delete("a");
+		await idle();
+		let held : (() => void) | null = null;
+		b.storage.before = (op) => {
+			if (op.who === page.who && op.op === "set" && !held) return new Promise<void>((ok) => { held = ok; });
+		};
+		page.type("b", "Receipts", "name1");
+		page.close();
+		for (let i = 0; i < 20 && !b.storage.ops.some((o) => o.who === "bg" && o.op === "remove"); i++) await idle();
+		await idle();
+		b.storage.before = null;
+		held!();
+		await b.clock.advance(200);
+		assert.equal(b.sessions.b.name, "Receipts");
+		assert.deepEqual(journals(b), [], "no journal waits for the next start");
+	});
+	test("a live page's write landing between the background's read and its re-read is kept (compare before write)", async () => {
+		const { b, page } = await setup([["a", ["https://a/1"]], ["b", ["https://b/1"]], ["c", ["https://c/1"]]]);
+		const other = b.openPage();
+		await other.load();
+		page.delete("a");
+		page.pending.hold(true);
+		await idle();
+		// the other page deletes "c"; its countdown write waits
+		other.delete("c");
+		let held : (() => void) | null = null;
+		b.storage.before = (op) => {
+			if (op.who === other.who && op.op === "set" && op.keys!.includes("sessions") && !held) return new Promise<void>((ok) => { held = ok; });
+			if (op.who === "bg" && op.op === "get" && op.keys !== null && held) { const h = held; held = () => {}; h(); return idle(); }
+		};
+		await b.clock.advance(UNDO_MS + 10);
+		page.close(true);
+		await b.clock.advance(200);
+		b.storage.before = null;
+		await b.clock.advance(200);
+		assert.equal(b.sessions.a, undefined, "the closed page's delete");
+		assert.equal(b.sessions.c, undefined, "the live page's own delete stays done");
 	});
 });
