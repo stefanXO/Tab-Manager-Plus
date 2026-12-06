@@ -679,7 +679,12 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 			this.context.setSetting("openInOwnWindow", pair.openInOwnWindow);
 		};
 		try {
-			if (!await optionWrites.write("openMode", values, shown, show, (v) => browser.storage.local.set(v as typeof values))) return;
+			// echoes and the value to go back to per stored switch, one value to show
+			const pair = {
+				parts: (v : unknown) => ({ ...(v as typeof values) }),
+				merge: (v : unknown, part : string, partValue : unknown) => ({ ...(v as typeof values), [part]: partValue }),
+			};
+			if (!await optionWrites.write("openMode", values, shown, show, (v) => browser.storage.local.set(v as typeof values), pair)) return;
 		} catch (err) {
 			console.error(err);
 			this.context.showError(refusedText("save the setting", err));

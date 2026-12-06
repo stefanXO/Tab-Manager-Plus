@@ -56,16 +56,20 @@ test("two overlapping refused saves go back to the value in storage, not the fir
 	assert.equal(ui.shown, 800);
 });
 
-test("the older save went through, the newer one is refused: back to the older value", async () => {
-	const { ui, write } = option(800);
+test("the older save went through, the newer one is refused: back to the older value once its event says so", async () => {
+	// storage events carry storage order: the rollback value follows them
+	const writes = new OptionWrites<string, unknown>();
+	const ui = { tabWidth: 800 as unknown };
+	const write = (value : number, save : () => Promise<void>) => writes.write("tabWidth", value, ui.tabWidth, (v) => { ui.tabWidth = v; }, save);
 	const a = pendingSave(), b = pendingSave();
 	const wa = write(650, a.save);
 	const wb = write(600, b.save);
+	writes.skipEvent("tabWidth", 650); // Chrome: the event before the save resolves
 	a.settle(true);
 	assert.equal(await wa, true);
 	b.settle(false);
 	await assert.rejects(wb);
-	assert.equal(ui.shown, 650);
+	assert.equal(ui.tabWidth, 650);
 });
 
 test("after the saves settle, the next refused save starts from the then shown value", async () => {
@@ -129,7 +133,7 @@ function typing() {
 	const writes = new OptionWrites<string, unknown>();
 	const ui = { tabLimit: 0 as unknown };
 	const write = (value : number, save : () => Promise<void>) =>
-		writes.write("tabLimit", value, ui.tabLimit, (v) => { ui.tabLimit = v; }, save, 1000);
+		writes.write("tabLimit", value, ui.tabLimit, (v) => { ui.tabLimit = v; }, save, { now: 1000 });
 	// what onStorageChanged does with an event
 	const event = (value : unknown) => {
 		if (followedSettings({ tabLimit: { newValue: value } }, ["tabLimit"], writes, 1500).length) ui.tabLimit = value;
@@ -184,8 +188,8 @@ test("a refused save sends no event: the same value from elsewhere later is take
 
 test("an echo that never came (a write that changed nothing) is forgotten after ECHO_MS", async () => {
 	const writes = new OptionWrites<string, unknown>();
-	await writes.write("tabLimit", 1, 0, () => {}, async () => {}, 1000);
-	await writes.write("tabLimit", 12, 1, () => {}, async () => {}, 1000);
+	await writes.write("tabLimit", 1, 0, () => {}, async () => {}, { now: 1000 });
+	await writes.write("tabLimit", 12, 1, () => {}, async () => {}, { now: 1000 });
 	// long after, another page writes 1: it is not this page's old echo
 	assert.equal(writes.skipEvent("tabLimit", 1, 1000 + ECHO_MS + 1), false);
 });
@@ -201,4 +205,83 @@ test("a show() that throws leaves no save on its way behind", async () => {
 test("followedSettings: only setting keys that changed", () => {
 	const writes = new OptionWrites<string, unknown>();
 	assert.deepEqual(followedSettings({ layout: { newValue: "list" }, windowAge: { newValue: [] } }, ["layout", "theme"], writes), ["layout"]);
+});
+// ---- second Copilot review on PR #325 ----
+
+test("Firefox order: older save resolved, newer refused before the older event: back to storage, then the event brings the older value", async () => {
+	const { ui, write, event } = typing();
+	const a = pendingSave(), b = pendingSave();
+	const wa = write(650, a.save);
+	const wb = write(600, b.save);
+	a.settle(true);
+	await wa;
+	b.settle(false);
+	await assert.rejects(wb);
+	event(650);
+	assert.equal(ui.tabLimit, 650);
+});
+
+test("a value another page wrote after an older save committed is what a refused newer save goes back to", async () => {
+	const { ui, write, event } = typing();
+	const a = pendingSave(), b = pendingSave();
+	const wa = write(650, a.save);
+	const wb = write(600, b.save);
+	event(650);   // the older save's own echo (skipped: 600 is on its way)
+	event(900);   // then another page
+	a.settle(true);
+	await wa;     // must not put 650 back as the value in storage
+	b.settle(false);
+	await assert.rejects(wb);
+	assert.equal(ui.tabLimit, 900);
+});
+
+test("another page writing the same value as a pending save: a refusal goes back to that value", async () => {
+	const { ui, write, event } = typing();
+	const a = pendingSave();
+	const wa = write(5, a.save);
+	event(5);
+	a.settle(false);
+	await assert.rejects(wa);
+	assert.equal(ui.tabLimit, 5);
+});
+
+// the open mode: one save of two storage keys, one rollback value
+type Pair = { openInOwnTab : boolean, openInOwnWindow : boolean };
+function openMode() {
+	const writes = new OptionWrites<string, unknown>();
+	const ui : Pair = { openInOwnTab: false, openInOwnWindow: false };
+	const pairOpts = {
+		parts: (v : unknown) => ({ ...(v as Pair) }),
+		merge: (stored : unknown, part : string, value : unknown) => ({ ...(stored as Pair), [part]: value }),
+	};
+	const write = (value : Pair, save : () => Promise<void>) =>
+		writes.write("openMode", value, { ...ui }, (v) => { Object.assign(ui, v as Pair); }, save, pairOpts);
+	const event = (changes : Partial<Pair>) => {
+		const c = Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, { newValue: v }]));
+		for (const key of followedSettings(c, ["openInOwnTab", "openInOwnWindow"] as const, writes)) (ui as Record<string, unknown>)[key] = changes[key];
+	};
+	return { ui, write, event };
+}
+
+test("open mode: the echo of an older pair save does not undo a newer one", async () => {
+	const { ui, write, event } = openMode();
+	const a = pendingSave(), b = pendingSave();
+	const wa = write({ openInOwnTab: false, openInOwnWindow: true }, a.save);
+	const wb = write({ openInOwnTab: true, openInOwnWindow: false }, b.save);
+	event({ openInOwnWindow: true });   // the first save's echo (the tab switch did not change)
+	assert.deepEqual(ui, { openInOwnTab: true, openInOwnWindow: false });
+	a.settle(true); await wa;
+	event({ openInOwnTab: true, openInOwnWindow: false });
+	b.settle(true); await wb;
+	assert.deepEqual(ui, { openInOwnTab: true, openInOwnWindow: false });
+});
+
+test("open mode: a change from another page during a refused pair save is what it goes back to", async () => {
+	const { ui, write, event } = openMode();
+	const a = pendingSave();
+	const wa = write({ openInOwnTab: false, openInOwnWindow: true }, a.save);
+	event({ openInOwnTab: true });
+	a.settle(false);
+	await assert.rejects(wa);
+	assert.deepEqual(ui, { openInOwnTab: true, openInOwnWindow: false });
 });

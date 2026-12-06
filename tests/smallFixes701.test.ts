@@ -53,6 +53,9 @@ test("the freshness timer is armed after a render and cleared on unmount", () =>
 test("the open mode and the header's theme button save through the same writes and report a refused save", () => {
 	const mode = options.slice(options.indexOf("changeOpenMode = async"), options.indexOf("toggleSessions = async"));
 	assert.ok(mode.includes('optionWrites.write("openMode", values, shown, show,'));
+	// both stored switches as parts of the one save (echoes per storage key)
+	assert.ok(mode.includes("parts: (v : unknown) => ({ ...(v as typeof values) })"));
+	assert.ok(mode.includes("browser.storage.local.set(v as typeof values), pair)) return;"));
 	assert.ok(mode.includes('refusedText("save the setting", err)'));
 	assert.ok(!mode.includes("await browser.storage.local.set(values)"));
 	const cycle = manager.slice(manager.indexOf("cycleTheme = async"), manager.indexOf("update = async"));
