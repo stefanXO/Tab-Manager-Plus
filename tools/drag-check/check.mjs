@@ -22,7 +22,7 @@
 // and never starts a visible browser.
 
 import {createServer} from 'node:http'
-import {existsSync, readdirSync, readFileSync, mkdtempSync, rmSync} from 'node:fs'
+import {existsSync, readdirSync, readFileSync, writeFileSync, cpSync, mkdtempSync, rmSync} from 'node:fs'
 import {tmpdir, homedir} from 'node:os'
 import {dirname, join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -85,12 +85,24 @@ const browser = await puppeteer.launch({
 	defaultViewport: null,
 	args: ['--window-size=1200,1500', '--force-color-profile=srgb', '--no-first-run', '--no-default-browser-check'],
 })
+// the copy of build/chrome the checks install (see the install below)
+let extCopy = ''
 const started = Date.now()
 let failures = 0
 const results = []
 
 try {
-	const extId = await browser.installExtension(extDir)
+	// system.display.getInfo() crashes headless Chrome on Windows (Chrome
+	// 154): the whole browser goes. Since 7.1.0 the permission is required, so
+	// the popup asks for the monitors at once. These checks install a copy
+	// without it, as an install that never granted the permission was before
+	// (the monitor checks, ./monitors.mjs, answer getInfo() themselves).
+	extCopy = mkdtempSync(join(tmpdir(), 'tmp-drag-check-ext-'))
+	cpSync(extDir, extCopy, {recursive: true})
+	const manifest = JSON.parse(readFileSync(join(extCopy, 'manifest.json'), 'utf8'))
+	manifest.permissions = (manifest.permissions || []).filter((x) => x !== 'system.display')
+	writeFileSync(join(extCopy, 'manifest.json'), JSON.stringify(manifest, null, '	'))
+	const extId = await browser.installExtension(extCopy)
 	const extOrigin = 'chrome-extension://' + extId
 	// a page of the extension to drive the real APIs from (chrome.tabs, storage)
 	const ctl = await browser.newPage()
@@ -2013,6 +2025,7 @@ try {
 	await browser.close().catch(() => {})
 	server.close()
 	try { rmSync(profile, {recursive: true, force: true}) } catch {}
+	if (extCopy) try { rmSync(extCopy, {recursive: true, force: true}) } catch {}
 }
 // restoring saved windows on two screens: a browser of its own (monitors.mjs)
 try {
