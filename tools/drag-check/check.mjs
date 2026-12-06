@@ -621,6 +621,26 @@ try {
 			const want = [1, {s1: ['Hotel', 'India', 'Juliett', 'Kilo'], s2: ['Lima', 'Mike', 'November']}]
 			return {got: [(await settle(async () => (await errors()).length, 1)), await savedTitles()], want, extra: {errors: await errors()}}
 		}, false)
+		// The page that takes the drop judges the drag by everything it has
+		// saved, not by what its own search shows: the dragged tab was on
+		// screen in the page it came from.
+		check('saved tab -> saved tab in another Tab Manager page whose search hides it', async () => {
+			await fixture(layout)
+			// "Hide non-matching tabs": the search hides India there
+			await api(async () => { await chrome.storage.local.set({'filter-tabs': true}) })
+			const p = await openPopup()
+			const other = await openPopup()
+			await other.bringToFront()
+			await other.focus('.searchBoxInput')
+			await other.keyboard.type('Mike')
+			await new Promise((r) => setTimeout(r, 600))
+			const hidden = await other.evaluate((sel) => !document.querySelector(sel), savedSel('India'))
+			await p.bringToFront()
+			await drag(p, savedSel('India'), {selector: savedSel('Mike'), fx: 0.1, fy: 0.1}, other)
+			const errors = () => other.evaluate(() => [...document.querySelectorAll('.notice.error .notice-text')].map((e) => e.textContent))
+			const want = {s1: ['Hotel', 'Juliett', 'Kilo'], s2: ['Lima', 'India', 'Mike', 'November']}
+			return {got: [hidden, await settle(savedTitles, want), await errors()], want: [true, want, []]}
+		}, false)
 		// Tab Manager's own drags carry text too (an address, a tab id, a saved
 		// window's name: Firefox starts no drag without it). Dropped on the
 		// search box, none of it is typed there, and nothing else happens.
@@ -1066,6 +1086,22 @@ try {
 			// still inside the drop message's 5 s hold, or the check proves nothing
 			const elapsed = Date.now() - shownAt
 			return {got: [undone, after !== undoneText && after !== '', elapsed < 4500], want: [true, true, true], extra: {moved, undoneText, after, elapsed}}
+		})
+		// Undo's own header text ("Moved 3 saved tabs back") clears when idle,
+		// as hover text and a drop message do
+		key('undo: the header text of a Ctrl+Z clears when idle', async () => {
+			await fixture(layout)
+			const p = await openPopup()
+			await ctrlClick(p, savedSel('Lima'))
+			await ctrlClick(p, savedSel('Mike'))
+			await ctrlClick(p, savedSel('November'))
+			await drag(p, savedSel('November'), '#session-s1 h3.windowTitle')
+			const header = () => p.evaluate(() => document.querySelector('input.tabtitle').value)
+			await settle(async () => /^Moved/.test(await header()), true)
+			await withMod(p, 'KeyZ')
+			const undone = await settle(async () => / back$/.test(await header()), true)
+			await new Promise((r) => setTimeout(r, 16500))
+			return {got: [undone, await header()], want: [true, '']}
 		})
 		key('undo: two stacked Undo notices, Ctrl+Z takes back the newest first, then the next', async () => {
 			await fixture(layout)

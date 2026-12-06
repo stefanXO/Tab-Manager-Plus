@@ -12,7 +12,8 @@
 // the drag started in (saved tab keys, ./sessionKeys.ts, are numbered per
 // page, so the drag names saved tabs by saved window and index instead).
 // dragover cannot read the data, only its types: the page's memory of the
-// drag still decides the drop markers.
+// drag decides the drop markers, and a drag this page did not see start
+// (another Tab Manager page's) is taken on trust and judged on the drop.
 //
 // Also: which tiles the drag image of a several-tab drag shows. Pure, unit
 // tested in tests/dragPayload.test.ts.

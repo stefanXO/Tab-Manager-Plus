@@ -1430,12 +1430,16 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			return;
 		}
 		const refs = dragged ? (dragged.kind === "saved" ? dragged.refs : []) : this.draggedRefs();
+		// a drag from another Tab Manager page: what this page's search hides
+		// was on screen there, so it is judged by every saved window here
+		const ownDrag = !!this.draggingSaved;
 		this.draggingSaved = null;
 		if (refs.length === 0) return;
 		// nothing on screen to move: a drop that changes nothing on purpose (it
 		// stays where it is) says nothing, one that is refused says why
-		const shown = planMove(this.shownSavedStore(), refs, target);
-		if (!moveSavedTabs(this.shownSavedStore(), shown.go, target)) {
+		const store = ownDrag ? this.shownSavedStore() : Object.fromEntries(this.visibleSessions().map((s) => [s.id, s]));
+		const shown = planMove(store, refs, target);
+		if (!moveSavedTabs(store, shown.go, target)) {
 			this.leftOut("moved", "saved tab", refs.length, 0, shown.left);
 			return;
 		}
