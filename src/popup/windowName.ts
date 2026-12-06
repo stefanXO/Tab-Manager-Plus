@@ -166,6 +166,26 @@ const KNOWN_SITES: Record<string, string> = {
 	// cloud and payments
 	"aws.amazon.com": "AWS",
 	"console.aws.amazon.com": "AWS",
+	// hosting domains scripts/psl.mjs collapses into one site (its COLLAPSE list):
+	// every host under them is named after the service, not a region or cluster
+	"amazonaws.com": "AWS",
+	"on.aws": "AWS",
+	"amazoncognito.com": "Amazon Cognito",
+	"elasticbeanstalk.com": "Elastic Beanstalk",
+	"sagemaker.aws": "SageMaker",
+	"azurewebsites.net": "Azure",
+	"azurestaticapps.net": "Azure",
+	"scw.cloud": "Scaleway",
+	"k2.cloud": "K2 Cloud",
+	"replit.dev": "Replit",
+	"crm.dev": "Salesforce",
+	"int.apple": "Apple",
+	"mythic-beasts.com": "Mythic Beasts",
+	"evennode.com": "EvenNode",
+	"thingdust.io": "Thingdust",
+	"massivegrid.net": "MassiveGRID",
+	"fastly.net": "Fastly",
+	"ngrok.io": "ngrok",
 	"vercel.com": "Vercel",
 	"netlify.com": "Netlify",
 	"cloudflare.com": "Cloudflare",
@@ -644,29 +664,36 @@ function spell(segment: string): string {
 	return segment;
 }
 
+// a table entry by own key only: a host ending in ".constructor" or ".__proto__"
+// must not find what every object inherits
+function own<T>(table: Record<string, T>, key: string): T | undefined {
+	return Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
+}
+
 function known(host: string, label: string, path: string): string | null {
-	const p = KNOWN_PATHS[host] || KNOWN_PATHS[label + ".*"];
+	const p = own(KNOWN_PATHS, host) || own(KNOWN_PATHS, label + ".*");
 	if (p && path.startsWith(p[0])) return p[1];
 	const parts = host.split(".");
 	for (let i = 0; i < parts.length; i++) {
-		const hit = KNOWN_SITES[parts.slice(i).join(".")];
+		const hit = own(KNOWN_SITES, parts.slice(i).join("."));
 		if (hit) return hit;
 	}
-	return KNOWN_SITES[label + ".*"] || null;
+	return own(KNOWN_SITES, label + ".*") || null;
 }
 
 // Tenant hosts the PSL lacks
 const EXTRA_PRIVATE = ["wordpress.com", "substack.com"];
 
-// Rules of one TLD, parsed on first use; rules are stored without the TLD ("co", "*.kawasaki")
+// Rules of one TLD, parsed on first use; rules are stored without the TLD
+// ("co", "*.kawasaki", "!city.kawasaki", and "*" for a bare wildcard "*.np")
 type Rules = { icann: Set<string>; priv: Set<string> };
 const cache = new Map<string, Rules | null>();
 
 function rulesFor(tld: string): Rules | null {
 	let rules = cache.get(tld);
 	if (rules !== undefined) return rules;
-	const icann = ICANN[tld];
-	const priv = PRIVATE[tld];
+	const icann = own(ICANN, tld);
+	const priv = own(PRIVATE, tld);
 	const extra = EXTRA_PRIVATE.filter((e) => e.endsWith("." + tld)).map((e) => e.slice(0, -tld.length - 1));
 	if (icann === undefined && priv === undefined && !extra.length) rules = null;
 	else {
@@ -695,7 +722,7 @@ export function publicSuffix(host: string): { suffix: string; private: boolean }
 	}
 	for (let i = 0; i < n - 1; i++) {
 		const rest = labels.slice(i + 1, n - 1).join(".");
-		const hit = find(labels.slice(i, n - 1).join(".")) ?? (rest ? find("*." + rest) : null);
+		const hit = find(labels.slice(i, n - 1).join(".")) ?? find(rest ? "*." + rest : "*");
 		if (hit !== null) return { suffix: labels.slice(i).join("."), private: hit };
 	}
 	return { suffix: tld, private: false };
