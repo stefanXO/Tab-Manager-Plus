@@ -4,7 +4,7 @@
 //
 // Dev-time only: the extension never fetches the list, it ships the checked-in module.
 
-import { writeFileSync } from "node:fs";
+import { realpathSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const URL_PSL = "https://publicsuffix.org/list/public_suffix_list.dat";
@@ -45,10 +45,10 @@ export function ascii(rule) {
 }
 
 // Cloud hosting domains whose PRIVATE rules are one per region or service
-// (561 under amazonaws.com alone). A window name never needs that detail:
-// every such host is the one site, so the sub-rules collapse into the domain
-// itself as a single private rule. windowName.ts names most of them (AWS,
-// Azure, ...) in its table before the list is consulted.
+// (561 under amazonaws.com alone). A window name never needs that detail, so
+// the sub-rules collapse into the domain itself as a single private rule: the
+// label right below it names the site (bucket.s3.us-east-1.amazonaws.com is
+// "us-east-1.amazonaws.com"), unless windowName.ts has the host in its table.
 const COLLAPSE = [
 	"amazonaws.com", "amazoncognito.com", "elasticbeanstalk.com", "on.aws", "sagemaker.aws",
 	"azurewebsites.net", "azurestaticapps.net", "scw.cloud", "k2.cloud", "replit.dev", "crm.dev",
@@ -90,14 +90,20 @@ export function pack(rules) {
 	return lines.length ? `{\n${lines.join("\n")}\n}` : "";
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Both sections packed; stops when either is missing (collapse() alone
+// would always leave its own domains in PRIVATE)
+export function rulesFrom(text) {
+	const { icann, priv } = parse(text);
+	if (!icann.length || !priv.length) throw new Error("PSL sections not found");
+	return { icannRules: pack(icann), privRules: pack(collapse(priv)) };
+}
+
+// run only when executed; realpath because Node resolves the main module
+// through junctions and symlinks while argv[1] keeps the link path
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
 	const res = await fetch(URL_PSL, { redirect: "follow" });
 	if (!res.ok) throw new Error("download failed: " + res.status + " " + res.statusText);
-	const { icann, priv } = parse(await res.text());
-
-	const icannRules = pack(icann);
-	const privRules = pack(collapse(priv));
-	if (!icannRules || !privRules) throw new Error("PSL sections not found");
+	const { icannRules, privRules } = rulesFrom(await res.text());
 
 	const out = `"use strict";
 

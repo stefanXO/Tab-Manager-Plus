@@ -5,7 +5,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { parse, collapse, pack } from "../scripts/psl.mjs";
+import { parse, collapse, pack, rulesFrom } from "../scripts/psl.mjs";
 
 const LIST = `// ===BEGIN ICANN DOMAINS===
 np
@@ -37,6 +37,12 @@ describe("psl generator", () => {
 		const { icann } = parse(LIST);
 		const packed = JSON.parse(pack(icann).replace(/,\n}$/, "\n}"));
 		assert.deepEqual(packed, { ck: "!www *", jp: "!city.kawasaki *.kawasaki kawasaki", np: "*" });
+	});
+
+	test("a list without one of its sections stops the generator", () => {
+		assert.doesNotThrow(() => rulesFrom(LIST));
+		assert.throws(() => rulesFrom(LIST.replace("===BEGIN PRIVATE DOMAINS===", "===BEGIN OTHER===")), /PSL sections not found/);
+		assert.throws(() => rulesFrom(LIST.replace("===BEGIN ICANN DOMAINS===", "===BEGIN OTHER===")), /PSL sections not found/);
 	});
 
 	test("pack stops on a single-label exception rule", () => {
