@@ -163,6 +163,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private journalPort : browser.Runtime.Port | null = null;
 	// the journal as last written under journalOwner ("" when unsure: a write failed)
 	private journalJson = EMPTY_JSON;
+	// storage writes started here and not settled yet: the port stays open
+	// until all of them are done, so the background never reads a journal
+	// that a write on its way is about to empty
+	private writesOut = 0;
 	// names typed on the name screen whose write waits (key: saved window id)
 	private readonly typedEdits = new Map<string, { edit : SessionEdit, entry : JournalEdit }>();
 	// leaving the popup writes the deletes that are still counting down
@@ -1140,7 +1144,12 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	}
 	// writes `values` to storage; the port goes once nothing waits any more
 	private writeStored(values : Record<string, unknown>) : Promise<unknown> {
-		return browser.storage.local.set(values).then(() => this.closeIdlePort(), (err) => {
+		this.writesOut++;
+		return browser.storage.local.set(values).then(() => {
+			this.writesOut--;
+			this.closeIdlePort();
+		}, (err) => {
+			this.writesOut--;
 			// what the journal holds in storage is not known now: written again
 			// with the next change
 			this.journalJson = "";
@@ -1152,10 +1161,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		const values = this.journalValues();
 		if (Object.keys(values).length) this.writeStored(values).catch((e) => console.error(e));
 	}
-	// nothing waits and storage has the empty journal: the background
-	// removes it once the port closes
+	// nothing waits, no write is on its way and storage has the empty
+	// journal: the background removes it once the port closes
 	private closeIdlePort() {
-		if (!this.journalPort || this.journalJson !== EMPTY_JSON || !isEmptyJournal(this.journal())) return;
+		if (!this.journalPort || this.writesOut > 0 || this.journalJson !== EMPTY_JSON || !isEmptyJournal(this.journal())) return;
 		const port = this.journalPort;
 		this.journalPort = null;
 		port.disconnect();
@@ -1310,9 +1319,11 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	async editSession(id : string, edit : SessionEdit) {
 		try {
 			await this.mutateSessions((stored) => {
-				// the typed name this write takes along leaves the journal with it
+				// the typed name this write takes along leaves the journal with
+				// it, also when the colour changed since (the dialog writes its
+				// name with the colour it shows now); a newer name stays
 				const typed = this.typedEdits.get(id);
-				if (typed && typed.edit.name === edit.name && typed.edit.color === edit.color) this.typedEdits.delete(id);
+				if (typed && typed.edit.name === edit.name) this.typedEdits.delete(id);
 				return editSession(stored, id, edit);
 			});
 		} catch (err) {

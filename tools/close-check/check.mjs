@@ -152,6 +152,18 @@ try {
 			change: `const i = document.querySelector('.window-name-input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'Receipts'); i.dispatchEvent(new Event('input', {bubbles: true}))`,
 			ok: (s) => s && s.s2 && s.s2.name === 'Receipts', show: (s) => s && s.s2 && s.s2.name})
 	}
+	// a colour picked right after typing a name: the typed name leaves the
+	// journal with that write (it would put the old colour back on close)
+	cases.push({name: 'type a name, pick a colour at once: journal emptied (tab)', mode: 'tab', keep: true,
+		prepare: async (p) => { await p.click('#session-s2 .windowName'); await p.waitForSelector('.window-name-input', {timeout: 3000}) },
+		change: `const i = document.querySelector('.window-name-input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'Receipts'); i.dispatchEvent(new Event('input', {bubbles: true})); document.querySelector('.colors-box .color5').click()`,
+		after: async () => {
+			await sleep(1500)
+			const st = await api(async () => chrome.storage.local.get(null))
+			const journals = Object.keys(st).filter((k) => k.startsWith('pendingWrites:') && (st[k].deletes.length || st[k].edits.length))
+			if (st.sessions.s2.name !== 'Receipts' || st.sessions.s2.color !== 'color5') return 'stored ' + st.sessions.s2.name + ' / ' + st.sessions.s2.color
+			return journals.length ? 'journal left: ' + JSON.stringify(journals.map((k) => st[k])) : null
+		}})
 	// the Undo still works, and the delete is still written when its countdown ends
 	cases.push({name: 'Undo brings the saved window back, nothing written meanwhile (tab)', mode: 'tab', keep: true,
 		change: `document.querySelector('#session-s2 .tabaction.delete').click()`,
