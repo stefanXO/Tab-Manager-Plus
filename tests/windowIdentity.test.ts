@@ -1,12 +1,12 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { hashcode, windowFingerprint, livePrints, matchOrphans } from "../src/helpers/windows.ts";
-import type { LivePrint, StoredPrint } from "../src/helpers/windows.ts";
+import { hashcode, windowFingerprint, livePrints, matchOrphans, forgetIds, reconcile } from "../src/helpers/windows.ts";
+import type { LivePrint, StoredPrint, WindowStore } from "../src/helpers/windows.ts";
 
 // A window's identity across a browser restart: names and colors are stored
 // by window id together with a fingerprint of the window's tabs, and after a
 // restart (new ids) they go back to the live window with the same
-// fingerprint, but only when that match is unique.
+// fingerprint; identical windows are paired in a fixed order.
 
 const win = (id : number, ...urls : (string | undefined)[]) =>
 	({ id, tabs: urls.map((url) => (url === undefined ? {} : { url })) }) as any;
@@ -29,10 +29,9 @@ describe("windowFingerprint", () => {
 		assert.equal(await windowFingerprint(loading), await windowFingerprint(win(1, "https://a.example")));
 	});
 
-	test("a tab navigating away counts by its destination, not the page it is leaving", async () => {
+	test("a tab navigating away counts by its committed url, the page session restore brings back", async () => {
 		const navigating = { id: 1, tabs: [{ url: "https://a.example", pendingUrl: "https://b.example" }] } as any;
-		assert.equal(await windowFingerprint(navigating), await windowFingerprint(win(1, "https://b.example")));
-		assert.notEqual(await windowFingerprint(navigating), await windowFingerprint(win(1, "https://a.example")));
+		assert.equal(await windowFingerprint(navigating), await windowFingerprint(win(1, "https://a.example")));
 	});
 
 	test("urls that collide in the old 32-bit hash get different fingerprints", async () => {
@@ -76,17 +75,50 @@ describe("matchOrphans", () => {
 		assert.deepEqual([...pairs].sort(), [[-2, 12], [-1, 11]].sort());
 	});
 
-	test("two windows with the same urls: neither gets an entry, it is kept for later", async () => {
-		const stored = new Map<number, StoredPrint>([[-1, await windowFingerprint(win(1, "chrome://newtab/"))]]);
-		const restored = await live(win(11, "chrome://newtab/"), win(12, "chrome://newtab/"));
-		assert.equal(matchOrphans(restored, stored, new Set([-1])).size, 0);
+	test("two identical windows both get their entries back, in creation order", async () => {
+		const print = await windowFingerprint(win(1, "https://mail.example"));
+		const stored = new Map<number, StoredPrint>([[-2, print], [-1, print]]);
+		const restored = await live(win(12, "https://mail.example"), win(11, "https://mail.example"));
+		assert.deepEqual([...matchOrphans(restored, stored, new Set([-2, -1]))].sort(), [[-1, 11], [-2, 12]].sort());
 	});
 
-	test("two stored entries with the same urls: no live window gets either", async () => {
+	test("two windows with the same urls: the first one created takes the entry", async () => {
+		const stored = new Map<number, StoredPrint>([[-1, await windowFingerprint(win(1, "https://mail.example"))]]);
+		const restored = await live(win(12, "https://mail.example"), win(11, "https://mail.example"));
+		assert.deepEqual([...matchOrphans(restored, stored, new Set([-1]))], [[-1, 11]]);
+	});
+
+	test("two stored entries with the same urls, one window: it takes one, the other waits", async () => {
+		const print = await windowFingerprint(win(1, "https://mail.example"));
+		const stored = new Map<number, StoredPrint>([[-2, print], [-1, print]]);
+		const restored = await live(win(11, "https://mail.example"));
+		assert.deepEqual([...matchOrphans(restored, stored, new Set([-1, -2]))], [[-1, 11]]);
+	});
+
+	test("restored blank windows (only a new tab page) get their entries back", async () => {
 		const print = await windowFingerprint(win(1, "chrome://newtab/"));
 		const stored = new Map<number, StoredPrint>([[-1, print], [-2, print]]);
-		const restored = await live(win(11, "chrome://newtab/"));
-		assert.equal(matchOrphans(restored, stored, new Set([-1, -2])).size, 0);
+		const restored = await live(win(11, "chrome://newtab/"), win(12, "chrome://newtab/"));
+		assert.equal(matchOrphans(restored, stored, new Set([-1, -2])).size, 2);
+	});
+
+	test("a new blank window (Ctrl+N) does not take the name of a blank window closed this session", async () => {
+		// closed this session: still its positive id, it did not go through a restart
+		const stored = new Map<number, StoredPrint>([[5, await windowFingerprint(win(5, "chrome://newtab/"))]]);
+		const opened = await live(win(6, "chrome://newtab/"));
+		assert.equal(matchOrphans(opened, stored, new Set([5])).size, 0);
+	});
+
+	test("a window closed this session and reopened from history gets its entry back", async () => {
+		const stored = new Map<number, StoredPrint>([[5, await windowFingerprint(win(5, "https://mail.example"))]]);
+		const reopened = await live(win(9, "https://mail.example"));
+		assert.deepEqual([...matchOrphans(reopened, stored, new Set([5]))], [[5, 9]]);
+	});
+
+	test("an incognito window never takes an entry", async () => {
+		const stored = new Map<number, StoredPrint>([[-1, await windowFingerprint(win(1, "https://mail.example"))]]);
+		const incognito = { ...win(11, "https://mail.example"), incognito: true };
+		assert.equal(matchOrphans(await live(incognito), stored, new Set([-1])).size, 0);
 	});
 
 	test("a window with a tab more (one without a url) does not take the entry", async () => {
@@ -118,24 +150,25 @@ describe("matchOrphans", () => {
 	});
 
 	describe("entries stored by an older version (32-bit hash)", () => {
-		test("still come back after the restart when the match is unique", async () => {
+		test("still come back after the restart", async () => {
 			const work = win(1, "https://mail.example", "https://docs.example");
 			const stored = new Map<number, StoredPrint>([[-1, hashcode(work)]]);
 			const restored = await live(win(11, "https://docs.example", "https://mail.example"), win(12, "https://video.example"));
 			assert.deepEqual([...matchOrphans(restored, stored, new Set([-1]))], [[-1, 11]]);
 		});
 
-		test("are not handed out when two live windows have that old hash", async () => {
-			const stored = new Map<number, StoredPrint>([[-1, hashcode(win(1, "Aa"))]]);
-			const restored = await live(win(11, "Aa"), win(12, "BB"));
-			assert.equal(matchOrphans(restored, stored, new Set([-1])).size, 0);
-		});
-
-		test("are not handed out when two of them have the same old hash", async () => {
+		test("two of them with the same old hash and two such windows: paired in creation order", async () => {
 			const h = hashcode(win(1, "https://a.example"));
 			const stored = new Map<number, StoredPrint>([[-1, h], [-2, h]]);
-			const restored = await live(win(11, "https://a.example"));
-			assert.equal(matchOrphans(restored, stored, new Set([-1, -2])).size, 0);
+			const restored = await live(win(12, "https://a.example"), win(11, "https://a.example"));
+			assert.deepEqual([...matchOrphans(restored, stored, new Set([-1, -2]))].sort(), [[-1, 11], [-2, 12]].sort());
+		});
+
+		test("a window that took a new-style entry does not block an old entry from its twin", async () => {
+			const a = win(1, "https://a.example");
+			const stored = new Map<number, StoredPrint>([[-1, await windowFingerprint(a)], [-2, hashcode(a)]]);
+			const restored = await live(win(11, "https://a.example"), win(12, "https://a.example"));
+			assert.deepEqual([...matchOrphans(restored, stored, new Set([-1, -2]))].sort(), [[-1, 11], [-2, 12]].sort());
 		});
 
 		test("a window that took a new-style entry does not also take an old one", async () => {
@@ -153,5 +186,116 @@ describe("matchOrphans", () => {
 			const restored = await live(win(11, "https://new.example"), win(12, "https://old.example"));
 			assert.deepEqual([...matchOrphans(restored, stored, new Set([-1, -2]))].sort(), [[-1, 12], [-2, 11]].sort());
 		});
+	});
+});
+
+describe("forgetIds (browser start)", () => {
+	test("every entry moves to the negative of its id", () => {
+		const [names] = forgetIds([new Map([[3, "Work"], [7, "Play"]])]);
+		assert.deepEqual([...names].sort(), [[-3, "Work"], [-7, "Play"]].sort());
+	});
+
+	test("an entry still waiting from the last restart is not overwritten by a window that got its old id", () => {
+		// "Old" never came back after the last restart (-5); this session a new window got id 5 and was named
+		const [names, colors, hashes] = forgetIds([
+			new Map<number, unknown>([[5, "New"], [-5, "Old"]]),
+			new Map<number, unknown>([[5, "blue"], [-5, "red"]]),
+			new Map<number, unknown>([[5, "2:1:new"], [-5, "2:1:old"]]),
+		]);
+		assert.equal(names.get(-5), "New");
+		assert.equal(colors.get(-5), "blue");
+		assert.equal(hashes.get(-5), "2:1:new");
+		const oldId = [...names].find(([, v]) => v === "Old")[0];
+		assert.ok(oldId < 0 && oldId !== -5, String(oldId));
+		assert.equal(colors.get(oldId), "red");
+		assert.equal(hashes.get(oldId), "2:1:old");
+	});
+
+	test("the order the storage returns the keys in does not matter", () => {
+		const [a] = forgetIds([new Map<number, unknown>([[5, "New"], [-5, "Old"]])]);
+		const [b] = forgetIds([new Map<number, unknown>([[-5, "Old"], [5, "New"]])]);
+		assert.equal(a.get(-5), "New");
+		assert.equal(b.get(-5), "New");
+		assert.equal(a.size, 2);
+		assert.equal(b.size, 2);
+	});
+});
+
+describe("reconcile (one cleanUp pass)", () => {
+	const DAY = 24 * 60 * 60 * 1000;
+	const store = (s : Partial<WindowStore>) : WindowStore =>
+		({ names: new Map(), colors: new Map(), hashes: new Map(), orphaned: new Map(), ...s });
+
+	test("restart: name, color and fingerprint move to the restored window", async () => {
+		const work = win(11, "https://mail.example");
+		const s = store({
+			names: new Map([[-1, "Work"]]),
+			colors: new Map([[-1, "blue"]]),
+			hashes: new Map<number, StoredPrint>([[-1, await windowFingerprint(work)]]),
+		});
+		const r = reconcile(s, await live(work), 1000, false, DAY);
+		assert.deepEqual([...s.names], [[11, "Work"]]);
+		assert.deepEqual([...s.colors], [[11, "blue"]]);
+		assert.deepEqual([...s.hashes], [[11, await windowFingerprint(work)]]);
+		assert.deepEqual(r.refresh, [11]);
+		assert.equal(r.restartOrphans, false);
+		assert.deepEqual([...r.changed].sort(), ["colors", "hashes", "names"]);
+	});
+
+	test("a window that has a name keeps it and does not adopt a stale one", async () => {
+		const w = win(11, "https://mail.example");
+		const s = store({
+			names: new Map([[11, "Mine"], [-1, "Stale"]]),
+			hashes: new Map<number, StoredPrint>([[11, await windowFingerprint(w)], [-1, await windowFingerprint(w)]]),
+		});
+		reconcile(s, await live(w), 1000, false, DAY);
+		assert.equal(s.names.get(11), "Mine");
+		assert.equal(s.names.get(-1), "Stale");
+	});
+
+	test("an unmatched entry is stamped, kept for a day, then dropped with its hash", async () => {
+		const s = store({ names: new Map([[-1, "Gone"]]), hashes: new Map<number, StoredPrint>([[-1, "2:1:x"]]) });
+		const r1 = reconcile(s, [], 1000, true, DAY);
+		assert.equal(s.orphaned.get(-1), 1000);
+		assert.equal(r1.restartOrphans, true);
+		reconcile(s, [], 1000 + DAY - 1, true, DAY);
+		assert.equal(s.names.get(-1), "Gone");
+		const r3 = reconcile(s, [], 1000 + DAY, true, DAY);
+		assert.equal(s.names.size, 0);
+		assert.equal(s.hashes.size, 0);
+		assert.equal(s.orphaned.size, 0);
+		assert.equal(r3.restartOrphans, false);
+	});
+
+	test("without removeOld nothing is dropped, however old", async () => {
+		const s = store({ names: new Map([[-1, "Gone"]]), orphaned: new Map([[-1, 0]]) });
+		reconcile(s, [], 10 * DAY, false, DAY);
+		assert.equal(s.names.get(-1), "Gone");
+	});
+
+	test("an entry that gets its window back loses its orphan stamp", async () => {
+		const w = win(11, "https://mail.example");
+		const s = store({
+			names: new Map([[-1, "Work"]]),
+			hashes: new Map<number, StoredPrint>([[-1, await windowFingerprint(w)]]),
+			orphaned: new Map([[-1, 500]]),
+		});
+		reconcile(s, await live(w), 1000, true, DAY);
+		assert.equal(s.orphaned.size, 0);
+		assert.equal(s.names.get(11), "Work");
+	});
+
+	test("a live window still carrying the old 32-bit hash is upgraded to its fingerprint", async () => {
+		const w = win(11, "https://mail.example");
+		const s = store({ names: new Map([[11, "Work"]]), hashes: new Map<number, StoredPrint>([[11, hashcode(w)]]) });
+		const r = reconcile(s, await live(w), 1000, false, DAY);
+		assert.equal(s.hashes.get(11), await windowFingerprint(w));
+		assert.ok(r.changed.has("hashes"));
+	});
+
+	test("a pass with nothing to do changes nothing", async () => {
+		const w = win(11, "https://mail.example");
+		const s = store({ names: new Map([[11, "Work"]]), hashes: new Map<number, StoredPrint>([[11, await windowFingerprint(w)]]) });
+		assert.equal(reconcile(s, await live(w), 1000, true, DAY).changed.size, 0);
 	});
 });

@@ -44,8 +44,9 @@ export function hashcode(window : browser.Windows.Window) : number {
 }
 
 // A window's identity across a browser restart: its tab count and a SHA-256
-// of its sorted tab urls (a loading tab counts by its pendingUrl, where it is
-// going, not the page it is leaving; a tab without a url counts as an empty one).
+// of its sorted tab urls. A tab counts by its committed url, the page session
+// restore brings back; only a tab that has none yet (still loading its first
+// page) counts by its pendingUrl, and a tab without either as an empty one.
 // cleanUp re-attaches a stored name or color to the live window with the same
 // fingerprint (matchOrphans). A short string, so storage stays small however
 // many tabs a window has.
@@ -54,7 +55,7 @@ export const FINGERPRINT_VERSION = "2";
 export async function windowFingerprint(window : browser.Windows.Window) : Promise<string> {
 	const tabs = window.tabs || [];
 	const urls : string[] = [];
-	for (const tab of tabs) urls.push(tab.pendingUrl || tab.url || "");
+	for (const tab of tabs) urls.push(tab.url || tab.pendingUrl || "");
 	urls.sort();
 	const bytes = new TextEncoder().encode(JSON.stringify(urls));
 	const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
@@ -68,22 +69,36 @@ export async function windowFingerprint(window : browser.Windows.Window) : Promi
 // hash for entries stored before 7.1.0 (upgraded on the next save)
 export type StoredPrint = string | number;
 
+// pages a fresh window opens on: a window showing only these says nothing
+// about which window it used to be
+const BLANK_PAGES = new Set([
+	"chrome://newtab/", "chrome://new-tab-page/", "edge://newtab/", "about:newtab",
+	"about:home", "about:blank", "about:privatebrowsing",
+]);
+
 export interface LivePrint {
 	id : number;
 	print : string;
 	legacy : number;
-	// no tab has a url yet (a window that is still opening, such as the
-	// pop-out window): nothing to recognize it by
+	// no tab has a url yet (a window that is still opening): nothing to
+	// recognize it by
 	empty : boolean;
+	// every tab is a new tab or blank page: may be a window session restore
+	// brought back, or one the user just opened (Ctrl+N)
+	blank : boolean;
+	incognito : boolean;
 }
 
 export async function livePrints(window : browser.Windows.Window) : Promise<LivePrint> {
 	const tabs = window.tabs || [];
+	const urls = tabs.map((tab) => tab.url || tab.pendingUrl || "");
 	return {
 		id: window.id,
 		print: await windowFingerprint(window),
 		legacy: hashcode(window),
-		empty: !tabs.some((tab) => !!(tab.url || tab.pendingUrl)),
+		empty: !urls.some((url) => !!url),
+		blank: urls.every((url) => !url || BLANK_PAGES.has(url)),
+		incognito: !!window.incognito,
 	};
 }
 
@@ -101,30 +116,161 @@ function groupBy<K, V>(items : Iterable<V>, key : (item : V) => K) : Map<K, V[]>
 // Which stored entry goes to which live window, as orphan id -> live window
 // id. `live` are the windows that may take an entry (those without a name or
 // color of their own), `orphans` the ids of stored entries whose window is
-// gone. An entry goes to a window only when it is the only orphan with that
-// fingerprint and the window the only live one with it: with two candidates
-// either way there is no telling which is which, so the entry stays an orphan
-// and a later pass can still place it. Entries an older version stored carry
+// gone. Entries and windows with the same fingerprint are paired in a fixed
+// order: entries by their old id (the order the windows were created in last
+// session), windows by their new id (the order the restore recreates them in).
+// With two identical windows the names may come back swapped, but they come
+// back; leaving such entries unmatched would only let them age out.
+//
+// Never handed out: entries to a window that has no url yet (still opening),
+// to an incognito window (session restore never brings those back), and, to a
+// window that shows only new tab pages, an entry that did not come through a
+// restart (negative id): otherwise Ctrl+N would hand a fresh window the name
+// of a blank window closed a moment ago. Entries an older version stored carry
 // the old hash; they match the same way on the old hash, after the
-// fingerprints, and never to a window that already took an entry.
+// fingerprints, among the windows still free.
 export function matchOrphans(live : LivePrint[], stored : Map<number, StoredPrint>, orphans : Set<number>) : Map<number, number> {
 	const pairs = new Map<number, number>();
 	const taken = new Set<number>();
-	const windows = live.filter((w) => !w.empty);
-	const entries = [...orphans].filter((id) => stored.has(id));
+	const windows = live.filter((w) => !w.empty && !w.incognito).sort((a, b) => a.id - b.id);
+	const entries = [...orphans].filter((id) => stored.has(id)).sort((a, b) => Math.abs(a) - Math.abs(b));
 
 	const pass = function (isScheme : (v : StoredPrint) => boolean, liveKey : (w : LivePrint) => StoredPrint) {
-		const byPrint = groupBy(entries.filter((id) => isScheme(stored.get(id))), (id) => stored.get(id));
-		const liveByPrint = groupBy(windows, liveKey);
-		for (const [print, ids] of byPrint) {
-			const matches = liveByPrint.get(print) || [];
-			if (ids.length !== 1 || matches.length !== 1) continue;
-			if (taken.has(matches[0].id)) continue;
-			pairs.set(ids[0], matches[0].id);
-			taken.add(matches[0].id);
+		const liveByPrint = groupBy(windows.filter((w) => !taken.has(w.id)), liveKey);
+		for (const id of entries) {
+			const print = stored.get(id);
+			if (pairs.has(id) || !isScheme(print)) continue;
+			const window = (liveByPrint.get(print) || []).find((w) => !taken.has(w.id) && (id < 0 || !w.blank));
+			if (!window) continue;
+			pairs.set(id, window.id);
+			taken.add(window.id);
 		}
 	};
 	pass((v) => typeof v === "string", (w) => w.print);
 	pass((v) => typeof v === "number", (w) => w.legacy);
 	return pairs;
+}
+
+// Browser start: every stored id is from the previous session, so each
+// entry moves to the negative of its id, which no live window can have. An
+// entry still waiting from an earlier restart may already sit on that
+// negative id; it moves to a fresh negative id first, the same one in every
+// map, so neither entry overwrites the other.
+export function forgetIds(maps : Map<number, unknown>[]) : Map<number, unknown>[] {
+	const ids = new Set<number>();
+	for (const map of maps) for (const id of map.keys()) ids.add(id);
+	let next = 0;
+	for (const id of ids) next = Math.min(next, id, -id);
+	const remap = new Map<number, number>();
+	for (const id of [...ids].sort((a, b) => b - a)) {
+		if (id < 0 && ids.has(-id)) remap.set(id, --next);
+		else if (id > 0) remap.set(id, -id);
+	}
+	return maps.map((map) => {
+		const moved = new Map<number, unknown>();
+		for (const [id, value] of map) moved.set(remap.has(id) ? remap.get(id) : id, value);
+		return moved;
+	});
+}
+
+export interface WindowStore {
+	names : Map<number, string>;
+	colors : Map<number, string>;
+	hashes : Map<number, StoredPrint>;
+	// orphan id -> when it was first seen without a window
+	orphaned : Map<number, number>;
+}
+
+export type StoreKey = keyof WindowStore;
+
+export interface Reconciled {
+	changed : Set<StoreKey>;
+	// windows that got a name or color back, for the popup to redraw
+	refresh : number[];
+	// entries from a restart are still waiting for their window
+	restartOrphans : boolean;
+}
+
+// One cleanUp pass over the stored window entries, changing `store` in place:
+// hands entries whose window is gone to the matching live window
+// (matchOrphans), upgrades old 32-bit hashes of live windows, stamps
+// unmatched entries with when they lost their window and, with removeOld,
+// drops those gone for over maxAge. `live` holds every live window.
+export function reconcile(store : WindowStore, live : LivePrint[], now : number, removeOld : boolean, maxAge : number) : Reconciled {
+	const { names, colors, hashes, orphaned } = store;
+	const changed = new Set<StoreKey>();
+	const refresh : number[] = [];
+	const liveIds = new Set(live.map((w) => w.id));
+
+	const orphans = new Set<number>();
+	for (const id of [...names.keys(), ...colors.keys()]) {
+		if (!liveIds.has(id)) orphans.add(id);
+	}
+
+	if (orphans.size > 0) {
+		// a window that already has a name or color must not adopt a stale one
+		const free = live.filter((w) => !names.has(w.id) && !colors.has(w.id));
+		const prints = new Map(live.map((w) => [w.id, w.print]));
+		for (const [id, windowId] of matchOrphans(free, hashes, orphans)) {
+			refresh.push(windowId);
+			if (names.has(id)) {
+				names.set(windowId, names.get(id));
+				names.delete(id);
+				changed.add("names");
+			}
+			if (colors.has(id)) {
+				colors.set(windowId, colors.get(id));
+				colors.delete(id);
+				changed.add("colors");
+			}
+			hashes.set(windowId, prints.get(windowId));
+			hashes.delete(id);
+			changed.add("hashes");
+			orphans.delete(id);
+		}
+	}
+
+	// live windows still carrying the 32-bit hash of an older version get
+	// their fingerprint now, so they are recognized by it after the next restart
+	for (const w of live) {
+		if (typeof hashes.get(w.id) !== "number") continue;
+		hashes.set(w.id, w.print);
+		changed.add("hashes");
+	}
+
+	// remember when each still unmatched entry was first seen without a
+	// window, forget the ones that got a window back
+	for (const id of orphans) {
+		if (!orphaned.has(id)) {
+			orphaned.set(id, now);
+			changed.add("orphaned");
+		}
+	}
+	for (const id of [...orphaned.keys()]) {
+		if (!orphans.has(id)) {
+			orphaned.delete(id);
+			changed.add("orphaned");
+		}
+	}
+
+	if (removeOld) {
+		for (const id of [...orphans]) {
+			if (now - orphaned.get(id) < maxAge) continue;
+			if (names.delete(id)) changed.add("names");
+			if (colors.delete(id)) changed.add("colors");
+			if (hashes.delete(id)) changed.add("hashes");
+			orphaned.delete(id);
+			changed.add("orphaned");
+			orphans.delete(id);
+		}
+		// a hash without a name or color carries nothing worth keeping
+		for (const id of [...hashes.keys()]) {
+			if (!liveIds.has(id) && !names.has(id) && !colors.has(id)) {
+				hashes.delete(id);
+				changed.add("hashes");
+			}
+		}
+	}
+
+	return { changed, refresh, restartOrphans: [...orphans].some((id) => id < 0) };
 }
