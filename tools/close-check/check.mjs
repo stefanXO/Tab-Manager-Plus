@@ -164,6 +164,18 @@ try {
 			if (st.sessions.s2.name !== 'Receipts' || st.sessions.s2.color !== 'color5') return 'stored ' + st.sessions.s2.name + ' / ' + st.sessions.s2.color
 			return journals.length ? 'journal left: ' + JSON.stringify(journals.map((k) => st[k])) : null
 		}})
+	// the browser refuses the write of a typed name: the name stays in the
+	// journal (for the next try, and for the background when the page closes)
+	cases.push({name: 'a refused name write keeps the typed name in the journal (tab)', mode: 'tab', keep: true,
+		prepare: async (p) => { await p.click('#session-s2 .windowName'); await p.waitForSelector('.window-name-input', {timeout: 3000}) },
+		change: `const set = chrome.storage.local.set.bind(chrome.storage.local); chrome.storage.local.set = (v, ...rest) => 'sessions' in v ? Promise.reject(new Error('QUOTA_BYTES quota exceeded')) : set(v, ...rest); const i = document.querySelector('.window-name-input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'Receipts'); i.dispatchEvent(new Event('input', {bubbles: true}))`,
+		after: async () => {
+			await sleep(1500)
+			const st = await api(async () => chrome.storage.local.get(null))
+			const edits = Object.keys(st).filter((k) => k.startsWith('pendingWrites:')).flatMap((k) => st[k].edits.map((e) => e.name))
+			if (st.sessions.s2.name === 'Receipts') return 'the write was not refused'
+			return edits.includes('Receipts') ? null : 'typed name gone from the journal: ' + JSON.stringify(edits)
+		}})
 	// the Undo still works, and the delete is still written when its countdown ends
 	cases.push({name: 'Undo brings the saved window back, nothing written meanwhile (tab)', mode: 'tab', keep: true,
 		change: `document.querySelector('#session-s2 .tabaction.delete').click()`,

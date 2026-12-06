@@ -1349,16 +1349,23 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// Renames / recolours a saved window (./sessionEdit.ts). The card changes
 	// at once; storage.onChanged then brings every other popup along.
 	async editSession(id : string, edit : SessionEdit) {
+		let taken : { edit : SessionEdit, entry : JournalEdit } | undefined;
 		try {
 			await this.mutateSessions((stored) => {
 				// the typed name this write takes along leaves the journal with
 				// it, also when the colour changed since (the dialog writes its
 				// name with the colour it shows now); a newer name stays
 				const typed = this.typedEdits.get(id);
-				if (typed && typed.edit.name === edit.name) this.typedEdits.delete(id);
+				if (typed && typed.edit.name === edit.name) {
+					this.typedEdits.delete(id);
+					taken = typed;
+				}
 				return editSession(stored, id, edit);
 			});
 		} catch (err) {
+			// refused: the typed name goes back into the journal, unless a
+			// newer one came meanwhile
+			if (taken && !this.typedEdits.has(id)) this.typedEdits.set(id, taken);
 			console.error(err);
 			this.board.error(refusedText("save the name and colour", err));
 		} finally {
