@@ -7,7 +7,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { OptionWrites } from "../src/popup/optionWrites.ts";
+import { OptionWrites, followedSettings, ECHO_MS } from "../src/popup/optionWrites.ts";
 
 // a save that waits until the test settles it
 function pendingSave() {
@@ -122,4 +122,83 @@ test("busy(): a save of the option is on its way", async () => {
 	b.settle(true);
 	await wb;
 	assert.equal(writes.busy("tabLimit"), false);
+});
+// ---- the page's own storage events (views/TabManager.tsx onStorageChanged) ----
+
+function typing() {
+	const writes = new OptionWrites<string, unknown>();
+	const ui = { tabLimit: 0 as unknown };
+	const write = (value : number, save : () => Promise<void>) =>
+		writes.write("tabLimit", value, ui.tabLimit, (v) => { ui.tabLimit = v; }, save, 1000);
+	// what onStorageChanged does with an event
+	const event = (value : unknown) => {
+		if (followedSettings({ tabLimit: { newValue: value } }, ["tabLimit"], writes, 1500).length) ui.tabLimit = value;
+	};
+	return { writes, ui, write, event };
+}
+
+test("Chrome order: the echo of the save of 1 comes while 12 is on its way, and is skipped", async () => {
+	const { ui, write, event } = typing();
+	const a = pendingSave(), b = pendingSave();
+	const wa = write(1, a.save);
+	const wb = write(12, b.save);
+	event(1);
+	a.settle(true);
+	await wa;
+	assert.equal(ui.tabLimit, 12);
+	event(12);
+	b.settle(true);
+	await wb;
+	assert.equal(ui.tabLimit, 12);
+});
+
+test("Firefox order: both saves resolve before their events; the older echo is still skipped", async () => {
+	const { ui, write, event } = typing();
+	const wa = write(1, async () => {});
+	const wb = write(12, async () => {});
+	await wa; await wb;
+	event(1);
+	assert.equal(ui.tabLimit, 12);
+	event(12);
+	assert.equal(ui.tabLimit, 12);
+});
+
+test("a value from another page is taken, also while a save is on its way, and a refused save goes back to it", async () => {
+	const { ui, write, event } = typing();
+	const a = pendingSave();
+	const wa = write(5, a.save);
+	event(9);
+	assert.equal(ui.tabLimit, 9);
+	a.settle(false);
+	await assert.rejects(wa);
+	assert.equal(ui.tabLimit, 9);
+});
+
+test("a refused save sends no event: the same value from elsewhere later is taken", async () => {
+	const { ui, write, event } = typing();
+	await assert.rejects(write(5, async () => { throw new Error("no"); }));
+	assert.equal(ui.tabLimit, 0);
+	event(5);
+	assert.equal(ui.tabLimit, 5);
+});
+
+test("an echo that never came (a write that changed nothing) is forgotten after ECHO_MS", async () => {
+	const writes = new OptionWrites<string, unknown>();
+	await writes.write("tabLimit", 1, 0, () => {}, async () => {}, 1000);
+	await writes.write("tabLimit", 12, 1, () => {}, async () => {}, 1000);
+	// long after, another page writes 1: it is not this page's old echo
+	assert.equal(writes.skipEvent("tabLimit", 1, 1000 + ECHO_MS + 1), false);
+});
+
+test("a show() that throws leaves no save on its way behind", async () => {
+	const writes = new OptionWrites<string, unknown>();
+	let calls = 0;
+	await assert.rejects(writes.write("theme", "dark", "light", () => { if (calls++ === 0) throw new Error("render"); }, async () => {}));
+	assert.equal(writes.busy("theme"), false);
+	assert.equal(writes.skipEvent("theme", "dark"), false);
+});
+
+test("followedSettings: only setting keys that changed", () => {
+	const writes = new OptionWrites<string, unknown>();
+	assert.deepEqual(followedSettings({ layout: { newValue: "list" }, windowAge: { newValue: [] } }, ["layout", "theme"], writes), ["layout"]);
 });

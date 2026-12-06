@@ -6,7 +6,7 @@
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { typedInBounds, typedNumber, settledNumber, finiteOr, storedNumber, repairedNumbers, boundsOf, draftAfterValue } from "../src/popup/numberField.ts";
+import { typedInBounds, typedNumber, settledNumber, finiteOr, storedNumber, repairedNumbers, boundsOf, draftAfterValue, fieldAfterValue } from "../src/popup/numberField.ts";
 
 describe("typedNumber: only a whole number reaches the setting", () => {
 	test("numbers, with spaces around, negative too", () => {
@@ -123,5 +123,18 @@ describe("draftAfterValue: the value changes while the field is typed into", () 
 	});
 	test("no draft stays no draft", () => {
 		assert.equal(draftAfterValue(null, 800, b), null);
+	});
+});
+describe("fieldAfterValue: one render step of the number field", () => {
+	const b = { min: 200, max: 1200 };
+	test("same value: nothing changes (the same object back)", () => {
+		const f = { seen: 800, draft: "65" };
+		assert.equal(fieldAfterValue(f, 800, b), f);
+	});
+	test("a refused save put 800 back under the draft 650: the draft goes", () => {
+		assert.deepEqual(fieldAfterValue({ seen: 650, draft: "650" }, 800, b), { seen: 800, draft: null });
+	});
+	test("the value the draft handed over: the draft stays", () => {
+		assert.deepEqual(fieldAfterValue({ seen: 800, draft: "650" }, 650, b), { seen: 650, draft: "650" });
 	});
 });

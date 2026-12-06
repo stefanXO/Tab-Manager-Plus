@@ -51,6 +51,13 @@ export function draftAfterValue(draft : string | null, value : number, bounds : 
 	if (draft === null) return null;
 	return typedInBounds(draft, bounds) === value ? draft : null;
 }
+// One render step of the number field (views/options/NumberOption.tsx): the
+// value it last saw and its draft, given the value now. Unchanged: the same
+// object back.
+export function fieldAfterValue(field : { seen : number, draft : string | null }, value : number, bounds : NumberBounds = {}) : { seen : number, draft : string | null } {
+	if (value === field.seen) return field;
+	return { seen: value, draft: draftAfterValue(field.draft, value, bounds) };
+}
 // A stored setting that should be a number but is not a finite one (a NaN
 // that older versions saved comes back as null) falls back to the default
 export function finiteOr(value : unknown, fallback : number) : number {

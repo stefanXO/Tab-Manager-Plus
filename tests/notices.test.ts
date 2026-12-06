@@ -6,7 +6,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { NoticeBoard, ERROR_MS, INFO_MS, MAX_NOTICES, isMacPlatform, isUndoKey, undoKeyCaps, undoKeyForField, refusedText, openFailedText, noticeHadFocus } from "../src/popup/notices.ts";
+import { NoticeBoard, ERROR_MS, INFO_MS, MAX_NOTICES, isMacPlatform, isUndoKey, undoKeyCaps, undoKeyForField, refusedText, openFailedText, noticeHadFocus, listTakesFocus } from "../src/popup/notices.ts";
 
 function fakeTimers() {
 	let now = 1000;
@@ -265,4 +265,12 @@ test("noticeHadFocus: tracked focus, or the page's focused element inside the no
 	assert.equal(noticeHadFocus(false, root, {}), false);
 	assert.equal(noticeHadFocus(false, root, null), false);
 	assert.equal(noticeHadFocus(false, null, button), false);
+});
+test("listTakesFocus: only a notice that had the focus, and only while nothing else took it", () => {
+	const body = {}, box = {};
+	assert.equal(listTakesFocus(true, body, body), true);
+	assert.equal(listTakesFocus(true, null, body), true);
+	// the search box (or anything) has the focus by now: leave it there
+	assert.equal(listTakesFocus(true, box, body), false);
+	assert.equal(listTakesFocus(false, body, body), false);
 });

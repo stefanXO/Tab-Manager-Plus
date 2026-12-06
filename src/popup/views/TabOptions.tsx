@@ -105,7 +105,7 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 		this.checkIncognito();
 		if (!IS_FIREFOX) {
 			// "Show all monitors": a setting of its own next to the system.display
-			// permission (which "Minimize inactive windows" can grant as well)
+			// permission (required since 7.1.0; older installs could lack it)
 			browser.permissions.onAdded?.addListener(this.checkMonitorAccess);
 			browser.permissions.onRemoved?.addListener(this.checkMonitorAccess);
 			await this.checkMonitorAccess();
@@ -924,9 +924,9 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 	// Writes the valid settings of a parsed file to storage and says what it did.
 	// The popup follows storage (TabManager.onStorageChanged: theme, size, layout,
 	// switches), so this screen shows the new values at once. A setting that needs
-	// system.display is only taken when the browser has granted it already: a file
-	// picker is no click on the setting's own switch, which is the only place the
-	// browser lets the permission be asked for (see settingsFile.ts).
+	// system.display is only taken while the browser has granted it (see
+	// settingsFile.ts); since 7.1.0 Chrome grants it at install, so that check
+	// only matters if it is ever missing.
 	private async applySettingsFile(parsed : unknown) : Promise<{ text : string, worked : boolean }> {
 		const [stored, systemDisplay] = await Promise.all([
 			browser.storage.local.get(Object.keys(SETTING_DEFAULTS)),
@@ -943,10 +943,11 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 		}
 		return { text: settingsSummary(plan), worked: settingsWorked(plan) };
 	}
-	// Chrome only. On: asks for the system.display permission from this click
-	// (when missing); denied leaves the setting and the switch off. Off: the
-	// setting "off", which a later grant never undoes. The permission is never
-	// given back here: "Minimize inactive windows" may need it.
+	// Chrome only. On: the system.display permission is granted at install since
+	// 7.1.0; the request from this click stays for a browser that lacks it
+	// (resolves true when it is granted already), and a denial leaves the
+	// setting and the switch off. Off: the setting "off", which a later grant
+	// never undoes. The permission is never given back here.
 	toggleMonitors = async () => {
 		const turnOn = !this.state.monitorAccess;
 		this.monitorCheck++;

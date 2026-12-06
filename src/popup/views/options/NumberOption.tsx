@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import {ControlLabel, DescribedOption, Description, LEFT_LABEL_STYLE, OptionTitle} from "./shared";
-import {typedInBounds, settledNumber, boundsOf, draftAfterValue} from "../../numberField";
+import {typedInBounds, settledNumber, boundsOf, fieldAfterValue} from "../../numberField";
 
 // A number field. `labelFirst`: the title label goes before the field (the
 // popup size fields) instead of after it. No description when none is given.
@@ -25,11 +25,9 @@ export function NumberOption({ id, help, label, description, notes, icon, value,
 	// a value changed elsewhere (a refused save put the stored number back,
 	// an import) replaces the draft, unless the draft handed it over itself
 	const [seen, setSeen] = React.useState(value);
-	if (value !== seen) {
-		setSeen(value);
-		const kept = draftAfterValue(draft, value, boundsOf(min, max));
-		if (kept !== draft) setDraft(kept);
-	}
+	const field = fieldAfterValue({ seen, draft }, value, boundsOf(min, max));
+	if (field.seen !== seen) setSeen(field.seen);
+	if (field.draft !== draft) setDraft(field.draft);
 	const text = draft === null ? String(value) : draft;
 	const change = (e : React.ChangeEvent<HTMLInputElement>) => {
 		const typed = e.target.value;

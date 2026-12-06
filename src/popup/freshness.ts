@@ -54,17 +54,24 @@ export function nextFreshChange(lastAccessed : Iterable<number | undefined>, now
  * and must not push the due render back by an hour. A pending deadline that
  * is already past (the machine slept: setTimeout does not count the time
  * asleep, Date.now() does) gives way, and the render runs at once.
+ * Due times are rounded up to a grid (FRESH_GRID_MS): tabs used within a few
+ * seconds of each other (a restored window, a folder of bookmarks) change
+ * level in the same render instead of one whole-list render each.
  */
+export const FRESH_GRID_MS = 5000;
 export class FreshTimer {
 	private timer : ReturnType<typeof setTimeout> | undefined;
 	private due = 0;
 	private fire : () => void;
-	constructor(fire : () => void) {
+	private grid : number;
+	constructor(fire : () => void, grid = FRESH_GRID_MS) {
 		this.fire = fire;
+		this.grid = grid;
 	}
 	arm(wait : number | null) {
 		if (wait === null) return;
 		const now = Date.now();
+		wait = Math.ceil((now + wait) / this.grid) * this.grid - now;
 		const due = now + wait + 50;
 		if (this.timer !== undefined && this.due <= due) {
 			if (this.due > now) return;

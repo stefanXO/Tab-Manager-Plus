@@ -61,7 +61,7 @@ test("the open mode and the header's theme button save through the same writes a
 });
 
 test("a number field drops its draft when the value changes from outside", () => {
-	assert.ok(numberField.includes("draftAfterValue(draft, value, boundsOf(min, max))"));
+	assert.ok(numberField.includes("fieldAfterValue({ seen, draft }, value, boundsOf(min, max))"));
 });
 
 test("a notice reports the focus also when the page's focused element is inside it", () => {
@@ -78,12 +78,10 @@ test("the layout button and the filter switch save through the same writes and r
 	}
 });
 
-test("this page's own storage events for a setting it is still saving are skipped", () => {
+test("this page's own older storage echoes are skipped (followedSettings, tests/optionWrites.test.ts)", () => {
 	const from = manager.indexOf("private readonly onStorageChanged");
 	const body = manager.slice(from, manager.indexOf("constructor(props", from));
-	assert.ok(body.includes("optionWrites.busy(key)"));
-	assert.ok(body.includes('optionWrites.busy("openMode")'));
-	assert.ok(body.includes("!busy(key)"));
+	assert.ok(body.includes("followedSettings(changes, keys, optionWrites)"));
 });
 
 test("no text still calls system.display optional or asks for it from the switch", () => {
@@ -93,4 +91,13 @@ test("no text still calls system.display optional or asks for it from the switch
 		assert.ok(!text.includes("asks the browser for the monitor permission"), f);
 		assert.ok(!text.includes("have to be turned on here first"), f);
 	}
+});
+test("the freshness timer runs in the List view only", () => {
+	const from = manager.indexOf("private armFreshTimer()");
+	const body = manager.slice(from, manager.indexOf("\n\t}\n", from));
+	assert.match(body, /if \(this\.state\.layout !== LAYOUT\.list\) \{\n\t\t\tthis\.freshTimer\.clear\(\);\n\t\t\treturn;/);
+});
+
+test("the list takes the focus back through listTakesFocus", () => {
+	assert.ok(manager.includes("listTakesFocus(hadFocus, document.activeElement, document.body)"));
 });

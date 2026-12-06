@@ -5,7 +5,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { freshness, tabFreshness, nextFreshChange, FreshTimer, FRESH_STEPS } from "../src/popup/freshness.ts";
+import { freshness, tabFreshness, nextFreshChange, FreshTimer, FRESH_STEPS, FRESH_GRID_MS } from "../src/popup/freshness.ts";
 
 const NOW = Date.parse("2030-06-01T12:00:00.000Z");
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -88,7 +88,7 @@ describe("FreshTimer: one render at the next level change", () => {
 	test("fires once the wait is over", (t) => {
 		t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: NOW });
 		let fired = 0;
-		const timer = new FreshTimer(() => fired++);
+		const timer = new FreshTimer(() => fired++, 1);
 		timer.arm(5 * MIN);
 		t.mock.timers.tick(5 * MIN + 49);
 		assert.equal(fired, 0);
@@ -100,7 +100,7 @@ describe("FreshTimer: one render at the next level change", () => {
 		// fired, sees the next step already: the due render must still happen
 		t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: NOW });
 		let fired = 0;
-		const timer = new FreshTimer(() => fired++);
+		const timer = new FreshTimer(() => fired++, 1);
 		timer.arm(5 * MIN);
 		t.mock.timers.tick(5 * MIN + 10);
 		timer.arm(HOUR - 5 * MIN - 10);
@@ -110,7 +110,7 @@ describe("FreshTimer: one render at the next level change", () => {
 	test("an earlier wait replaces a later one", (t) => {
 		t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: NOW });
 		let fired = 0;
-		const timer = new FreshTimer(() => fired++);
+		const timer = new FreshTimer(() => fired++, 1);
 		timer.arm(HOUR);
 		timer.arm(MIN);
 		t.mock.timers.tick(MIN + 50);
@@ -121,7 +121,7 @@ describe("FreshTimer: one render at the next level change", () => {
 	test("after it fired, the next arm starts fresh; clear() stops it", (t) => {
 		t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: NOW });
 		let fired = 0;
-		const timer = new FreshTimer(() => fired++);
+		const timer = new FreshTimer(() => fired++, 1);
 		timer.arm(MIN);
 		t.mock.timers.tick(MIN + 50);
 		timer.arm(HOUR);
@@ -138,7 +138,7 @@ describe("FreshTimer: one render at the next level change", () => {
 		let wall = NOW;
 		t.mock.method(Date, "now", () => wall);
 		let fired = 0;
-		const timer = new FreshTimer(() => fired++);
+		const timer = new FreshTimer(() => fired++, 1);
 		timer.arm(50 * MIN);
 		// 10 min awake, then 60 min asleep: the timer clock moved 10 min
 		t.mock.timers.tick(10 * MIN);
@@ -156,10 +156,39 @@ describe("FreshTimer: one render at the next level change", () => {
 	test("null (no tab will change) leaves a pending render alone", (t) => {
 		t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: NOW });
 		let fired = 0;
-		const timer = new FreshTimer(() => fired++);
+		const timer = new FreshTimer(() => fired++, 1);
 		timer.arm(MIN);
 		timer.arm(null);
 		t.mock.timers.tick(MIN + 50);
 		assert.equal(fired, 1);
+	});
+});
+
+describe("FreshTimer: tabs used close together cost one render", () => {
+	test("the due time is rounded up to the grid", (t) => {
+		t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: NOW + 1234 });
+		let fired = 0;
+		const timer = new FreshTimer(() => fired++);
+		timer.arm(MIN);
+		// without the grid it would fire at MIN + 50
+		t.mock.timers.tick(MIN + 100);
+		assert.equal(fired, 0);
+		t.mock.timers.tick(FRESH_GRID_MS);
+		assert.equal(fired, 1);
+	});
+	test("100 tabs 20 ms apart (a restored window): at most 2 renders at the 5 min step, not one per tab", (t) => {
+		t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: NOW });
+		const tabs = Array.from({ length: 100 }, (_, i) => NOW - 2000 + i * 20);
+		let fired = 0;
+		const timer = new FreshTimer(() => {
+			fired++;
+			timer.arm(nextFreshChange(tabs, Date.now()));
+		});
+		timer.arm(nextFreshChange(tabs, Date.now()));
+		// in 10 ms steps: one big tick would run every callback at its end time
+		t.mock.timers.tick(5 * MIN - 3000);
+		for (let i = 0; i < 1500; i++) t.mock.timers.tick(10);
+		// without the grid: 34 renders
+		assert.ok(fired >= 1 && fired <= 2, "renders: " + fired);
 	});
 });

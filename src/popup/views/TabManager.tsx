@@ -24,7 +24,7 @@ import {sizePopup, popupScreen} from "@helpers/popup_size";
 import {restoreDisplays} from "../restoreDisplays";
 import {scheduleWorkerCheck, requiredWorkerVersion, staleWorkerText} from "../workerCheck";
 import {applyTheme, nextTheme} from "@helpers/theme";
-import {optionWrites} from "../optionWrites";
+import {optionWrites, followedSettings} from "../optionWrites";
 import {isOwnPage, isOwnWindow, lastActiveBrowserWindow, shownWindows} from "@helpers/ownWindow";
 import {actionHelp, trashKeys, newWindowKeys, newWindowLabel, newWindowHelp, themeHelp, themeLabel, POPOUT_LABEL, POPOUT_HELP} from "../actionHelp";
 import {StatsLayer, StatsSource} from "./StatsLayer";
@@ -32,7 +32,7 @@ import {escapeClosedCard} from "../statsHover";
 import {escapeKey} from "../escapeKey";
 import {Notice} from "./Notice";
 import {FreshTimer, nextFreshChange} from "../freshness";
-import {MAX_NOTICES, NoticeBoard, NoticeOrder, NoticeRef, isMacPlatform, isUndoKey, undoKeyCaps, undoKeyForField, refusedText, openFailedText} from "../notices";
+import {MAX_NOTICES, NoticeBoard, NoticeOrder, NoticeRef, isMacPlatform, isUndoKey, undoKeyCaps, undoKeyForField, refusedText, openFailedText, listTakesFocus} from "../notices";
 import {PendingDeletes, PendingItem, withoutItems, visibleSessions, noticeText, goneUrls, flushOnHide, UNDO_MS} from "../pendingDelete";
 import {savedDeleteItems} from "../savedDelete";
 import {editSession, shownSavedName, SessionEdit} from "../sessionEdit";
@@ -204,12 +204,11 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// another popup, sidebar or the options page changed a setting: follow it
 		// (showMonitors is not the manager's: the stats card and the options
 		// screen read it themselves)
-		// A setting this page is still saving (../optionWrites.ts) skips the
-		// event: it is one of this page's own earlier writes, older than what
-		// shows (typing 12 into the tab limit: the event of the save of 1 would
-		// put 1 back while 12 is on its way). The last save's event follows it.
-		const busy = (key : string) => optionWrites.busy(key) || ((key === "openInOwnTab" || key === "openInOwnWindow") && optionWrites.busy("openMode"));
-		const changed = (Object.keys(SETTING_DEFAULTS) as (keyof Settings)[]).filter((key) : key is keyof ManagerSettings => key in changes && key !== "showMonitors" && !busy(key));
+		// The echo of an older save of this page that a newer one followed is
+		// skipped (../optionWrites.ts): typing 12 into the tab limit, the event
+		// of the save of 1 would put 1 back.
+		const keys = (Object.keys(SETTING_DEFAULTS) as (keyof Settings)[]).filter((key) : key is keyof ManagerSettings => key !== "showMonitors");
+		const changed = followedSettings(changes, keys, optionWrites);
 		if (changed.length === 0) return;
 		const next = this.currentSettings() as unknown as Record<string, unknown>;
 		for (const key of changed) next[key] = changes[key].newValue ?? SETTING_DEFAULTS[key];
@@ -344,6 +343,11 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// changes on a render. Asked again after every render, cleared on unmount.
 	private freshTimer = new FreshTimer(() => this.forceUpdate());
 	private armFreshTimer() {
+		// the bars are drawn in the List view only (Tab.tsx): no renders for them elsewhere
+		if (this.state.layout !== LAYOUT.list) {
+			this.freshTimer.clear();
+			return;
+		}
 		this.freshTimer.arm(nextFreshChange([...this.state.tabsbyid.values()].map((t) => t.lastAccessed)));
 	}
 
@@ -1637,7 +1641,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	noticeGone = (hadFocus : boolean) => {
 		if (!hadFocus) return;
 		queueMicrotask(() => {
-			if (document.activeElement === document.body || document.activeElement === null) this.rootRef.current?.focus();
+			if (listTakesFocus(hadFocus, document.activeElement, document.body)) this.rootRef.current?.focus();
 		});
 	}
 	focusRoot() {

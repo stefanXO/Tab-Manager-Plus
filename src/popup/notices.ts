@@ -292,3 +292,9 @@ export function noticeHadFocus(tracked : boolean, root : { contains(node : unkno
 	if (tracked) return true;
 	return !!root && !!active && root.contains(active);
 }
+// After a notice that had the focus left the page (views/TabManager.tsx
+// noticeGone): the list takes the focus only when it fell to the page body,
+// not when something else (the search box) has it by now.
+export function listTakesFocus(hadFocus : boolean, active : unknown, body : unknown) : boolean {
+	return hadFocus && (active === null || active === body);
+}
