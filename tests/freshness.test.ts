@@ -5,7 +5,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { freshness, tabFreshness, FRESH_STEPS } from "../src/popup/freshness.ts";
+import { freshness, tabFreshness, nextFreshChange, FreshTimer, FRESH_STEPS, FRESH_GRID_MS } from "../src/popup/freshness.ts";
 
 const NOW = Date.parse("2030-06-01T12:00:00.000Z");
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -64,5 +64,131 @@ describe("tabFreshness", () => {
 	test("defaults to Date.now()", () => {
 		const r = tabFreshness(Date.now() - 2 * MIN);
 		assert.equal(r?.level, 4);
+	});
+});
+
+describe("nextFreshChange", () => {
+	test("ms until the soonest level crossing", () => {
+		assert.equal(nextFreshChange([NOW - 4 * MIN], NOW), MIN);
+		assert.equal(nextFreshChange([NOW - 4 * MIN, NOW - 10 * MIN], NOW), MIN);
+		assert.equal(nextFreshChange([NOW - 10 * MIN], NOW), 50 * MIN);
+		assert.equal(nextFreshChange([NOW], NOW), 5 * MIN);
+	});
+	test("a crossing exactly now is already behind: the next one counts", () => {
+		assert.equal(nextFreshChange([NOW - 5 * MIN], NOW), 55 * MIN);
+	});
+	test("null when nothing will change", () => {
+		assert.equal(nextFreshChange([], NOW), null);
+		assert.equal(nextFreshChange([undefined, 0, NaN], NOW), null);
+		assert.equal(nextFreshChange([NOW - 8 * DAY], NOW), null);
+	});
+});
+
+describe("FreshTimer: one render at the next level change", () => {
+	test("fires once the wait is over", (t) => {
+		t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: NOW });
+		let fired = 0;
+		const timer = new FreshTimer(() => fired++, 1);
+		timer.arm(5 * MIN);
+		t.mock.timers.tick(5 * MIN + 49);
+		assert.equal(fired, 0);
+		t.mock.timers.tick(1);
+		assert.equal(fired, 1);
+	});
+	test("a later wait asked for before a due change keeps the earlier one", (t) => {
+		// a header-only render right after a level change, before the timer
+		// fired, sees the next step already: the due render must still happen
+		t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: NOW });
+		let fired = 0;
+		const timer = new FreshTimer(() => fired++, 1);
+		timer.arm(5 * MIN);
+		t.mock.timers.tick(5 * MIN + 10);
+		timer.arm(HOUR - 5 * MIN - 10);
+		t.mock.timers.tick(40);
+		assert.equal(fired, 1);
+	});
+	test("an earlier wait replaces a later one", (t) => {
+		t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: NOW });
+		let fired = 0;
+		const timer = new FreshTimer(() => fired++, 1);
+		timer.arm(HOUR);
+		timer.arm(MIN);
+		t.mock.timers.tick(MIN + 50);
+		assert.equal(fired, 1);
+		t.mock.timers.tick(HOUR);
+		assert.equal(fired, 1);
+	});
+	test("after it fired, the next arm starts fresh; clear() stops it", (t) => {
+		t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: NOW });
+		let fired = 0;
+		const timer = new FreshTimer(() => fired++, 1);
+		timer.arm(MIN);
+		t.mock.timers.tick(MIN + 50);
+		timer.arm(HOUR);
+		t.mock.timers.tick(HOUR + 50);
+		assert.equal(fired, 2);
+		timer.arm(MIN);
+		timer.clear();
+		t.mock.timers.tick(HOUR);
+		assert.equal(fired, 2);
+	});
+	test("a pending deadline already in the past (the machine slept) gives way: render now", (t) => {
+		// setTimeout does not count the time asleep, Date.now() does
+		t.mock.timers.enable({ apis: ["setTimeout"] });
+		let wall = NOW;
+		t.mock.method(Date, "now", () => wall);
+		let fired = 0;
+		const timer = new FreshTimer(() => fired++, 1);
+		timer.arm(50 * MIN);
+		// 10 min awake, then 60 min asleep: the timer clock moved 10 min
+		t.mock.timers.tick(10 * MIN);
+		wall += 70 * MIN;
+		// a render after waking asks for the next step: the overdue render runs at once
+		timer.arm(30 * MIN);
+		t.mock.timers.tick(0);
+		assert.equal(fired, 1);
+		// and the asked wait is armed after it
+		timer.arm(30 * MIN);
+		t.mock.timers.tick(30 * MIN + 50);
+		wall += 30 * MIN + 50;
+		assert.equal(fired, 2);
+	});
+	test("null (no tab will change) leaves a pending render alone", (t) => {
+		t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: NOW });
+		let fired = 0;
+		const timer = new FreshTimer(() => fired++, 1);
+		timer.arm(MIN);
+		timer.arm(null);
+		t.mock.timers.tick(MIN + 50);
+		assert.equal(fired, 1);
+	});
+});
+
+describe("FreshTimer: tabs used close together cost one render", () => {
+	test("the due time is rounded up to the grid", (t) => {
+		t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: NOW + 1234 });
+		let fired = 0;
+		const timer = new FreshTimer(() => fired++);
+		timer.arm(MIN);
+		// without the grid it would fire at MIN + 50
+		t.mock.timers.tick(MIN + 100);
+		assert.equal(fired, 0);
+		t.mock.timers.tick(FRESH_GRID_MS);
+		assert.equal(fired, 1);
+	});
+	test("100 tabs 20 ms apart (a restored window): at most 2 renders at the 5 min step, not one per tab", (t) => {
+		t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: NOW });
+		const tabs = Array.from({ length: 100 }, (_, i) => NOW - 2000 + i * 20);
+		let fired = 0;
+		const timer = new FreshTimer(() => {
+			fired++;
+			timer.arm(nextFreshChange(tabs, Date.now()));
+		});
+		timer.arm(nextFreshChange(tabs, Date.now()));
+		// in 10 ms steps: one big tick would run every callback at its end time
+		t.mock.timers.tick(5 * MIN - 3000);
+		for (let i = 0; i < 1500; i++) t.mock.timers.tick(10);
+		// without the grid: 34 renders
+		assert.ok(fired >= 1 && fired <= 2, "renders: " + fired);
 	});
 });

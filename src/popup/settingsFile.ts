@@ -44,7 +44,8 @@ interface SettingRule {
 	// Chrome only: the setting does nothing in Firefox, where an import leaves it alone
 	chromeOnly? : boolean;
 	// the value needs the system.display permission (Chrome): it is only
-	// taken while the browser has granted it, turning it on is the options' job
+	// taken while the browser has granted it. Since 7.1.0 the permission is
+	// required in Chrome, so this only refuses if it is ever missing.
 	needsDisplay? : (value : unknown) => boolean;
 }
 
