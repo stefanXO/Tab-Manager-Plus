@@ -204,7 +204,12 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// another popup, sidebar or the options page changed a setting: follow it
 		// (showMonitors is not the manager's: the stats card and the options
 		// screen read it themselves)
-		const changed = (Object.keys(SETTING_DEFAULTS) as (keyof Settings)[]).filter((key) : key is keyof ManagerSettings => key in changes && key !== "showMonitors");
+		// A setting this page is still saving (../optionWrites.ts) skips the
+		// event: it is one of this page's own earlier writes, older than what
+		// shows (typing 12 into the tab limit: the event of the save of 1 would
+		// put 1 back while 12 is on its way). The last save's event follows it.
+		const busy = (key : string) => optionWrites.busy(key) || ((key === "openInOwnTab" || key === "openInOwnWindow") && optionWrites.busy("openMode"));
+		const changed = (Object.keys(SETTING_DEFAULTS) as (keyof Settings)[]).filter((key) : key is keyof ManagerSettings => key in changes && key !== "showMonitors" && !busy(key));
 		if (changed.length === 0) return;
 		const next = this.currentSettings() as unknown as Record<string, unknown>;
 		for (const key of changed) next[key] = changes[key].newValue ?? SETTING_DEFAULTS[key];
@@ -2431,14 +2436,21 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// called with a layout (options page) or with a click event (layout button)
 	changelayout = async (layout? : Layout | React.MouseEvent) => {
 		const newLayout : Layout = (typeof layout === "string") ? layout : this.nextlayout();
-		await saveSetting("layout", newLayout);
-
-		// no dirty: the windows did not change, only how they are drawn
+		// no dirty: the windows did not change, only how they are drawn. A
+		// refused save puts the stored layout back and says so (../optionWrites.ts)
+		const show = (v : unknown) => this.setState({ layout: v as Layout },
+			() => writeBootCache({ tabWidth: this.state.tabWidth, tabHeight: this.state.tabHeight, theme: this.state.theme, layout: this.state.layout, compact: this.state.compact }));
+		try {
+			if (!await optionWrites.write("layout", newLayout, this.state.layout, show, (v) => saveSetting("layout", v as Layout))) return;
+		} catch (err) {
+			console.error(err);
+			this.board.error(refusedText("save the setting", err));
+			return;
+		}
 		this.setState({
-			layout: newLayout,
 			topText: "Switched to " + this.readablelayout(newLayout) + " view",
 			bottomText: " "
-		}, () => writeBootCache({ tabWidth: this.state.tabWidth, tabHeight: this.state.tabHeight, theme: this.state.theme, layout: this.state.layout, compact: this.state.compact }));
+		});
 	}
 	nextlayout() : Layout {
 		switch (this.state.layout) {
@@ -2920,11 +2932,13 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	}
 	toggleFilterMismatchedTabs = async () => {
 		var _filter_tabs = !this.state.filterTabs;
-		this.setState({
-			filterTabs: _filter_tabs,
-			dirty: true
-		});
-		await saveSetting("filter-tabs", _filter_tabs);
+		const show = (v : unknown) => this.setState({ filterTabs: v as boolean, dirty: true });
+		try {
+			await optionWrites.write("filter-tabs", _filter_tabs, this.state.filterTabs, show, (v) => saveSetting("filter-tabs", v as boolean));
+		} catch (err) {
+			console.error(err);
+			this.board.error(refusedText("save the setting", err));
+		}
 	}
 	getTip = () => {
 		var tips = [

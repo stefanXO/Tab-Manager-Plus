@@ -51,7 +51,9 @@ export function nextFreshChange(lastAccessed : Iterable<number | undefined>, now
  * runs 50 ms after it. arm() keeps a pending deadline that is sooner than the
  * new one: a render between a level change and its timer (a header-only
  * update, which leaves the window list as it was) already sees the next step,
- * and must not push the due render back by an hour.
+ * and must not push the due render back by an hour. A pending deadline that
+ * is already past (the machine slept: setTimeout does not count the time
+ * asleep, Date.now() does) gives way, and the render runs at once.
  */
 export class FreshTimer {
 	private timer : ReturnType<typeof setTimeout> | undefined;
@@ -62,10 +64,15 @@ export class FreshTimer {
 	}
 	arm(wait : number | null) {
 		if (wait === null) return;
-		const due = Date.now() + wait + 50;
-		if (this.timer !== undefined && this.due <= due) return;
+		const now = Date.now();
+		const due = now + wait + 50;
+		if (this.timer !== undefined && this.due <= due) {
+			if (this.due > now) return;
+			// overdue: render now; that render asks for the next wait
+			wait = -50;
+		}
 		clearTimeout(this.timer);
-		this.due = due;
+		this.due = now + wait + 50;
 		this.timer = setTimeout(() => {
 			this.timer = undefined;
 			this.fire();

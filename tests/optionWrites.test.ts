@@ -107,3 +107,19 @@ test("an object value (the open mode's two switches) goes back as a whole", asyn
 	await assert.rejects(writes.write("openMode", { tab: false, window: true }, shown, (v) => { shown = v; }, async () => { throw new Error("no"); }));
 	assert.deepEqual(shown, { tab: false, window: false });
 });
+test("busy(): a save of the option is on its way", async () => {
+	const writes = new OptionWrites<string, number>();
+	assert.equal(writes.busy("tabLimit"), false);
+	const a = pendingSave(), b = pendingSave();
+	const wa = writes.write("tabLimit", 1, 0, () => {}, a.save);
+	const wb = writes.write("tabLimit", 12, 1, () => {}, b.save);
+	assert.equal(writes.busy("tabLimit"), true);
+	assert.equal(writes.busy("tabWidth"), false);
+	a.settle(true);
+	await wa;
+	// the storage event of the first write ("1") must not reach the field typed to 12
+	assert.equal(writes.busy("tabLimit"), true);
+	b.settle(true);
+	await wb;
+	assert.equal(writes.busy("tabLimit"), false);
+});

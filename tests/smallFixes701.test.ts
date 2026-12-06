@@ -68,3 +68,29 @@ test("a notice reports the focus also when the page's focused element is inside 
 	assert.ok(notice.includes("noticeHadFocus(this.focused, this.root.current, document.activeElement)"));
 	assert.ok(notice.includes("ref={this.root}"));
 });
+test("the layout button and the filter switch save through the same writes and report a refused save", () => {
+	for (const [start, end, key] of [["changelayout = async", "\n\t}\n", '"layout"'], ["toggleFilterMismatchedTabs = async", "\n\t}\n", '"filter-tabs"']]) {
+		const from = manager.indexOf(start);
+		const body = manager.slice(from, manager.indexOf(end, from));
+		assert.ok(body.includes("optionWrites.write(" + key), start);
+		assert.ok(body.includes('refusedText("save the setting", err)'), start);
+		assert.ok(!/await saveSetting\(/.test(body.replace(/\(v\) => saveSetting\(/g, "")), start);
+	}
+});
+
+test("this page's own storage events for a setting it is still saving are skipped", () => {
+	const from = manager.indexOf("private readonly onStorageChanged");
+	const body = manager.slice(from, manager.indexOf("constructor(props", from));
+	assert.ok(body.includes("optionWrites.busy(key)"));
+	assert.ok(body.includes('optionWrites.busy("openMode")'));
+	assert.ok(body.includes("!busy(key)"));
+});
+
+test("no text still calls system.display optional or asks for it from the switch", () => {
+	for (const f of ["store/privacy.md", "store/description.txt", "documentation.html", "src/popup/views/TabOptions.tsx"]) {
+		const text = read(f);
+		assert.ok(!/system\.display` \| optional_permissions/.test(text), f);
+		assert.ok(!text.includes("asks the browser for the monitor permission"), f);
+		assert.ok(!text.includes("have to be turned on here first"), f);
+	}
+});

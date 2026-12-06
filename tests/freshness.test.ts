@@ -132,6 +132,27 @@ describe("FreshTimer: one render at the next level change", () => {
 		t.mock.timers.tick(HOUR);
 		assert.equal(fired, 2);
 	});
+	test("a pending deadline already in the past (the machine slept) gives way: render now", (t) => {
+		// setTimeout does not count the time asleep, Date.now() does
+		t.mock.timers.enable({ apis: ["setTimeout"] });
+		let wall = NOW;
+		t.mock.method(Date, "now", () => wall);
+		let fired = 0;
+		const timer = new FreshTimer(() => fired++);
+		timer.arm(50 * MIN);
+		// 10 min awake, then 60 min asleep: the timer clock moved 10 min
+		t.mock.timers.tick(10 * MIN);
+		wall += 70 * MIN;
+		// a render after waking asks for the next step: the overdue render runs at once
+		timer.arm(30 * MIN);
+		t.mock.timers.tick(0);
+		assert.equal(fired, 1);
+		// and the asked wait is armed after it
+		timer.arm(30 * MIN);
+		t.mock.timers.tick(30 * MIN + 50);
+		wall += 30 * MIN + 50;
+		assert.equal(fired, 2);
+	});
 	test("null (no tab will change) leaves a pending render alone", (t) => {
 		t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: NOW });
 		let fired = 0;

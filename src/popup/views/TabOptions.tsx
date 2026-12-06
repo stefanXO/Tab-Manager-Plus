@@ -48,7 +48,7 @@ const HELP = {
 	exportSessions: "Allows you to export your saved windows to an external sessions file",
 	importSessions: "Allows you to restore your saved windows from an external sessions file",
 	exportSettings: "Allows you to export your Tab Manager Plus settings to an external settings file. Saved windows, window names and colors are not part of it",
-	importSettings: "Allows you to restore your settings from an external settings file. Ones that need a browser permission have to be turned on here first",
+	importSettings: "Allows you to restore your settings from an external settings file",
 	badge: "Shows the number of open tabs on the Tab Manager icon. Default : on",
 	openInOwnTab: "What a click on the Tab Manager Plus icon opens: the popup, its own tab, or its own small window. Default : popup",
 	hide: "Automatically minimizes inactive browser windows. Default : off",

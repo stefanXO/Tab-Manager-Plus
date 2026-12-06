@@ -12,6 +12,11 @@ export class OptionWrites<K, V> {
 	// value storage holds
 	private pending = new Map<K, { newest : number, stored : V }>();
 
+	/** Whether a save of `key` is on its way: the page's own storage events for it are older than what shows (views/TabManager.tsx onStorageChanged skips them). */
+	busy(key : K) : boolean {
+		return this.pending.has(key);
+	}
+
 	/**
 	 * Shows `value` (`show`) and saves it. Resolves true once saved, false when
 	 * refused but overtaken by a newer save of the option (nothing to report);

@@ -14,7 +14,7 @@ Fixes And Small Changes
 - Limit Tabs Per Window counts the tabs of the window a new tab opens in. It used to count the window that had the focus, so a new tab could be moved out of a small window, or stay in a full one
 - The number options (tab limit, popup width and height) no longer change when you scroll the options with the mouse over them. A field you had clicked into counted up or down with the mouse wheel, and the new number was saved without you noticing
 - When an option cannot be saved (the browser refuses the write), you now get a red notice and the option goes back to what is saved. Before, the option looked changed but was gone the next time you opened the popup
-- After an Undo or error notice goes away while you were using it with the keyboard, the focus stays in the list, so typing, arrows and Space keep working without a click
+- After an Undo or error notice that had the focus goes away (a key, a click on Undo or Close, or its time ran out), the focus goes back to the list, so typing, arrows and Space keep working without a click
 - The freshness bars of the List view keep up when Tab Manager Plus stays open in its own tab, window or the Firefox sidebar. They used to change only when something else made the list redraw. The "active ... ago" text on hover still changes only when the list redraws
 - "Show all monitors" is now on, for new installs and for everyone who never changed it, and Chrome no longer asks for a separate permission for it. If you switched it off, it stays off
 - Pressing Space in the empty search box selects every open tab again, as in 6.x, so Space and then Enter moves all your tabs into one window. Saved tabs are not selected (#295)
