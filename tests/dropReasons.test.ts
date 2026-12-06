@@ -63,6 +63,12 @@ describe("planMove: saved tabs dropped on a saved window", () => {
 		assert.deepEqual(r, { go: [], left: [{ reason: "target-tab-gone", n: 2 }] });
 	});
 
+	test("a dragged saved tab whose index now holds another address (its saved window changed since the drag started): gone", () => {
+		const r = planMove(store(), [{ sessionId: "s1", index: 0, url: "a" }, { sessionId: "s1", index: 1, url: "c" }], { sessionId: "s2", before: false });
+		assert.deepEqual(r.go, [{ sessionId: "s1", index: 0, url: "a" }]);
+		assert.deepEqual(r.left, [{ reason: "dragged-saved-gone", n: 1 }]);
+	});
+
 	test("dragged saved tabs that are gone are counted, the others still go", () => {
 		const r = planMove(store(), [ref("s1", 0), ref("s7", 0), ref("s1", 8)], { sessionId: "s2", before: false });
 		assert.deepEqual(r.go, [ref("s1", 0)]);

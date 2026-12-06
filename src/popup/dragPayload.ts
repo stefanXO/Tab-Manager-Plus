@@ -40,9 +40,10 @@ export interface DragDataLike {
 	getData(type : string) : string;
 }
 
-// saved tabs as drag data: [[saved window id, index], …]
+// saved tabs as drag data: [[saved window id, index, address], …] (the
+// address only when known)
 export function encodeSaved(refs : readonly SavedTabRef[]) : string {
-	return JSON.stringify(refs.map((ref) => [ref.sessionId, ref.index]));
+	return JSON.stringify(refs.map((ref) => ref.url === undefined ? [ref.sessionId, ref.index] : [ref.sessionId, ref.index, ref.url]));
 }
 
 // The saved tabs in `text`, in order, each once. Entries that are not a
@@ -54,11 +55,12 @@ export function decodeSaved(text : string | null | undefined) : SavedTabRef[] {
 	try { list = JSON.parse(text); } catch { return out; }
 	if (!Array.isArray(list)) return out;
 	for (const entry of list) {
-		if (!Array.isArray(entry) || entry.length !== 2) continue;
-		const [sessionId, index] = entry;
+		if (!Array.isArray(entry) || (entry.length !== 2 && entry.length !== 3)) continue;
+		const [sessionId, index, url] = entry;
 		if (typeof sessionId !== "string" || !sessionId || !Number.isSafeInteger(index) || index < 0) continue;
+		if (entry.length === 3 && typeof url !== "string") continue;
 		if (out.some((ref) => ref.sessionId === sessionId && ref.index === index)) continue;
-		out.push({ sessionId, index });
+		out.push(entry.length === 3 ? { sessionId, index, url } : { sessionId, index });
 	}
 	return out;
 }

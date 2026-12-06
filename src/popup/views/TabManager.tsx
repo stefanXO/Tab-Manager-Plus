@@ -528,10 +528,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// newer header text.
 	// The hold ends early when other text (Undo's, a selection's) replaces it.
 	private actionHeldUntil = 0;
-	private actionText = "";
+	private actionText = { topText: "", bottomText: "" };
 	private showAction(text : Pick<ITabManagerState, "topText" | "bottomText">) {
 		this.actionHeldUntil = Date.now() + INFO_MS;
-		this.actionText = text.topText;
+		this.actionText = { topText: text.topText, bottomText: text.bottomText };
 		clearTimeout(this.state.resetTimeout);
 		const resetTimeout = setTimeout(() => {
 			if (this.state.topText !== text.topText || this.state.bottomText !== text.bottomText) return;
@@ -540,7 +540,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.setState({ ...text, dirty: true, resetTimeout });
 	}
 	hoverIcon = (text : string, hold = false) => perfSpan("hoverIcon", () => {
-		if (Date.now() < this.actionHeldUntil && this.state.topText === this.actionText) return;
+		if (Date.now() < this.actionHeldUntil && this.state.topText === this.actionText.topText && this.state.bottomText === this.actionText.bottomText) return;
 		let bottom = " ";
 		if (text.indexOf("\n") > -1) {
 			const a = text.split("\n");
@@ -2712,18 +2712,26 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	}
 	// A dropped drag this page did not start (it remembers none) counts only
 	// with the token a Tab Manager page kept for it, for the same tabs, soon
-	// after it started (../dragToken.ts). The token is then used up. Asked
-	// only then: a page's own drop reads its memory before anything waits.
+	// after it started (../dragToken.ts). The token is then used up: read,
+	// checked and removed under a lock every Tab Manager page shares (Web
+	// Locks), so two pages cannot both take it. Asked only then: a page's own
+	// drop reads its memory before anything waits.
 	private async dropTrusted(dragged : TabDrag) : Promise<boolean> {
 		const token = dragged.token;
 		if (!token) return false;
 		if (token === this.dragToken) return true;
-		const stored = await browser.storage.session.get(DRAG_TOKEN_KEY).then((x) => x[DRAG_TOKEN_KEY], () => undefined);
-		if (!dragTokenAccepts(stored, token, dragDataOf(dragged), Date.now())) return false;
-		browser.storage.session.get(DRAG_TOKEN_KEY).then((x) => {
-			if ((x[DRAG_TOKEN_KEY] as { token? : string } | undefined)?.token === token) return browser.storage.session.remove(DRAG_TOKEN_KEY);
-		}).catch(() => {});
-		return true;
+		const data = dragDataOf(dragged);
+		try {
+			return await navigator.locks.request(DRAG_TOKEN_KEY, async () => {
+				const stored = (await browser.storage.session.get(DRAG_TOKEN_KEY))[DRAG_TOKEN_KEY];
+				if (!dragTokenAccepts(stored, token, data, Date.now())) return false;
+				await browser.storage.session.remove(DRAG_TOKEN_KEY);
+				return true;
+			});
+		} catch (err) {
+			console.error("Tab Manager: the drag's token could not be checked", err);
+			return false;
+		}
 	}
 	// this page remembers a tab drag of its own
 	private ownTabDrag() : boolean {
@@ -2739,7 +2747,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		const token = crypto.randomUUID();
 		this.dragToken = token;
 		e.dataTransfer.setData(DRAG_TOKEN, token);
-		browser.storage.session.set({ [DRAG_TOKEN_KEY]: dragTokenRecord(token, data, Date.now()) }).catch((err) => {
+		// under the same lock as a drop's check (dropTrusted)
+		const record = dragTokenRecord(token, data, Date.now());
+		navigator.locks.request(DRAG_TOKEN_KEY, () => browser.storage.session.set({ [DRAG_TOKEN_KEY]: record })).catch((err) => {
 			console.error("Tab Manager: the drag's token was not stored, a drop in another Tab Manager page will be refused", err);
 		});
 		return data;
@@ -2761,7 +2771,13 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			this.draggingSaved = keys;
 			this.draggingOpen = null;
 			this.stackImage(e, id, keys);
-			return encodeSaved(refsOf(keys));
+			// each with its address: a drop takes the tab at that index only while
+			// it is still that tab (another page may change the saved window meanwhile)
+			const byId = new Map(this.state.sessions.map((s) => [s.id, s]));
+			return encodeSaved(refsOf(keys).map((ref) => {
+				const tab = byId.get(ref.sessionId)?.tabs.find((t) => t.index === ref.index);
+				return tab ? { ...ref, url: tab.url || tab.pendingUrl || "" } : ref;
+			}));
 		}
 		this.draggingSaved = null;
 		// An unselected open tab while saved tabs are selected goes alone, and

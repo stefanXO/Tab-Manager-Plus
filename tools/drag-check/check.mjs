@@ -668,14 +668,51 @@ try {
 			await settle(() => titlesOf(w2), ['Delta', 'Alpha', 'Echo', 'Foxtrot'])
 			const token = first.items.find((i) => /x-tab-manager-drag-token/.test(i.mimeType)).data
 			const replay = (data) => ({...data, items: data.items.map((i) => /x-tab-manager-drag-token/.test(i.mimeType) ? {...i, data: token} : i)})
+			// the source page shows its windows without Alpha before the next drag
 			await p.bringToFront()
+			await p.waitForFunction((sel) => !document.querySelector(sel), {timeout: 5000}, tabSel('Alpha').replace('.window:not(.session) ', '#window-' + w1 + ' '))
+			await new Promise((r) => setTimeout(r, 500))
 			await drag(p, tabSel('Bravo'), {selector: tabSel('Echo'), fx: 0.1, fy: 0.1}, other, {mapData: replay, afterStart: async () => {
 				await new Promise((r) => setTimeout(r, 100))
 				await p.evaluate((r) => chrome.storage.session.set({dragToken: r}), record)
 			}})
-			await new Promise((r) => setTimeout(r, 800))
+			// the notice comes once the token was checked; then nothing may have moved
+			const notices = await settle(async () => (await errorsIn(other)).length, 1)
 			const want = [['Bravo', 'Charlie'], ['Delta', 'Alpha', 'Echo', 'Foxtrot'], 1]
-			return {got: [await titlesOf(w1), await titlesOf(w2), (await errorsIn(other)).length], want, extra: {record}}
+			return {got: [await titlesOf(w1), await titlesOf(w2), notices], want, extra: {record, errors: await errorsIn(other)}}
+		}, false)
+		// The drag names saved tabs by saved window and index. Another page
+		// reorders that saved window during the drag (India and Juliett swap):
+		// the index now names Juliett, and the drop moves neither.
+		check('saved tab -> saved tab in another Tab Manager page, its saved window reordered meanwhile: nothing moves', async () => {
+			await fixture(layout)
+			const p = await openPopup()
+			const other = await openPopup()
+			await p.bringToFront()
+			const swap = () => p.evaluate(async () => {
+				const {sessions} = await chrome.storage.local.get('sessions')
+				const tabs = sessions.s1.tabs
+				const [a, b] = [tabs[1], tabs[2]]
+				tabs[1] = {...b, index: 1, id: a.id}
+				tabs[2] = {...a, index: 2, id: b.id}
+				await chrome.storage.local.set({sessions})
+			})
+			await drag(p, savedSel('India'), {selector: savedSel('Mike'), fx: 0.1, fy: 0.1}, other, {afterStart: async () => { await swap(); await new Promise((r) => setTimeout(r, 300)) }})
+			await new Promise((r) => setTimeout(r, 800))
+			const want = [{s1: ['Hotel', 'Juliett', 'India', 'Kilo'], s2: ['Lima', 'Mike', 'November']}, 1]
+			return {got: [await savedTitles(), (await errorsIn(other)).length], want}
+		}, false)
+		// the page that takes a drop from another page uses the token up
+		check('open tab -> open tab in another Tab Manager page: the token is used up', async () => {
+			const [, w2] = await fixture(layout)
+			const p = await openPopup()
+			const other = await openPopup()
+			await p.bringToFront()
+			await drag(p, tabSel('Alpha'), {selector: tabSel('Echo'), fx: 0.1, fy: 0.1}, other)
+			const moved = await settle(() => titlesOf(w2), ['Delta', 'Alpha', 'Echo', 'Foxtrot'])
+			await new Promise((r) => setTimeout(r, 300))
+			const kept = await p.evaluate(() => chrome.storage.session.get('dragToken').then((x) => x.dragToken ?? null))
+			return {got: [moved, kept], want: [['Delta', 'Alpha', 'Echo', 'Foxtrot'], null]}
 		}, false)
 		// unreadable data on an open tab: said too, as on a saved tab
 		check('open tab -> open tab in another Tab Manager page, data unreadable: an error notice', async () => {

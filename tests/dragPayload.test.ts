@@ -42,6 +42,13 @@ describe("encodeSaved / decodeSaved", () => {
 		assert.deepEqual(there.ref(got[0]), ref("s1", 2));
 	});
 
+	test("with each tab's address: kept, so the drop can tell the tab is still the one dragged", () => {
+		const refs = [{ sessionId: "s1", index: 2, url: "https://a.test/" }, { sessionId: "s2", index: 0, url: "" }];
+		assert.deepEqual(decodeSaved(encodeSaved(refs)), refs);
+		// an address that is no text: the entry is left out
+		assert.deepEqual(decodeSaved('[["s1", 2, 5], ["s1", 3, "x"]]'), [{ sessionId: "s1", index: 3, url: "x" }]);
+	});
+
 	test("nothing, junk and bad entries give nothing; each tab once", () => {
 		assert.deepEqual(decodeSaved(undefined), []);
 		assert.deepEqual(decodeSaved(""), []);

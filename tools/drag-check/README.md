@@ -159,6 +159,8 @@ real popup (List), ** only in one of them:
 | forged open tab drag (no token) -> open tab in another Tab Manager page | | the same for an open tab: Alpha stays in its window, one error notice |
 | wrong token: open tab -> open window / saved tab -> saved card in another Tab Manager page | | the token is replaced by another one: nothing moves, one error notice (also covers the window drop and the card drop) |
 | replayed token with other tabs -> open tab in another Tab Manager page | | a legit drop of Alpha, then a drag of Bravo carrying Alpha's token with the kept token put back (as if its page closed before the token was used): Bravo stays, one error notice |
+| saved tab -> saved tab in another Tab Manager page, its saved window reordered meanwhile | | during the drag, storage swaps India and Juliett (as another page would): the dragged index now names Juliett, whose address differs, so nothing moves, one error notice |
+| open tab -> open tab in another Tab Manager page: the token is used up | | after the drop, storage.session keeps no token |
 | open tab -> open tab in another Tab Manager page, data unreadable | | the open tab payload does not decode: nothing moves, one error notice |
 | saved tab -> saved tab in another Tab Manager page whose search hides it | | "Hide non-matching tabs" and a search for Mike in the receiving page hide India there: India still moves before Mike, no notice (before, "the dragged saved tab is gone") |
 | saved tab -> saved tab in another Tab Manager page, data unreadable | | the drop carries a payload that does not decode: nothing moves and the receiving page shows one error notice (before, nothing was said) |
