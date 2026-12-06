@@ -282,3 +282,13 @@ export function openFailedText(total : number, opened : number) : string {
 	const failed = total - opened;
 	return failed === 1 ? "1 saved tab could not be opened" : failed + " saved tabs could not be opened";
 }
+
+// Whether a notice that goes away holds the keyboard focus (views/Notice.tsx):
+// its own focus tracking, or the page's focused element is inside it. The
+// second covers a window left while a notice button had the focus: the blur
+// that came with leaving cleared the tracking, yet the button is still the
+// page's focused element and takes the focus with it when it is removed.
+export function noticeHadFocus(tracked : boolean, root : { contains(node : unknown) : boolean } | null, active : unknown) : boolean {
+	if (tracked) return true;
+	return !!root && !!active && root.contains(active);
+}

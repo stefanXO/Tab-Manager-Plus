@@ -24,6 +24,7 @@ import {sizePopup, popupScreen} from "@helpers/popup_size";
 import {restoreDisplays} from "../restoreDisplays";
 import {scheduleWorkerCheck, requiredWorkerVersion, staleWorkerText} from "../workerCheck";
 import {applyTheme, nextTheme} from "@helpers/theme";
+import {optionWrites} from "../optionWrites";
 import {isOwnPage, isOwnWindow, lastActiveBrowserWindow, shownWindows} from "@helpers/ownWindow";
 import {actionHelp, trashKeys, newWindowKeys, newWindowLabel, newWindowHelp, themeHelp, themeLabel, POPOUT_LABEL, POPOUT_HELP} from "../actionHelp";
 import {StatsLayer, StatsSource} from "./StatsLayer";
@@ -333,8 +334,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	}
 
 	// One timer for the next freshness level change of any tab (../freshness.ts):
-	// a page that stays open renders again then, so the label and bars do not
-	// go stale. Asked again after every render, cleared on unmount.
+	// a page that stays open renders again then, so the bars do not go stale.
+	// The hover text ("active 6 minutes ago") moves in minutes and still only
+	// changes on a render. Asked again after every render, cleared on unmount.
 	private freshTimer = new FreshTimer(() => this.forceUpdate());
 	private armFreshTimer() {
 		this.freshTimer.arm(nextFreshChange([...this.state.tabsbyid.values()].map((t) => t.lastAccessed)));
@@ -1695,10 +1697,19 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// The header's theme button: System -> Light -> Dark, the same setting as
 	// the options' Theme choice (TabOptions.changeTheme), applied at once
 	cycleTheme = async () => {
+		// through the same writes as the options' theme choice: a refused save
+		// puts the stored theme back and says so (../optionWrites.ts)
 		const theme = nextTheme(this.state.theme);
-		applyTheme(theme);
-		this.setSetting("theme", theme);
-		await saveSetting("theme", theme);
+		const show = (v : unknown) => {
+			applyTheme(v as typeof theme);
+			this.setSetting("theme", v as typeof theme);
+		};
+		try {
+			await optionWrites.write("theme", theme, this.state.theme, show, (v) => saveSetting("theme", v as typeof theme));
+		} catch (err) {
+			console.error(err);
+			this.board.error(refusedText("save the setting", err));
+		}
 	}
 	update = async () => {
 		const [windows, sort_windows, lastActive] = await Promise.all([

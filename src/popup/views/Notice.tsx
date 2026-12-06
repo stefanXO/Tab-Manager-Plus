@@ -1,7 +1,7 @@
 "use strict"
 
 import * as React from "react";
-import type {NoticeKind} from "../notices";
+import {noticeHadFocus, type NoticeKind} from "../notices";
 import {nativeButtonKeyDown} from "../buttonKeys";
 
 export interface INotice {
@@ -32,6 +32,7 @@ export class Notice extends React.Component<INotice, {held : boolean}> {
 	// the two reasons to hold, kept apart so one ending does not end the other
 	private hovered = false;
 	private focused = false;
+	private root = React.createRef<HTMLDivElement>();
 
 	private hold(held : boolean) {
 		if (held === this.state.held) return;
@@ -41,13 +42,15 @@ export class Notice extends React.Component<INotice, {held : boolean}> {
 	componentWillUnmount() {
 		// a notice taken away under the mouse never sees it leave
 		if (this.state.held) this.props.onHold(false);
-		// removing a focused element fires no blur: focus falls to the body
-		this.props.onGone?.(this.focused);
+		// removing a focused element fires no blur: focus falls to the body.
+		// Still in the page here (React removes it after this call).
+		this.props.onGone?.(noticeHadFocus(this.focused, this.root.current, document.activeElement));
 	}
 	render() {
 		const {kind, text, countdown, run, onUndo, keys, onClose} = this.props;
 		return (
 			<div
+				ref={this.root}
 				className={"notice " + kind + (this.state.held ? " held" : "")}
 				role={kind === "error" ? "alert" : "status"}
 				aria-live={kind === "error" ? "assertive" : "polite"}

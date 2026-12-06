@@ -6,7 +6,7 @@
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { typedInBounds, typedNumber, settledNumber, finiteOr, storedNumber, repairedNumbers, boundsOf } from "../src/popup/numberField.ts";
+import { typedInBounds, typedNumber, settledNumber, finiteOr, storedNumber, repairedNumbers, boundsOf, draftAfterValue } from "../src/popup/numberField.ts";
 
 describe("typedNumber: only a whole number reaches the setting", () => {
 	test("numbers, with spaces around, negative too", () => {
@@ -106,4 +106,22 @@ test("repairedNumbers: only keys stored in the wrong type, so the write happens 
 	assert.deepEqual(repairedNumbers(odd, defaults), {});
 	assert.deepEqual(repairedNumbers({ tabWidth: "900", tabHeight: "100" }, defaults, { tabWidth: { min: 450, max: 800 }, tabHeight: { min: 400, max: 600 } }), {});
 	assert.deepEqual(repairedNumbers({}, defaults), {});
+});
+
+describe("draftAfterValue: the value changes while the field is typed into", () => {
+	const b = { min: 200, max: 1200 };
+	test("the value the draft handed over keeps the draft", () => {
+		assert.equal(draftAfterValue("650", 650, b), "650");
+	});
+	test("a refused save that put the stored number back drops the draft", () => {
+		// typed 650 over 800, the save was refused: the field must show 800
+		assert.equal(draftAfterValue("650", 800, b), null);
+	});
+	test("a draft that is not a number yet, or out of bounds, gives way too", () => {
+		assert.equal(draftAfterValue("", 800, b), null);
+		assert.equal(draftAfterValue("6", 800, b), null);
+	});
+	test("no draft stays no draft", () => {
+		assert.equal(draftAfterValue(null, 800, b), null);
+	});
 });

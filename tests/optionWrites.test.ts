@@ -48,8 +48,8 @@ test("two overlapping refused saves go back to the value in storage, not the fir
 	const wa = write(650, a.save);
 	const wb = write(600, b.save);
 	a.settle(false);
-	await assert.rejects(wa);
-	// a newer save is still on its way: the field keeps showing it
+	// overtaken: no rollback and no error to report, the newer save decides
+	assert.equal(await wa, false);
 	assert.equal(ui.shown, 600);
 	b.settle(false);
 	await assert.rejects(wb);
@@ -87,4 +87,23 @@ test("options are tracked apart", async () => {
 	a.settle(false);
 	await assert.rejects(wa);
 	assert.deepEqual(ui, { tabWidth: 800, tabHeight: 450 });
+});
+
+test("an older refused save overtaken by a newer saved one reports nothing and keeps the newer value", async () => {
+	const { ui, write } = option(800);
+	const a = pendingSave(), b = pendingSave();
+	const wa = write(650, a.save);
+	const wb = write(600, b.save);
+	a.settle(false);
+	assert.equal(await wa, false);
+	b.settle(true);
+	assert.equal(await wb, true);
+	assert.equal(ui.shown, 600);
+});
+
+test("an object value (the open mode's two switches) goes back as a whole", async () => {
+	const writes = new OptionWrites<string, { tab : boolean, window : boolean }>();
+	let shown = { tab: false, window: false };
+	await assert.rejects(writes.write("openMode", { tab: false, window: true }, shown, (v) => { shown = v; }, async () => { throw new Error("no"); }));
+	assert.deepEqual(shown, { tab: false, window: false });
 });

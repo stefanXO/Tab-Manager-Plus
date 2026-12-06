@@ -12,7 +12,7 @@ import {buildSettingsFile, planSettingsImport, settingsSummary, settingsWorked} 
 import {importNoticeKind, importSummary, planImport} from "../importCount";
 import {debugExportNote, sessionsExportNote, settingsExportNote} from "../exportNotes";
 import {ERROR_MS, refusedText} from "../notices";
-import {OptionWrites} from "../optionWrites";
+import {optionWrites} from "../optionWrites";
 import {switchShowMonitors} from "@helpers/monitors";
 import {sizePopup, popupScreen} from "@helpers/popup_size";
 import {restoreDisplays} from "../restoreDisplays";
@@ -374,7 +374,7 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 							help={this.help("importSettings")}
 							icon="import-settings"
 							label="Import Settings"
-							description="Allows you to restore your settings from a settings file (or from a debug file, which holds them too). Settings that are not valid are skipped. Those that need a browser permission (Minimize inactive windows, Show all monitors) are only taken while that permission is granted: turn them on here first."
+							description="Allows you to restore your settings from a settings file (or from a debug file, which holds them too). Settings that are not valid are skipped."
 							notes={[
 								...(importBlocked ? ["Due to a Firefox bug settings import does not work in the popup. Please use the options screen or open Tab Manager Plus in its own tab"] : []),
 							]}
@@ -449,8 +449,8 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 							label="Show all monitors"
 							checked={!!this.state.monitorAccess}
 							onChange={this.toggleMonitors}
-							description="The window card (hover a window) draws a map of your monitors and where the window is. With this on it knows all of them. It is on for new installs."
-							notes={["Recommended: enabled", "Starts disabled: the browser only grants the permission when you turn it on"]}
+							description="The window card (hover a window) draws a map of your monitors and where the window is. With this on it knows all of them. It is on unless you switched it off."
+							notes={["Recommended: enabled"]}
 						/>
 					)}
 					<SwitchOption
@@ -620,14 +620,13 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 	// A refused write puts the value storage holds back (and the theme that
 	// went with it; ../optionWrites.ts, also for saves that overlap) and says
 	// so in an error notice; resolves to whether the value was saved.
-	private writes = new OptionWrites<OptionSetting, unknown>();
 	async store<K extends OptionSetting>(key : K, value : ISettings[K] & Settings[K]) : Promise<boolean> {
 		const show = (v : unknown) => {
 			this.context.setSetting(key, v as ISettings[K] & Settings[K]);
 			if (key === "theme" && v !== value) applyTheme(v as Theme);
 		};
 		try {
-			return await this.writes.write(key, value, this.props[key], show, (v) => saveSetting(key, v as ISettings[K] & Settings[K]));
+			return await optionWrites.write(key, value, this.props[key], show, (v) => saveSetting(key, v as ISettings[K] & Settings[K]));
 		} catch (err) {
 			console.error(err);
 			this.context.showError(refusedText("save the setting", err));
@@ -671,10 +670,21 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 	changeOpenMode = async (mode : OpenMode) => {
 		// both switches in one write: one after the other would pass through a
 		// third mode, and a failed second write would leave them contradicting
+		// (a refused write puts both back, as store() does for one setting)
 		const values = openModeSettings(mode);
-		this.context.setSetting("openInOwnTab", values.openInOwnTab);
-		this.context.setSetting("openInOwnWindow", values.openInOwnWindow);
-		await browser.storage.local.set(values);
+		const shown = { openInOwnTab: this.props.openInOwnTab, openInOwnWindow: this.props.openInOwnWindow };
+		const show = (v : unknown) => {
+			const pair = v as typeof values;
+			this.context.setSetting("openInOwnTab", pair.openInOwnTab);
+			this.context.setSetting("openInOwnWindow", pair.openInOwnWindow);
+		};
+		try {
+			if (!await optionWrites.write("openMode", values, shown, show, (v) => browser.storage.local.set(v as typeof values))) return;
+		} catch (err) {
+			console.error(err);
+			this.context.showError(refusedText("save the setting", err));
+			return;
+		}
 		this.showHelp("openInOwnTab");
 		browser.runtime.sendMessage<ICommand>({ command: S.reload_popup_controls });
 	}

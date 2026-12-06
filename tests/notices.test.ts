@@ -6,7 +6,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { NoticeBoard, ERROR_MS, INFO_MS, MAX_NOTICES, isMacPlatform, isUndoKey, undoKeyCaps, undoKeyForField, refusedText, openFailedText } from "../src/popup/notices.ts";
+import { NoticeBoard, ERROR_MS, INFO_MS, MAX_NOTICES, isMacPlatform, isUndoKey, undoKeyCaps, undoKeyForField, refusedText, openFailedText, noticeHadFocus } from "../src/popup/notices.ts";
 
 function fakeTimers() {
 	let now = 1000;
@@ -254,4 +254,15 @@ describe("notice texts", () => {
 		assert.equal(openFailedText(3, 2), "1 saved tab could not be opened");
 		assert.equal(openFailedText(5, 2), "3 saved tabs could not be opened");
 	});
+});
+
+test("noticeHadFocus: tracked focus, or the page's focused element inside the notice", () => {
+	const button = {};
+	const root = { contains: (n : unknown) => n === button };
+	assert.equal(noticeHadFocus(true, root, null), true);
+	// the window was left while Undo had the focus: blur cleared the tracking
+	assert.equal(noticeHadFocus(false, root, button), true);
+	assert.equal(noticeHadFocus(false, root, {}), false);
+	assert.equal(noticeHadFocus(false, root, null), false);
+	assert.equal(noticeHadFocus(false, null, button), false);
 });
