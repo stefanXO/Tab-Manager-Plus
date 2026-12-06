@@ -71,7 +71,8 @@ export class JournalKeeper {
 	private readonly api : JournalKeeperApi;
 	private epoch = 0;
 	private port : KeeperPort | null = null;
-	// the journal as last written ("" when unsure: a write failed)
+	// the journal as last written, with its epoch when it holds something
+	// ("" when unsure: a write failed)
 	private json = EMPTY_JSON;
 	// storage writes started here and not settled yet: the port stays open
 	// until all of them are done, so the background never reads a journal
@@ -120,7 +121,9 @@ export class JournalKeeper {
 	values() : Record<string, unknown> {
 		const journal = this.options.current();
 		if (!isEmptyJournal(journal) && !this.port && !this.gone) this.open();
-		const json = JSON.stringify(journal);
+		// a new port (the last one closed under the page) stamps it anew: the
+		// background applies it only once a port of that number closed
+		const json = isEmptyJournal(journal) ? EMPTY_JSON : JSON.stringify({ ...journal, epoch: this.epoch });
 		if (json === this.json) return {};
 		this.json = json;
 		return { [journalKey(this.owner)]: { ...journal, epoch: this.epoch, at: this.api.now() } };

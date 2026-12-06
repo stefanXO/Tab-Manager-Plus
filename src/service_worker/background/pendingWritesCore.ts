@@ -18,7 +18,10 @@
 // runs it against a fake browser; ./pendingWrites.ts wires it up.
 //
 // storage.local has no transactions. Every write here re-reads first what it
-// depends on and starts over when that changed; what remains is the time
+// depends on (the saved windows, the ledger and every journal, so a delete
+// another page started meanwhile is kept back) and starts over when that
+// changed, or when a port of an owner it applies opened meanwhile (the page
+// lives: its journal is not the background's any more); what remains is the time
 // between that re-read and the write (one storage call): a page's write of
 // the saved windows landing just then is overwritten, as between two pages.
 // Concretely: page A closes while live page B's own write (its countdown ran
@@ -68,9 +71,17 @@ export interface PendingWritesApi {
 
 const same = (a : unknown, b : unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+// what a settle builds on: the saved windows, the ledger, the journals
+function basis(all : Record<string, unknown>) : unknown[] {
+	return ["sessions", OUTCOMES_KEY, ...Object.keys(all).filter(isJournalKey).sort()].map((k) => [k, all[k]]);
+}
+
 export class PendingWritesBackground {
 	// owners with a port open (how many: an old one may close after a new one opened)
 	private readonly live = new Map<string, number>();
+	// ports opened per owner, counted (a settle starts over when one opened
+	// for an owner it is about to apply)
+	private readonly opened = new Map<string, number>();
 	// owners whose port closed while this background ran: the highest epoch closed
 	private readonly closed = new Map<string, number>();
 	// tokens an Undo took back, heard of on a port and not in the ledger yet
@@ -88,6 +99,7 @@ export class PendingWritesBackground {
 		if (!p) return;
 		const { owner, epoch } = p;
 		this.live.set(owner, (this.live.get(owner) || 0) + 1);
+		this.opened.set(owner, (this.opened.get(owner) || 0) + 1);
 		port.onMessage.addListener((message) => this.message(message));
 		port.onDisconnect.addListener(() => {
 			const n = (this.live.get(owner) || 1) - 1;
@@ -170,15 +182,20 @@ export class PendingWritesBackground {
 	settle(dead : (owner : string, journal : Journal) => boolean) : Promise<void> {
 		return this.api.serialized(async () => {
 			for (let round = 0; round < SETTLE_ROUNDS; round++) {
+				const opened = new Map(this.opened);
 				const all = await this.api.get(null);
 				const heard = [...this.withdrawn];
 				const plan = settleJournals(all, dead, this.api.now(), new Set(heard));
 				if (!plan) return;
-				const keys = Object.keys(plan.set);
-				if (keys.length) {
-					// what this builds on, read again: changed meanwhile, start over
-					const again = await this.api.get([...keys, ...plan.remove]);
-					if (![...keys, ...plan.remove].every((k) => same(again[k], all[k]))) continue;
+				const owners = plan.remove.map((k) => k.slice(JOURNAL_PREFIX.length));
+				// a port of an owner this applies opened meanwhile (its page lives)
+				const reopened = () => owners.some((o) => (this.opened.get(o) || 0) !== (opened.get(o) || 0));
+				if (Object.keys(plan.set).length) {
+					// what this builds on, read again: the saved windows, the
+					// ledger and every journal (one that started meanwhile has
+					// tabs to keep back); changed meanwhile, start over
+					const again = await this.api.get(null);
+					if (!same(basis(again), basis(all)) || reopened()) continue;
 					await this.api.set(plan.set);
 					if (OUTCOMES_KEY in plan.set) for (const t of heard) this.withdrawn.delete(t);
 				}

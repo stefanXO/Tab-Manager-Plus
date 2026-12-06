@@ -181,6 +181,18 @@ export class FakeBrowser {
 		this.background.sweepLater();
 	}
 
+	// the browser drops every port, the background lives on: both ends hear of it
+	dropPorts() {
+		for (const bg of this.bgPorts) {
+			const page = bg.other;
+			if (!bg.open) continue;
+			bg.open = false;
+			page.open = false;
+			setImmediate(() => { bg.deliver(() => bg.onDisconnect.fire()); page.deliver(() => page.onDisconnect.fire()); });
+		}
+		this.bgPorts = [];
+	}
+
 	// the background stops: its ports close, its memory and timers are gone
 	stopBackground() {
 		this.generation++;

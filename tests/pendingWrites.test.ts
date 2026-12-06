@@ -270,8 +270,8 @@ describe("review round 3", () => {
 				if (!page.closed) return;
 				return new Promise<void>(() => {});
 			}
-			// the background's read right before the remove
-			if (op.who === "bg" && op.op === "get" && op.keys !== null && ++keyed === 2 && held) { held(); return idle(); }
+			// the background's read right before the remove (its only keyed read)
+			if (op.who === "bg" && op.op === "get" && op.keys !== null && ++keyed === 1 && held) { held(); return idle(); }
 		};
 		page.type("b", "Receipts", "name1");
 		page.close();
@@ -309,9 +309,11 @@ describe("review round 3", () => {
 		// the other page deletes "c"; its countdown write waits
 		other.delete("c");
 		let held : (() => void) | null = null;
+		let full = 0;
 		b.storage.before = (op) => {
 			if (op.who === other.who && op.op === "set" && op.keys!.includes("sessions") && !held) return new Promise<void>((ok) => { held = ok; });
-			if (op.who === "bg" && op.op === "get" && op.keys !== null && held) { const h = held; held = () => {}; h(); return idle(); }
+			// the background's re-read before its write (its second full read)
+			if (op.who === "bg" && op.op === "get" && op.keys === null && ++full === 2 && held) { held(); return idle(); }
 		};
 		await b.clock.advance(UNDO_MS + 10);
 		page.close(true);
@@ -320,5 +322,73 @@ describe("review round 3", () => {
 		await b.clock.advance(200);
 		assert.equal(b.sessions.a, undefined, "the closed page's delete");
 		assert.equal(b.sessions.c, undefined, "the live page's own delete stays done");
+	});
+});
+
+describe("Copilot on cba23b5", () => {
+	test("a port that opens while the background settles the closed one keeps the journal (live re-checked before the write)", async () => {
+		const { b, page } = await setup();
+		page.delete("a");
+		page.pending.hold(true);
+		await b.clock.advance(2000);
+		// page writes wait (its journal keeps the old epoch); the new port
+		// reaches the background only once it read what it builds on
+		const heldWrites : (() => void)[] = [];
+		let full = 0;
+		b.storage.before = (op) => {
+			if (op.who === page.who && op.op === "set") return new Promise<void>((ok) => { heldWrites.push(ok); });
+			if (op.who === "bg" && op.op === "get" && op.keys === null && ++full === 2) b.releaseConnects();
+		};
+		b.heldConnects = [];
+		b.dropPorts();
+		await b.clock.advance(100);
+		b.storage.before = null;
+		b.releaseConnects();
+		for (const ok of heldWrites) ok();
+		await b.clock.advance(100);
+		assert.ok(b.sessions.a, "not applied while the page counts down");
+	});
+	test("a journal is stamped with the port open now: a reconnect rewrites the epoch", async () => {
+		const { b, page } = await setup();
+		page.delete("a");
+		page.pending.hold(true);
+		await b.clock.advance(2000);
+		b.dropPorts();
+		await b.clock.advance(2000);
+		assert.equal((b.storage.data[journalKey(page.keeper.owner)] as { epoch : number }).epoch, 2);
+		// dropped again; the next port does not reach the background in time
+		b.heldConnects = [];
+		b.dropPorts();
+		await b.clock.advance(100);
+		assert.ok(b.sessions.a, "not applied while the page counts down");
+		b.releaseConnects();
+		await b.clock.advance(100);
+	});
+	test("a live page's delete that starts after the background's first read is kept back (keep re-read)", async () => {
+		const { b, page } = await setup([["a", ["https://a/1", "https://a/2"]], ["b", ["https://b/1"]]]);
+		const other = b.openPage();
+		await other.load();
+		page.delete("a");
+		page.pending.hold(true);
+		await idle();
+		let started = false;
+		b.storage.before = (op) => {
+			// right after the background's first read, the other page deletes a saved tab of "a"
+			if (op.who === "bg" && op.op === "get" && op.keys === null && !started) {
+				started = true;
+				setImmediate(() => { other.delete("a", [1]); other.pending.hold(true); });
+				return;
+			}
+			// the re-read: the other page's journal has landed by then
+			if (op.who === "bg" && op.op === "get" && op.keys === null) return idle();
+		};
+		page.close(true);
+		await b.clock.advance(200);
+		b.storage.before = null;
+		await b.clock.advance(200);
+		assert.deepEqual(urls(b, "a"), ["https://a/2"], "the tab the other page hides stays for its Undo");
+		other.undo();
+		await b.clock.advance(UNDO_MS + 100);
+		assert.deepEqual(urls(b, "a"), ["https://a/2"]);
 	});
 });
