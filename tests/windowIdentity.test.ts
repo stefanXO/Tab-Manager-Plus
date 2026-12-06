@@ -99,7 +99,7 @@ describe("matchOrphans", () => {
 		const print = await windowFingerprint(win(1, "chrome://newtab/"));
 		const stored = new Map<number, StoredPrint>([[-1, print], [-2, print]]);
 		const restored = await live(win(11, "chrome://newtab/"), win(12, "chrome://newtab/"));
-		assert.equal(matchOrphans(restored, stored, new Set([-1, -2])).size, 2);
+		assert.equal(matchOrphans(restored, stored, new Set([-1, -2]), "restoring").size, 2);
 	});
 
 	test("a new blank window (Ctrl+N) does not take the name of a blank window closed this session", async () => {
@@ -297,5 +297,58 @@ describe("reconcile (one cleanUp pass)", () => {
 		const w = win(11, "https://mail.example");
 		const s = store({ names: new Map([[11, "Work"]]), hashes: new Map<number, StoredPrint>([[11, await windowFingerprint(w)]]) });
 		assert.equal(reconcile(s, await live(w), 1000, true, DAY).changed.size, 0);
+	});
+});
+
+describe("session restore in steps (several cleanUp passes)", () => {
+	const DAY = 24 * 60 * 60 * 1000;
+	const store = (s : Partial<WindowStore>) : WindowStore =>
+		({ names: new Map(), colors: new Map(), hashes: new Map(), orphaned: new Map(), ...s });
+
+	test("a half-restored window does not take another window's entry while the restore is still moving", async () => {
+		// "Solo" [a] and "Pair" [a, b]; Pair's window is back with only tab a, Solo's is not back yet
+		const s = store({
+			names: new Map([[-1, "Solo"], [-2, "Pair"]]),
+			hashes: new Map<number, StoredPrint>([
+				[-1, await windowFingerprint(win(1, "https://a.example"))],
+				[-2, await windowFingerprint(win(2, "https://a.example", "https://b.example"))],
+			]),
+		});
+		reconcile(s, await live(win(50, "https://a.example")), 1000, false, DAY, "settling");
+		assert.equal(s.names.get(50), undefined);
+		// the restore settles: both windows complete
+		reconcile(s, await live(win(50, "https://a.example", "https://b.example"), win(51, "https://a.example")), 5000, false, DAY, "restoring");
+		assert.equal(s.names.get(50), "Pair");
+		assert.equal(s.names.get(51), "Solo");
+	});
+
+	test("windows restored one after another within the settle time: the named twin keeps its name", async () => {
+		const s = store({
+			names: new Map([[-2, "Named"]]),
+			hashes: new Map<number, StoredPrint>([[-2, await windowFingerprint(win(2, "https://a.example"))]]),
+		});
+		// only the unnamed twin (40) is back yet
+		reconcile(s, await live(win(40, "https://a.example")), 1000, false, DAY, "settling");
+		assert.equal(s.names.size, 1);
+		assert.equal(s.names.get(-2), "Named");
+	});
+
+	test("a restart entry for a blank window takes a blank window only while the restore runs", async () => {
+		const print = await windowFingerprint(win(1, "chrome://newtab/"));
+		const later = store({ names: new Map([[-1, "Blank"]]), hashes: new Map<number, StoredPrint>([[-1, print]]) });
+		reconcile(later, await live(win(60, "chrome://newtab/")), 1000, false, DAY, "normal");
+		assert.equal(later.names.get(60), undefined, "Ctrl+N an hour later");
+		const restoring = store({ names: new Map([[-1, "Blank"]]), hashes: new Map<number, StoredPrint>([[-1, print]]) });
+		reconcile(restoring, await live(win(60, "chrome://newtab/")), 1000, false, DAY, "restoring");
+		assert.equal(restoring.names.get(60), "Blank");
+	});
+
+	test("after the restore a restart entry still finds a window reopened from history", async () => {
+		const s = store({
+			names: new Map([[-1, "Work"]]),
+			hashes: new Map<number, StoredPrint>([[-1, await windowFingerprint(win(1, "https://mail.example"))]]),
+		});
+		reconcile(s, await live(win(70, "https://mail.example")), 1000, false, DAY, "normal");
+		assert.equal(s.names.get(70), "Work");
 	});
 });

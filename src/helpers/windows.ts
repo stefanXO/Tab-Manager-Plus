@@ -122,25 +122,37 @@ function groupBy<K, V>(items : Iterable<V>, key : (item : V) => K) : Map<K, V[]>
 // With two identical windows the names may come back swapped, but they come
 // back; leaving such entries unmatched would only let them age out.
 //
-// Never handed out: entries to a window that has no url yet (still opening),
-// to an incognito window (session restore never brings those back), and, to a
-// window that shows only new tab pages, an entry that did not come through a
-// restart (negative id): otherwise Ctrl+N would hand a fresh window the name
-// of a blank window closed a moment ago. Entries an older version stored carry
-// the old hash; they match the same way on the old hash, after the
-// fingerprints, among the windows still free.
-export function matchOrphans(live : LivePrint[], stored : Map<number, StoredPrint>, orphans : Set<number>) : Map<number, number> {
+// Never handed out: entries to a window that has no url yet (still opening)
+// or to an incognito window (session restore never brings those back).
+// `phase` says where the browser is with its session restore:
+// - "settling": windows or tabs are still arriving. A window seen half
+//   restored can look like another window (Pair [a, b] with only tab a looks
+//   like Solo [a]), and one twin can be back before the other, so restart
+//   entries (negative ids) wait; entries from windows closed this session
+//   still match.
+// - "restoring": the restore has settled, shortly after browser start.
+//   Restart entries match, also to windows showing only new tab pages.
+// - "normal": restart entries still match (a window reopened from history),
+//   but no entry goes to a window showing only new tab pages any more:
+//   that is a window the user just opened (Ctrl+N), not a restored one.
+// Entries an older version stored carry the old hash; they match the same
+// way on the old hash, after the fingerprints, among the windows still free.
+export type RestorePhase = "settling" | "restoring" | "normal";
+
+export function matchOrphans(live : LivePrint[], stored : Map<number, StoredPrint>, orphans : Set<number>, phase : RestorePhase = "normal") : Map<number, number> {
 	const pairs = new Map<number, number>();
 	const taken = new Set<number>();
 	const windows = live.filter((w) => !w.empty && !w.incognito).sort((a, b) => a.id - b.id);
-	const entries = [...orphans].filter((id) => stored.has(id)).sort((a, b) => Math.abs(a) - Math.abs(b));
+	const entries = [...orphans]
+		.filter((id) => stored.has(id) && (id > 0 || phase !== "settling"))
+		.sort((a, b) => Math.abs(a) - Math.abs(b));
 
 	const pass = function (isScheme : (v : StoredPrint) => boolean, liveKey : (w : LivePrint) => StoredPrint) {
 		const liveByPrint = groupBy(windows.filter((w) => !taken.has(w.id)), liveKey);
 		for (const id of entries) {
 			const print = stored.get(id);
 			if (pairs.has(id) || !isScheme(print)) continue;
-			const window = (liveByPrint.get(print) || []).find((w) => !taken.has(w.id) && (id < 0 || !w.blank));
+			const window = (liveByPrint.get(print) || []).find((w) => !taken.has(w.id) && (!w.blank || (id < 0 && phase === "restoring")));
 			if (!window) continue;
 			pairs.set(id, window.id);
 			taken.add(window.id);
@@ -195,8 +207,9 @@ export interface Reconciled {
 // hands entries whose window is gone to the matching live window
 // (matchOrphans), upgrades old 32-bit hashes of live windows, stamps
 // unmatched entries with when they lost their window and, with removeOld,
-// drops those gone for over maxAge. `live` holds every live window.
-export function reconcile(store : WindowStore, live : LivePrint[], now : number, removeOld : boolean, maxAge : number) : Reconciled {
+// drops those gone for over maxAge. `live` holds every live window, `phase`
+// where the session restore is (matchOrphans).
+export function reconcile(store : WindowStore, live : LivePrint[], now : number, removeOld : boolean, maxAge : number, phase : RestorePhase = "normal") : Reconciled {
 	const { names, colors, hashes, orphaned } = store;
 	const changed = new Set<StoreKey>();
 	const refresh : number[] = [];
@@ -211,7 +224,7 @@ export function reconcile(store : WindowStore, live : LivePrint[], now : number,
 		// a window that already has a name or color must not adopt a stale one
 		const free = live.filter((w) => !names.has(w.id) && !colors.has(w.id));
 		const prints = new Map(live.map((w) => [w.id, w.print]));
-		for (const [id, windowId] of matchOrphans(free, hashes, orphans)) {
+		for (const [id, windowId] of matchOrphans(free, hashes, orphans, phase)) {
 			refresh.push(windowId);
 			if (names.has(id)) {
 				names.set(windowId, names.get(id));

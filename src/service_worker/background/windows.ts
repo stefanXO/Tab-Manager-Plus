@@ -1,6 +1,6 @@
 ﻿"use strict";
 
-import {cleanupDebounce} from "@background/tracking";
+import {cleanupDebounce, noteRestoreActivity} from "@background/tracking";
 import {getLocalStorage, getLocalStorageMap, setLocalStorage, setLocalStorageMap, serialized} from "@helpers/storage";
 import {restorePlan, knownDisplayList, windowsToMinimize, chooseRestoreDisplays, displayList} from "@helpers/geometry";
 import {maximizeOnDisplay, WindowApi} from "@helpers/restoreMaximize";
@@ -388,6 +388,7 @@ async function windowCreated(window : browser.Windows.Window) {
 
 	}
 	// console.log("onCreated " + window.id, window);
+	noteRestoreActivity();
 	setTimeout(cleanupDebounce, 250);
 }
 
@@ -425,16 +426,17 @@ export async function checkWindow(windowId : number) {
 
 	if (!names.has(windowId) && !colors.has(windowId)) return;
 
-	let window : browser.Windows.Window;
-	try {
-		window = await browser.windows.get(windowId, {populate: true});
-	} catch (e) {
-		// closed since the tab event that queued this check
-		return;
-	}
-	const newHash = await windowFingerprint(window);
-
+	// read the window inside the queue: two checks of one window cannot then
+	// write their snapshots out of order
 	await serialized(async function () {
+		let window : browser.Windows.Window;
+		try {
+			window = await browser.windows.get(windowId, {populate: true});
+		} catch (e) {
+			// closed since the tab event that queued this check
+			return;
+		}
+		const newHash = await windowFingerprint(window);
 		const hashes: Map<number, StoredPrint> = await getLocalStorageMap<number, StoredPrint>(S.windowHashes);
 		if (hashes.get(windowId) === newHash) return;
 		hashes.set(windowId, newHash);
