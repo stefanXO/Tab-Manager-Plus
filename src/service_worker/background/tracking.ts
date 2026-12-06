@@ -1,9 +1,9 @@
 "use strict";
 
-import {livePrints, reconcile, forgetIds} from "@helpers/windows"
-import type {StoredPrint, StoreKey, WindowStore} from "@helpers/windows"
+import {livePrints, reconcile, forgetIds, restoreAfterPass, restoreStartWindows} from "@helpers/windows"
+import type {RestoreState, StoredPrint, StoreKey, WindowStore} from "@helpers/windows"
 import {notifyRefresh} from "@background/actions";
-import {debounce} from "@helpers/utils";
+import {debounce, throttle} from "@helpers/utils";
 import {getLocalStorageMap, setLocalStorageMaps, getLocalStorage, setLocalStorage, serialized} from "@helpers/storage";
 import * as S from "@strings";
 import * as browser from 'webextension-polyfill';
@@ -13,7 +13,7 @@ export const cleanupDebounce = debounce(cleanUp, 500);
 // A name or color whose window has been gone this long is dropped for good.
 // Shorter and a window reopened from the history would lose its name; the
 // browser restart case is unaffected, restored windows get their entries back
-// within seconds through the fingerprint match below.
+// through the fingerprint match below, usually at the first pass.
 const ORPHAN_MAX_AGE = 24 * 60 * 60 * 1000;
 
 // Window ids are small numbers that start over with every browser session, so
@@ -29,7 +29,13 @@ export async function forgetWindowIds() {
 		for (const key of STORE_KEYS) maps.push(await getLocalStorageMap<number, unknown>(key));
 		const moved = forgetIds(maps);
 		await setLocalStorageMaps(STORE_KEYS.map((key, i) => [key, moved[i]]));
-		await browser.storage.session.set({[RESTORE_STATE]: {until: Date.now() + RESTORE_WINDOW, startWindows: null} as RestoreState});
+		const now = Date.now();
+		try {
+			await browser.storage.session.set({[RESTORE_STATE]: {start: now, until: now + RESTORE_WINDOW, startWindows: []} as RestoreState});
+		} catch (e) {
+			// without it: no retries on tab changes and no blank start windows
+			console.error(e);
+		}
 	});
 }
 
@@ -37,31 +43,41 @@ const STORE_KEYS = [S.windowNames, S.windowColors, S.windowHashes, S.windowOrpha
 const STORE_FIELDS : StoreKey[] = ["names", "colors", "hashes", "orphaned"];
 
 // Browser start, kept in storage.session so a restarted worker still knows it
-// (the session storage itself ends with the browser):
+// (the session storage itself ends with the browser); see RestoreState:
 // - for RESTORE_WINDOW after the start, while restart entries still wait for
-//   their window, tab changes run cleanUp again (retryRestoreMatch), so a
-//   window that session restore is still filling, or a tab that loads late,
-//   gets its entry once it matches. Real restores (Chrome on macOS and
-//   Windows, 2026-12-06) had every window complete before the worker's first
-//   look, so this is a fallback, not the main path.
-// - startWindows: the windows of the first cleanUp pass after the start, the
-//   ones session restore brought back. Only those may take a restart entry
-//   while they show nothing but new tab pages (matchOrphans).
+//   their window, tab changes run cleanUp again (retryRestoreMatch, at most
+//   once a second however many events come), so a window that session
+//   restore is still filling, or a tab that loads late, gets its entry once
+//   it matches. Real restores (Chrome on macOS and Windows, 2026-12-06) had
+//   every window complete before the worker's first look, so this is a
+//   fallback, not the main path.
+// - startWindows: every window a cleanUp pass saw within START_GRACE of the
+//   start, the ones session restore brought back, also when they arrive a
+//   few seconds apart.
 const RESTORE_WINDOW = 2 * 60 * 1000;
 const RESTORE_STATE = "windowRestoreState";
-interface RestoreState { until : number; startWindows : number[] | null }
 
 async function restoreState() : Promise<RestoreState | undefined> {
 	try {
-		return (await browser.storage.session.get(RESTORE_STATE))[RESTORE_STATE] as RestoreState | undefined;
+		const state = (await browser.storage.session.get(RESTORE_STATE))[RESTORE_STATE] as RestoreState | undefined;
+		// a state from before 7.1.0's final form has no start: treat as none
+		return state && typeof state.start === "number" ? state : undefined;
 	} catch (e) {
 		return undefined;
 	}
 }
 
+// its own throttle, not cleanupDebounce: steady tab events would keep pushing
+// a trailing debounce back, and windowCreated's pass with it
+const retryCleanUp = throttle(function () {
+	cleanUp().catch(function (e) {
+		console.error(e);
+	});
+}, 1000);
+
 export async function retryRestoreMatch() {
 	const state = await restoreState();
-	if (state && Date.now() < state.until) cleanupDebounce();
+	if (state && Date.now() < state.until) retryCleanUp();
 }
 
 // Re-attaches window names, colors and hashes after the browser gave the
@@ -102,16 +118,16 @@ async function cleanUpLocked(remove_old : boolean) {
 	};
 	const live = await Promise.all(activewindows.filter((w) => w.id !== undefined).map(livePrints));
 	const now = Date.now();
-	let state = await restoreState();
-	if (state && state.startWindows === null && live.length > 0) {
-		// the first pass after the browser start that sees any window
-		state = {...state, startWindows: live.map((w) => w.id)};
-		await browser.storage.session.set({[RESTORE_STATE]: state});
-	}
-	const result = reconcile(store, live, now, remove_old, ORPHAN_MAX_AGE, new Set(state ? state.startWindows : []));
+	const before = await restoreState();
+	let state = restoreAfterPass(before, now, live.map((w) => w.id));
+	if (state !== before) await browser.storage.session.set({[RESTORE_STATE]: state}).catch(function () {});
+	const result = reconcile(store, live, now, remove_old, ORPHAN_MAX_AGE, restoreStartWindows(state, now));
 	for (const windowId of result.refresh) console.log("found by fingerprint: window " + windowId);
 	// every restart entry is back: no more retries on tab changes
-	if (state && !result.restartOrphans && state.until > 0) await browser.storage.session.set({[RESTORE_STATE]: {...state, until: 0}});
+	if (state && !result.restartOrphans && state.until > 0) {
+		state = {...state, until: 0};
+		await browser.storage.session.set({[RESTORE_STATE]: state}).catch(function () {});
+	}
 
 	// write only what changed (every write overwrites the whole map), in one go
 	const writes : [string, Map<unknown, unknown>][] = [];

@@ -1,6 +1,6 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { hashcode, windowFingerprint, livePrints, matchOrphans, forgetIds, reconcile } from "../src/helpers/windows.ts";
+import { hashcode, windowFingerprint, livePrints, matchOrphans, forgetIds, reconcile, restoreAfterPass, restoreStartWindows, START_GRACE } from "../src/helpers/windows.ts";
 import type { LivePrint, StoredPrint, WindowStore } from "../src/helpers/windows.ts";
 
 // A window's identity across a browser restart: names and colors are stored
@@ -388,5 +388,32 @@ describe("forgetIds: the fresh id for a waiting entry", () => {
 		const oldId = [...names].find(([, v]) => v === "Old")[0];
 		assert.ok(oldId < -100, String(oldId));
 		assert.equal(names.size, 3);
+	});
+});
+
+describe("start windows (blank windows that may take a restart entry)", () => {
+	const start = 1_000_000;
+	const fresh = { start, until: start + 120_000, startWindows: [] as number[] };
+
+	test("a window that arrives 2 s after the first pass still counts as restored", () => {
+		let s = restoreAfterPass(fresh, start + 100, [1]);
+		s = restoreAfterPass(s, start + 2_000, [1, 2]);
+		assert.deepEqual([...restoreStartWindows(s, start + 2_000)].sort(), [1, 2]);
+	});
+
+	test("a window first seen after the grace time is a new window, not a restored one", () => {
+		let s = restoreAfterPass(fresh, start + 100, [1]);
+		s = restoreAfterPass(s, start + START_GRACE + 1, [1, 3]);
+		assert.deepEqual([...restoreStartWindows(s, start + START_GRACE + 1)], [1]);
+	});
+
+	test("once the restore window is over no window may take a blank restart entry", () => {
+		const s = restoreAfterPass(fresh, start + 100, [1]);
+		assert.equal(restoreStartWindows(s, start + 120_000).size, 0);
+	});
+
+	test("no restore state (no browser start seen): no start windows", () => {
+		assert.equal(restoreStartWindows(undefined, start).size, 0);
+		assert.equal(restoreAfterPass(undefined, start, [1]), undefined);
 	});
 });

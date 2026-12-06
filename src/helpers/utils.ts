@@ -2,6 +2,20 @@
 // be triggered. The function will be called after it stops being called for
 // N milliseconds. If `immediate` is passed, trigger the function on the
 // leading edge, instead of the trailing.
+// Runs func at most once per wait: the first call starts the timer, calls
+// while it runs are folded into that one run. Unlike debounce, steady calls
+// cannot push the run back forever.
+export function throttle(func : () => unknown, wait : number) : () => void {
+	let timeout : ReturnType<typeof setTimeout> | null = null;
+	return function () {
+		if (timeout !== null) return;
+		timeout = setTimeout(function () {
+			timeout = null;
+			func();
+		}, wait);
+	};
+}
+
 export function debounce(func, wait, immediate = false) {
 	var timeout;
 	return function (this : unknown) {

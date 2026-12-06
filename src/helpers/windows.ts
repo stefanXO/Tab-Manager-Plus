@@ -278,3 +278,31 @@ export function reconcile(store : WindowStore, live : LivePrint[], now : number,
 
 	return { changed, refresh, restartOrphans: [...orphans].some((id) => id < 0) };
 }
+
+// Browser start, as the worker keeps it in storage.session: when it was,
+// until when tab changes retry the matching, and the windows seen within
+// START_GRACE of it, which count as restored (matchOrphans: only those may
+// take a restart entry while they show nothing but new tab pages).
+export interface RestoreState {
+	start : number;
+	until : number;
+	startWindows : number[];
+}
+
+export const START_GRACE = 10 * 1000;
+
+// after a cleanUp pass that saw `liveIds` at `now`
+export function restoreAfterPass(state : RestoreState | undefined, now : number, liveIds : number[]) : RestoreState | undefined {
+	if (!state || now - state.start >= START_GRACE) return state;
+	const ids = new Set(state.startWindows);
+	for (const id of liveIds) ids.add(id);
+	if (ids.size === state.startWindows.length) return state;
+	return {...state, startWindows: [...ids]};
+}
+
+// the windows that may take a blank restart entry now: none once the
+// restore window is over
+export function restoreStartWindows(state : RestoreState | undefined, now : number) : Set<number> {
+	if (!state || now >= state.until) return new Set();
+	return new Set(state.startWindows);
+}
