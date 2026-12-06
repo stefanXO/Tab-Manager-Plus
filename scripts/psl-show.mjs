@@ -22,7 +22,7 @@ if (wanted.length === 0) {
 } else {
 	const missing = wanted.filter((t) => !all.includes(t));
 	if (missing.length) {
-		console.error("no rules for: " + missing.join(", ") + " (a tld without multi-label rules is its own public suffix)");
+		console.error("no rules for: " + missing.join(", ") + " (a tld without multi-label or wildcard rules is its own public suffix)");
 		process.exitCode = 1;
 	}
 	const found = wanted.filter((t) => all.includes(t));

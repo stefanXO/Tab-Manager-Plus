@@ -68,7 +68,10 @@ function pack(rules) {
 		const dot = body.lastIndexOf(".");
 		if (dot < 0) {
 			// single-label TLDs need no list (any single label is a public suffix by default),
-			// but a bare wildcard ("*.np") is a real rule: stored as "*" under its TLD
+			// but a bare wildcard ("*.np") is a real rule: stored as "*" under its TLD.
+			// A bare exception ("!np") has no meaning in the format and the lookup could
+			// not carry it: stop rather than drop it unseen.
+			if (prefix === "!") throw new Error("unexpected single-label exception rule: " + r);
 			if (prefix === "*.") {
 				if (!groups.has(body)) groups.set(body, []);
 				groups.get(body).push("*");

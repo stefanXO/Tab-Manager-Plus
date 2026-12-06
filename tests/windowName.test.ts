@@ -300,6 +300,17 @@ describe("public suffix list", () => {
 		assert.deepEqual(publicSuffix("a.www.ck"), { suffix: "ck", private: false });
 		assert.deepEqual(publicSuffix("x.foo.ck"), { suffix: "foo.ck", private: false });
 		assert.deepEqual(publicSuffix("example.com"), { suffix: "com", private: false });
+		// a tab reaches the exception only below www (siteOf drops a leading www.)
+		assert.equal(key("https://shop.www.ck/"), "www.ck");
+		assert.equal(key("https://shop.foo.ck/"), "shop.foo.ck");
+	});
+
+	test("a tld named like a built-in object property", () => {
+		for (const tld of ["constructor", "__proto__", "valueof", "isprototypeof"]) {
+			assert.deepEqual(publicSuffix("foo." + tld), { suffix: tld, private: false });
+			assert.equal(key("https://foo." + tld + "/"), "foo." + tld);
+			assert.equal(key("https://" + tld + "/"), tld);
+		}
 	});
 
 	test("private suffixes are tenants", () => {

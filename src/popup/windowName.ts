@@ -644,29 +644,36 @@ function spell(segment: string): string {
 	return segment;
 }
 
+// a table entry by own key only: a host ending in ".constructor" or ".__proto__"
+// must not find what every object inherits
+function own<T>(table: Record<string, T>, key: string): T | undefined {
+	return Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
+}
+
 function known(host: string, label: string, path: string): string | null {
-	const p = KNOWN_PATHS[host] || KNOWN_PATHS[label + ".*"];
+	const p = own(KNOWN_PATHS, host) || own(KNOWN_PATHS, label + ".*");
 	if (p && path.startsWith(p[0])) return p[1];
 	const parts = host.split(".");
 	for (let i = 0; i < parts.length; i++) {
-		const hit = KNOWN_SITES[parts.slice(i).join(".")];
+		const hit = own(KNOWN_SITES, parts.slice(i).join("."));
 		if (hit) return hit;
 	}
-	return KNOWN_SITES[label + ".*"] || null;
+	return own(KNOWN_SITES, label + ".*") || null;
 }
 
 // Tenant hosts the PSL lacks
 const EXTRA_PRIVATE = ["wordpress.com", "substack.com"];
 
-// Rules of one TLD, parsed on first use; rules are stored without the TLD ("co", "*.kawasaki")
+// Rules of one TLD, parsed on first use; rules are stored without the TLD
+// ("co", "*.kawasaki", "!city.kawasaki", and "*" for a bare wildcard "*.np")
 type Rules = { icann: Set<string>; priv: Set<string> };
 const cache = new Map<string, Rules | null>();
 
 function rulesFor(tld: string): Rules | null {
 	let rules = cache.get(tld);
 	if (rules !== undefined) return rules;
-	const icann = ICANN[tld];
-	const priv = PRIVATE[tld];
+	const icann = own(ICANN, tld);
+	const priv = own(PRIVATE, tld);
 	const extra = EXTRA_PRIVATE.filter((e) => e.endsWith("." + tld)).map((e) => e.slice(0, -tld.length - 1));
 	if (icann === undefined && priv === undefined && !extra.length) rules = null;
 	else {
