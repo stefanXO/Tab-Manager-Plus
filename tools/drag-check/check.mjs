@@ -256,7 +256,7 @@ try {
 			await mouse('mouseMoved', src, {button: 'none'})
 			await mouse('mousePressed', src, {buttons: 1, clickCount: 1})
 			for (let i = 1; i <= 5; i++) await mouse('mouseMoved', {x: src.x + i * 3, y: src.y + i * 3}, {buttons: 1})
-			const data = await intercepted
+			const data = opts.mapData ? opts.mapData(await intercepted) : await intercepted
 			if (process.env.DRAG_DEBUG) console.log('      [drag data] ' + JSON.stringify(data))
 			if (opts.afterStart) await opts.afterStart()
 			// measured once the drag runs (dragstart may re-render), and scrolled
@@ -606,6 +606,20 @@ try {
 			await drag(p, tabSel('Bravo'), {selector: savedSel('Mike'), fx: 0.1, fy: 0.1}, other)
 			const want = {s1: ['Hotel', 'India', 'Juliett', 'Kilo'], s2: ['Lima', 'Bravo', 'Mike', 'November']}
 			return {got: await settle(savedTitles, want), want}
+		}, false)
+		// A drag from another Tab Manager page is taken on trust (its data can
+		// be read only on the drop). When that data turns out unreadable, the
+		// drop says so instead of doing nothing without a word.
+		check('saved tab -> saved tab in another Tab Manager page, data unreadable: an error notice', async () => {
+			await fixture(layout)
+			const p = await openPopup()
+			const other = await openPopup()
+			await p.bringToFront()
+			const garble = (data) => ({...data, items: data.items.map((i) => /x-tab-manager/.test(i.mimeType) ? {...i, data: 'not a payload'} : i)})
+			await drag(p, savedSel('India'), {selector: savedSel('Mike'), fx: 0.1, fy: 0.1}, other, {mapData: garble})
+			const errors = () => other.evaluate(() => [...document.querySelectorAll('.notice.error .notice-text')].map((e) => e.textContent))
+			const want = [1, {s1: ['Hotel', 'India', 'Juliett', 'Kilo'], s2: ['Lima', 'Mike', 'November']}]
+			return {got: [(await settle(async () => (await errors()).length, 1)), await savedTitles()], want, extra: {errors: await errors()}}
 		}, false)
 		// Tab Manager's own drags carry text too (an address, a tab id, a saved
 		// window's name: Firefox starts no drag without it). Dropped on the
@@ -1023,6 +1037,35 @@ try {
 			await new Promise((r) => setTimeout(r, 300))
 			const want = [true, ['Hotel', 'India', 'Juliett', 'Kilo']]
 			return {got: [(await boxValue(p)) !== 'Bravo', await shownIn(p, '#session-s1')], want}
+		})
+		// The drop message holds off hover text for 5 s only while it is in
+		// the header: once Undo's text replaces it, hovering shows tile titles
+		// again right away.
+		key('undo: after Ctrl+Z replaces a drop message, hover text shows at once', async () => {
+			await fixture(layout)
+			const p = await openPopup()
+			await ctrlClick(p, savedSel('Lima'))
+			await ctrlClick(p, savedSel('Mike'))
+			await ctrlClick(p, savedSel('November'))
+			await drag(p, savedSel('November'), '#session-s1 h3.windowTitle')
+			const header = () => p.evaluate(() => document.querySelector('input.tabtitle').value)
+			await settle(async () => /^Moved/.test(await header()), true)
+			const moved = await header()
+			const shownAt = Date.now()
+			await withMod(p, 'KeyZ')
+			const undone = await settle(async () => / back$/.test(await header()), true)
+			const undoneText = await header()
+			const cdp = await p.createCDPSession()
+			for (const sel of [savedSel('Hotel'), savedSel('India')]) {
+				const at = await point(p, sel)
+				await cdp.send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: at.x, y: at.y})
+				await new Promise((r) => setTimeout(r, 150))
+			}
+			await cdp.detach()
+			const after = await header()
+			// still inside the drop message's 5 s hold, or the check proves nothing
+			const elapsed = Date.now() - shownAt
+			return {got: [undone, after !== undoneText && after !== '', elapsed < 4500], want: [true, true, true], extra: {moved, undoneText, after, elapsed}}
 		})
 		key('undo: two stacked Undo notices, Ctrl+Z takes back the newest first, then the next', async () => {
 			await fixture(layout)

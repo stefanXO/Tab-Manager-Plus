@@ -57,6 +57,8 @@ import {perfSpan} from "../perfSpan";
 
 // the header (hover text, a drop's result) clears after this long idle
 const HEADER_IDLE_MS = 15000;
+// the error after a drop from another Tab Manager page whose tabs could not be read
+const UNREADABLE_DROP = "Could not read the dragged tabs. Drag them again.";
 
 // the saved window and stored index of each of these saved tab keys; keys
 // the popup no longer knows are left out
@@ -517,9 +519,12 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// The usual idle clear still runs: the pointer may not move again, and no
 	// mouseover would then schedule one. It clears only this message, never a
 	// newer header text.
+	// The hold ends early when other text (Undo's, a selection's) replaces it.
 	private actionHeldUntil = 0;
+	private actionText = "";
 	private showAction(text : Pick<ITabManagerState, "topText" | "bottomText">) {
 		this.actionHeldUntil = Date.now() + INFO_MS;
+		this.actionText = text.topText;
 		clearTimeout(this.state.resetTimeout);
 		const resetTimeout = setTimeout(() => {
 			if (this.state.topText !== text.topText || this.state.bottomText !== text.bottomText) return;
@@ -528,7 +533,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.setState({ ...text, dirty: true, resetTimeout });
 	}
 	hoverIcon = (text : string, hold = false) => perfSpan("hoverIcon", () => {
-		if (Date.now() < this.actionHeldUntil) return;
+		if (Date.now() < this.actionHeldUntil && this.state.topText === this.actionText) return;
 		let bottom = " ";
 		if (text.indexOf("\n") > -1) {
 			const a = text.split("\n");
@@ -1416,6 +1421,12 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		if (open) {
 			this.draggingOpen = null;
 			await this.addOpenTabs(target, open.tabs, open.asked);
+			return;
+		}
+		// a drag from another Tab Manager page whose data could not be read:
+		// it was taken on trust (dropAnswer), so the drop says why nothing came
+		if (!dragged && !this.draggingSaved) {
+			this.board.error(UNREADABLE_DROP);
 			return;
 		}
 		const refs = dragged ? (dragged.kind === "saved" ? dragged.refs : []) : this.draggedRefs();
