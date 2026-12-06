@@ -14,6 +14,9 @@
 // dragover cannot read the data, only its types: the page's memory of the
 // drag decides the drop markers, and a drag this page did not see start
 // (another Tab Manager page's) is taken on trust and judged on the drop.
+// Such a drop counts only when it carries the token (DRAG_TOKEN) the page
+// that started it kept in storage.session: a web page can put our drag types
+// in a drag of its own, but cannot know the token.
 //
 // Also: which tiles the drag image of a several-tab drag shows. Pure, unit
 // tested in tests/dragPayload.test.ts.
@@ -23,7 +26,13 @@ import {SAVED_TAB_DRAG, isSavedTabDrag} from "./savedDrag.ts";
 import {OPEN_TAB_DRAG, isOpenTabDrag} from "./savedAdd.ts";
 import {isSavedWindowDrag} from "./sessionOrder.ts";
 
-export type TabDrag = { kind : "saved", refs : SavedTabRef[] } | { kind : "open", ids : number[] };
+// `token`: the drag's DRAG_TOKEN, when it carries one
+export type TabDrag = ({ kind : "saved", refs : SavedTabRef[] } | { kind : "open", ids : number[] }) & { token? : string };
+
+// a tab drag's token, new for every drag; the starting page keeps it in
+// storage.session under DRAG_TOKEN_KEY for a while
+export const DRAG_TOKEN = "application/x-tab-manager-drag-token";
+export const DRAG_TOKEN_KEY = "dragToken";
 
 // the part of a DataTransfer this reads
 export interface DragDataLike {
@@ -100,13 +109,15 @@ export function isTextField(el : { tagName? : string, isContentEditable? : boole
 export function readTabDrag(data : DragDataLike | null | undefined) : TabDrag | null {
 	if (!data) return null;
 	try {
+		const token = Array.from(data.types).includes(DRAG_TOKEN) ? data.getData(DRAG_TOKEN) : "";
+		const withToken = <T extends object>(drag : T) : T & { token? : string } => token ? { ...drag, token } : drag;
 		if (isSavedTabDrag(data.types)) {
 			const refs = decodeSaved(data.getData(SAVED_TAB_DRAG));
-			return refs.length ? { kind: "saved", refs } : null;
+			return refs.length ? withToken({ kind: "saved" as const, refs }) : null;
 		}
 		if (isOpenTabDrag(data.types)) {
 			const ids = decodeIds(data.getData(OPEN_TAB_DRAG));
-			return ids.length ? { kind: "open", ids } : null;
+			return ids.length ? withToken({ kind: "open" as const, ids }) : null;
 		}
 	} catch {
 		// a DataTransfer that refuses to be read

@@ -155,6 +155,8 @@ real popup (List), ** only in one of them:
 | open tab -> open tab in another Tab Manager page | | the same across pages: Alpha moves before Echo (before this, the other page moved its own selection, here nothing) |
 | saved tab -> saved card in another Tab Manager page | | the page that takes the drop never saw the drag start: Hotel still moves to the end of "Taxes" (before, the card refused it) |
 | open tab -> saved card / saved tab in another Tab Manager page | | the same for copies of Bravo: at the end of "Reading", before Mike |
+| forged saved tab drag (no token) -> saved tab in another Tab Manager page | | the drag's token (`application/x-tab-manager-drag-token`) is taken out, as a web page faking our drag types would have none: nothing moves, one error notice |
+| forged open tab drag (no token) -> open tab in another Tab Manager page | | the same for an open tab: Alpha stays in its window, one error notice |
 | saved tab -> saved tab in another Tab Manager page whose search hides it | | "Hide non-matching tabs" and a search for Mike in the receiving page hide India there: India still moves before Mike, no notice (before, "the dragged saved tab is gone") |
 | saved tab -> saved tab in another Tab Manager page, data unreadable | | the drop carries a payload that does not decode: nothing moves and the receiving page shows one error notice (before, nothing was said) |
 | saved tab / open tab / saved card -> search box | | nothing typed in the box (the drag's address, tab id or name), no drop, nothing changes |

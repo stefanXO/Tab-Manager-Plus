@@ -48,7 +48,7 @@ import {SavedWrites, SavedChange} from "../savedWrites";
 import {stampUpdated} from "../savedUpdated";
 import {moveUndoRecord, undoMove, emptiedText, undoneText, UndoOffers, MoveUndo} from "../moveUndo";
 import type {SavedTabRef} from "../sessionKeys";
-import {stackTiles, stackKind, encodeSaved, encodeIds, TabDrag, isOwnDrag, isTextField} from "../dragPayload";
+import {stackTiles, stackKind, encodeSaved, encodeIds, TabDrag, isOwnDrag, isTextField, DRAG_TOKEN, DRAG_TOKEN_KEY} from "../dragPayload";
 import {setStackImage, StackTile} from "../dragImage";
 import {ACTION_BUTTON, nativeButtonKeyDown} from "../buttonKeys";
 import {Icon} from "@icons/Icon";
@@ -57,7 +57,11 @@ import {perfSpan} from "../perfSpan";
 
 // the header (hover text, a drop's result) clears after this long idle
 const HEADER_IDLE_MS = 15000;
-// the error after a drop from another Tab Manager page whose tabs could not be read
+// how long a drag's token stays valid after its dragend: the page it was
+// dropped in checks it right after the drop
+const DRAG_TOKEN_MS = 3000;
+// the error after a drop from another Tab Manager page whose tabs could not be
+// read, or that carries no token of a drag a Tab Manager page started
 const UNREADABLE_DROP = "Could not read the dragged tabs. Drag them again.";
 
 // the saved window and stored index of each of these saved tab keys; keys
@@ -181,6 +185,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private dropped = false;
 	// the dragend event dragDone handled last
 	private lastEnd : Event | null = null;
+	// the token of the tab drag this page started last (../dragPayload.ts),
+	// until its dragend
+	private dragToken : string | null = null;
 	// saved tabs that a move (../savedMove.ts) just numbered anew, from the
 	// change until the write shows it (showSessions carries the selection over)
 	private renumbered : SavedTabMove[] | null = null;
@@ -1417,6 +1424,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// what the popup remembers of the drag.
 	async dropSaved(sessionId : string, index : number | undefined, before : boolean, dragged? : TabDrag | null) {
 		const target = { sessionId, index, before };
+		if (dragged && !this.ownTabDrag() && !(await this.dropTrusted(dragged))) {
+			this.board.error(UNREADABLE_DROP);
+			return;
+		}
 		const open = dragged ? (dragged.kind === "open" ? { tabs: this.openTabsById(dragged.ids), asked: dragged.ids.length } : null) : (this.draggingOpen ? { tabs: this.draggingOpen, asked: this.draggingOpen.length } : null);
 		if (open) {
 			this.draggingOpen = null;
@@ -2666,6 +2677,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		if (e && e.type === "dragend") {
 			if (e === this.lastEnd) return;
 			this.lastEnd = e;
+			this.expireDragToken();
 			// a drag that left the page from a refusing target and ended out
 			// there (another window, the desktop) says nothing
 			const end = e as DragEvent;
@@ -2696,6 +2708,33 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private readonly refuseTextDrop = (e : DragEvent) => {
 		if (e.dataTransfer && isOwnDrag(e.dataTransfer.types) && isTextField(e.target as HTMLElement | null)) e.preventDefault();
 	}
+	// The drag this page started ended: its token stays valid a little longer,
+	// for the page it was dropped in to check, then is gone, so a page it was
+	// dropped on (a web page reads the drag's data) cannot use it later.
+	private expireDragToken() {
+		const token = this.dragToken;
+		this.dragToken = null;
+		if (!token) return;
+		setTimeout(() => {
+			browser.storage.session.get(DRAG_TOKEN_KEY).then((x) => {
+				if (x[DRAG_TOKEN_KEY] === token) return browser.storage.session.remove(DRAG_TOKEN_KEY);
+			}).catch(() => {});
+		}, DRAG_TOKEN_MS);
+	}
+	// A dropped drag this page did not start (it remembers none) counts only
+	// with the token of a drag a Tab Manager page started. Asked only then: a
+	// page's own drop reads its memory before anything waits.
+	private async dropTrusted(dragged : TabDrag) : Promise<boolean> {
+		const token = dragged.token;
+		if (!token) return false;
+		if (token === this.dragToken) return true;
+		const stored = await browser.storage.session.get(DRAG_TOKEN_KEY).then((x) => x[DRAG_TOKEN_KEY], () => undefined);
+		return stored === token;
+	}
+	// this page remembers a tab drag of its own
+	private ownTabDrag() : boolean {
+		return this.draggingSaved !== null || this.draggingOpen !== null;
+	}
 	// A tab drag starts: what it takes is remembered for the drop markers, and
 	// returned as the drag data (../dragPayload.ts): the saved tabs by saved
 	// window and index, or the open tab ids. A drag of several tabs gets a
@@ -2705,6 +2744,11 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.draggingSession = null;
 		this.refusal = null;
 		this.dropped = false;
+		// its token, for a drop in another Tab Manager page
+		const token = crypto.randomUUID();
+		this.dragToken = token;
+		e.dataTransfer.setData(DRAG_TOKEN, token);
+		browser.storage.session.set({ [DRAG_TOKEN_KEY]: token }).catch(() => {});
 		// A tab that is deleted or moved meanwhile (a saved tab another popup
 		// deletes) is no longer in the page, and its dragend never reaches the
 		// document: listen on the tab itself too.
@@ -2773,6 +2817,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	async drop(id : number, before : boolean, dragged? : TabDrag | null) {
 		// a saved window card is no tab (open tabs and windows take no drop from it)
 		if (this.draggingSession && !dragged) return;
+		if (dragged && !this.ownTabDrag() && !(await this.dropTrusted(dragged))) {
+			this.board.error(UNREADABLE_DROP);
+			return;
+		}
 		var tab : browser.Tabs.Tab = this.state.tabsbyid.get(id);
 		const saved = this.droppedSaved(dragged);
 		if (saved) {
@@ -2793,6 +2841,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	}
 	async dropWindow(windowId : number, dragged? : TabDrag | null) {
 		if (this.draggingSession && !dragged) return;
+		if (dragged && !this.ownTabDrag() && !(await this.dropTrusted(dragged))) {
+			this.board.error(UNREADABLE_DROP);
+			return;
+		}
 		const saved = this.droppedSaved(dragged);
 		if (saved) {
 			// no tab to go next to: at the end

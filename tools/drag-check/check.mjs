@@ -607,6 +607,31 @@ try {
 			const want = {s1: ['Hotel', 'India', 'Juliett', 'Kilo'], s2: ['Lima', 'Bravo', 'Mike', 'November']}
 			return {got: await settle(savedTitles, want), want}
 		}, false)
+		// A web page can put Tab Manager's drag types in a drag of its own. A
+		// drag this page did not start counts only with the token the starting
+		// page kept in storage.session: without it, nothing moves.
+		const forged = (data) => ({...data, items: data.items.filter((i) => !/x-tab-manager-drag-token/.test(i.mimeType))})
+		const errorsIn = (page) => page.evaluate(() => [...document.querySelectorAll('.notice.error .notice-text')].map((e) => e.textContent))
+		check('forged saved tab drag (no token) -> saved tab in another Tab Manager page: nothing moves', async () => {
+			await fixture(layout)
+			const p = await openPopup()
+			const other = await openPopup()
+			await p.bringToFront()
+			await drag(p, savedSel('India'), {selector: savedSel('Mike'), fx: 0.1, fy: 0.1}, other, {mapData: forged})
+			await new Promise((r) => setTimeout(r, 800))
+			const want = [{s1: ['Hotel', 'India', 'Juliett', 'Kilo'], s2: ['Lima', 'Mike', 'November']}, 1]
+			return {got: [await savedTitles(), (await errorsIn(other)).length], want}
+		}, false)
+		check('forged open tab drag (no token) -> open tab in another Tab Manager page: nothing moves', async () => {
+			const [w1, w2] = await fixture(layout)
+			const p = await openPopup()
+			const other = await openPopup()
+			await p.bringToFront()
+			await drag(p, tabSel('Alpha'), {selector: tabSel('Echo'), fx: 0.1, fy: 0.1}, other, {mapData: forged})
+			await new Promise((r) => setTimeout(r, 800))
+			const want = [['Alpha', 'Bravo', 'Charlie'], ['Delta', 'Echo', 'Foxtrot'], 1]
+			return {got: [await titlesOf(w1), await titlesOf(w2), (await errorsIn(other)).length], want}
+		}, false)
 		// A drag from another Tab Manager page is taken on trust (its data can
 		// be read only on the drop). When that data turns out unreadable, the
 		// drop says so instead of doing nothing without a word.
