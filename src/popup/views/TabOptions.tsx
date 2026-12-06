@@ -12,6 +12,7 @@ import {buildSettingsFile, planSettingsImport, settingsSummary, settingsWorked} 
 import {importNoticeKind, importSummary, planImport} from "../importCount";
 import {debugExportNote, sessionsExportNote, settingsExportNote} from "../exportNotes";
 import {ERROR_MS, refusedText} from "../notices";
+import {OptionWrites} from "../optionWrites";
 import {switchShowMonitors} from "@helpers/monitors";
 import {sizePopup, popupScreen} from "@helpers/popup_size";
 import {restoreDisplays} from "../restoreDisplays";
@@ -616,19 +617,19 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 		this.context.setBottomText(HELP[key]);
 	}
 	// Puts a setting into the popup's state and into storage.
-	// A refused write puts the old value back (and the theme or popup size
-	// that went with it) and says so in an error notice; resolves to whether
-	// the value was saved.
+	// A refused write puts the value storage holds back (and the theme that
+	// went with it; ../optionWrites.ts, also for saves that overlap) and says
+	// so in an error notice; resolves to whether the value was saved.
+	private writes = new OptionWrites<OptionSetting, unknown>();
 	async store<K extends OptionSetting>(key : K, value : ISettings[K] & Settings[K]) : Promise<boolean> {
-		const before = this.props[key] as unknown as ISettings[K] & Settings[K];
-		this.context.setSetting(key, value);
+		const show = (v : unknown) => {
+			this.context.setSetting(key, v as ISettings[K] & Settings[K]);
+			if (key === "theme" && v !== value) applyTheme(v as Theme);
+		};
 		try {
-			await saveSetting(key, value);
-			return true;
+			return await this.writes.write(key, value, this.props[key], show, (v) => saveSetting(key, v as ISettings[K] & Settings[K]));
 		} catch (err) {
 			console.error(err);
-			this.context.setSetting(key, before);
-			if (key === "theme") applyTheme(before as Theme);
 			this.context.showError(refusedText("save the setting", err));
 			return false;
 		}

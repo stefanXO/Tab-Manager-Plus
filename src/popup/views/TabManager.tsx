@@ -30,7 +30,7 @@ import {StatsLayer, StatsSource} from "./StatsLayer";
 import {escapeClosedCard} from "../statsHover";
 import {escapeKey} from "../escapeKey";
 import {Notice} from "./Notice";
-import {nextFreshChange} from "../freshness";
+import {FreshTimer, nextFreshChange} from "../freshness";
 import {MAX_NOTICES, NoticeBoard, NoticeOrder, NoticeRef, isMacPlatform, isUndoKey, undoKeyCaps, undoKeyForField, refusedText, openFailedText} from "../notices";
 import {PendingDeletes, PendingItem, withoutItems, visibleSessions, noticeText, goneUrls, flushOnHide, UNDO_MS} from "../pendingDelete";
 import {savedDeleteItems} from "../savedDelete";
@@ -334,14 +334,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 
 	// One timer for the next freshness level change of any tab (../freshness.ts):
 	// a page that stays open renders again then, so the label and bars do not
-	// go stale. Re-armed after every render, cleared on unmount.
-	private freshTimer : ReturnType<typeof setTimeout> | undefined;
+	// go stale. Asked again after every render, cleared on unmount.
+	private freshTimer = new FreshTimer(() => this.forceUpdate());
 	private armFreshTimer() {
-		clearTimeout(this.freshTimer);
-		this.freshTimer = undefined;
-		const wait = nextFreshChange([...this.state.tabsbyid.values()].map((t) => t.lastAccessed));
-		if (wait === null) return;
-		this.freshTimer = setTimeout(() => this.forceUpdate(), wait + 50);
+		this.freshTimer.arm(nextFreshChange([...this.state.tabsbyid.values()].map((t) => t.lastAccessed)));
 	}
 
 	async componentDidUpdate(prevProps, prevState) {
@@ -360,7 +356,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	}
 
 	componentWillUnmount() {
-		clearTimeout(this.freshTimer);
+		this.freshTimer.clear();
 		document.removeEventListener("mousedown", this.searchHelpOutside);
 		this.masonry?.disconnect();
 		this.stopWorkerCheck?.();
@@ -1628,9 +1624,14 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		else await this.mutateSessions(change);
 	}
 	// A notice that held the keyboard focus went away: the focus would fall to
-	// the page body, where no key reaches the list. Bring it back to the list.
+	// the page body, where no key reaches the list. Bring it back to the list
+	// as soon as the notice is out of the page (it unmounts during React's
+	// commit, still holding the focus), not after focusRoot()'s boot delay.
 	noticeGone = (hadFocus : boolean) => {
-		if (hadFocus) this.focusRoot();
+		if (!hadFocus) return;
+		queueMicrotask(() => {
+			if (document.activeElement === document.body || document.activeElement === null) this.rootRef.current?.focus();
+		});
 	}
 	focusRoot() {
 		this.setState({

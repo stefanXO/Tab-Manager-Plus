@@ -45,3 +45,34 @@ export function nextFreshChange(lastAccessed : Iterable<number | undefined>, now
 	}
 	return soonest;
 }
+
+/**
+ * One timer for the next freshness level change (nextFreshChange): `fire`
+ * runs 50 ms after it. arm() keeps a pending deadline that is sooner than the
+ * new one: a render between a level change and its timer (a header-only
+ * update, which leaves the window list as it was) already sees the next step,
+ * and must not push the due render back by an hour.
+ */
+export class FreshTimer {
+	private timer : ReturnType<typeof setTimeout> | undefined;
+	private due = 0;
+	private fire : () => void;
+	constructor(fire : () => void) {
+		this.fire = fire;
+	}
+	arm(wait : number | null) {
+		if (wait === null) return;
+		const due = Date.now() + wait + 50;
+		if (this.timer !== undefined && this.due <= due) return;
+		clearTimeout(this.timer);
+		this.due = due;
+		this.timer = setTimeout(() => {
+			this.timer = undefined;
+			this.fire();
+		}, wait + 50);
+	}
+	clear() {
+		clearTimeout(this.timer);
+		this.timer = undefined;
+	}
+}

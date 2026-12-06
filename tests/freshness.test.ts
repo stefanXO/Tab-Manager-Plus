@@ -5,7 +5,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { freshness, tabFreshness, nextFreshChange, FRESH_STEPS } from "../src/popup/freshness.ts";
+import { freshness, tabFreshness, nextFreshChange, FreshTimer, FRESH_STEPS } from "../src/popup/freshness.ts";
 
 const NOW = Date.parse("2030-06-01T12:00:00.000Z");
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -81,5 +81,64 @@ describe("nextFreshChange", () => {
 		assert.equal(nextFreshChange([], NOW), null);
 		assert.equal(nextFreshChange([undefined, 0, NaN], NOW), null);
 		assert.equal(nextFreshChange([NOW - 8 * DAY], NOW), null);
+	});
+});
+
+describe("FreshTimer: one render at the next level change", () => {
+	test("fires once the wait is over", (t) => {
+		t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: NOW });
+		let fired = 0;
+		const timer = new FreshTimer(() => fired++);
+		timer.arm(5 * MIN);
+		t.mock.timers.tick(5 * MIN + 49);
+		assert.equal(fired, 0);
+		t.mock.timers.tick(1);
+		assert.equal(fired, 1);
+	});
+	test("a later wait asked for before a due change keeps the earlier one", (t) => {
+		// a header-only render right after a level change, before the timer
+		// fired, sees the next step already: the due render must still happen
+		t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: NOW });
+		let fired = 0;
+		const timer = new FreshTimer(() => fired++);
+		timer.arm(5 * MIN);
+		t.mock.timers.tick(5 * MIN + 10);
+		timer.arm(HOUR - 5 * MIN - 10);
+		t.mock.timers.tick(40);
+		assert.equal(fired, 1);
+	});
+	test("an earlier wait replaces a later one", (t) => {
+		t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: NOW });
+		let fired = 0;
+		const timer = new FreshTimer(() => fired++);
+		timer.arm(HOUR);
+		timer.arm(MIN);
+		t.mock.timers.tick(MIN + 50);
+		assert.equal(fired, 1);
+		t.mock.timers.tick(HOUR);
+		assert.equal(fired, 1);
+	});
+	test("after it fired, the next arm starts fresh; clear() stops it", (t) => {
+		t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: NOW });
+		let fired = 0;
+		const timer = new FreshTimer(() => fired++);
+		timer.arm(MIN);
+		t.mock.timers.tick(MIN + 50);
+		timer.arm(HOUR);
+		t.mock.timers.tick(HOUR + 50);
+		assert.equal(fired, 2);
+		timer.arm(MIN);
+		timer.clear();
+		t.mock.timers.tick(HOUR);
+		assert.equal(fired, 2);
+	});
+	test("null (no tab will change) leaves a pending render alone", (t) => {
+		t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: NOW });
+		let fired = 0;
+		const timer = new FreshTimer(() => fired++);
+		timer.arm(MIN);
+		timer.arm(null);
+		t.mock.timers.tick(MIN + 50);
+		assert.equal(fired, 1);
 	});
 });
