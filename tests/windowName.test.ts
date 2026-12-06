@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { windowName, compactName, tabsKey, siteOf, publicSuffix } from "../src/popup/windowName.ts";
 import type { NameTab } from "../src/popup/windowName.ts";
 import { hostToUnicode } from "../src/popup/punycode.ts";
+import { COLLAPSE } from "../scripts/psl.mjs";
 
 describe("a title that is not text (an imported file)", () => {
 	test("is no title", () => {
@@ -305,11 +306,17 @@ describe("public suffix list", () => {
 		assert.equal(key("https://shop.foo.ck/"), "shop.foo.ck");
 	});
 
-	test("collapsed hosting domains stay one site", () => {
+	test("collapsed hosting domains are one named site", () => {
 		const repl = "https://8d3f7a2c-1b4e-4c9a-9f1e-2a7b3c4d5e6f-00-1x2y3z4w5v6u.riker.replit.dev/";
 		assert.deepEqual(publicSuffix("x.riker.replit.dev"), { suffix: "replit.dev", private: true });
-		assert.equal(key(repl), "riker.replit.dev");
-		assert.equal(name(repl), "Riker");
+		assert.equal(name(repl), "Replit");
+		assert.equal(key(repl), key("https://abc.picard.replit.dev/"));
+		assert.equal(name("https://x.teams.replit.dev/"), "Replit");
+		assert.equal(name("https://bucket.s3.us-east-1.amazonaws.com/"), "AWS");
+		assert.equal(name("https://myapp.scm.azurewebsites.net/"), "Azure");
+		assert.equal(name("https://foo.eu.ngrok.io/"), "ngrok");
+		// every domain the generator collapses has a name
+		for (const d of COLLAPSE) assert.match(key("https://a.b." + d + "/") ?? "", /^known:/, d);
 	});
 
 	test("a tld named like a built-in object property", () => {

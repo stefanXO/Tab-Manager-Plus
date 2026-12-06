@@ -46,10 +46,10 @@ export function ascii(rule) {
 
 // Cloud hosting domains whose PRIVATE rules are one per region or service
 // (561 under amazonaws.com alone). A window name never needs that detail, so
-// the sub-rules collapse into the domain itself as a single private rule: the
-// label right below it names the site (bucket.s3.us-east-1.amazonaws.com is
-// "us-east-1.amazonaws.com"), unless windowName.ts has the host in its table.
-const COLLAPSE = [
+// the sub-rules collapse into the domain itself as a single private rule, and
+// KNOWN_SITES in windowName.ts names each domain (AWS, Azure, Replit, ...) so
+// every host under it is the one site (tests check that every entry has a name).
+export const COLLAPSE = [
 	"amazonaws.com", "amazoncognito.com", "elasticbeanstalk.com", "on.aws", "sagemaker.aws",
 	"azurewebsites.net", "azurestaticapps.net", "scw.cloud", "k2.cloud", "replit.dev", "crm.dev",
 	"int.apple", "mythic-beasts.com", "evennode.com", "thingdust.io", "massivegrid.net", "fastly.net", "ngrok.io",

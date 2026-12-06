@@ -10,6 +10,7 @@ Your Tabs In Their Own Window
 
 Fixes And Small Changes
 - Sites in Nepal, Jamaica, Myanmar, Papua New Guinea, Eritrea and the Falkland and Cook Islands (such as shop.com.np) showed a wrong name in window names and groups; they are named after the site now
+- Pages on cloud hosting such as Replit, AWS (amazonaws.com), Azure apps and ngrok are named after the service, so one window of them reads "Replit" or "AWS", not a server or region name like "Riker" or "Us East 1"
 - Sleeping tabs show their favicon in grey again, as in 6.x, so you can tell at a glance which tabs the browser has put to sleep (#311)
 - Limit Tabs Per Window no longer pulls your windows apart. When the browser brought your tabs back (after a restart, or when you reopened a closed window), every tab could end up in a window of its own. Restored tabs and saved windows you open are now left where they are
 - Limit Tabs Per Window counts the tabs of the window a new tab opens in. It used to count the window that had the focus, so a new tab could be moved out of a small window, or stay in a full one
