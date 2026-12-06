@@ -44,7 +44,8 @@ export function hashcode(window : browser.Windows.Window) : number {
 }
 
 // A window's identity across a browser restart: its tab count and a SHA-256
-// of its sorted tab urls (a tab without a url counts as an empty one).
+// of its sorted tab urls (a loading tab counts by its pendingUrl, where it is
+// going, not the page it is leaving; a tab without a url counts as an empty one).
 // cleanUp re-attaches a stored name or color to the live window with the same
 // fingerprint (matchOrphans). A short string, so storage stays small however
 // many tabs a window has.
@@ -53,7 +54,7 @@ export const FINGERPRINT_VERSION = "2";
 export async function windowFingerprint(window : browser.Windows.Window) : Promise<string> {
 	const tabs = window.tabs || [];
 	const urls : string[] = [];
-	for (const tab of tabs) urls.push(tab.url || tab.pendingUrl || "");
+	for (const tab of tabs) urls.push(tab.pendingUrl || tab.url || "");
 	urls.sort();
 	const bytes = new TextEncoder().encode(JSON.stringify(urls));
 	const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));

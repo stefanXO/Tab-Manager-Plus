@@ -29,6 +29,12 @@ describe("windowFingerprint", () => {
 		assert.equal(await windowFingerprint(loading), await windowFingerprint(win(1, "https://a.example")));
 	});
 
+	test("a tab navigating away counts by its destination, not the page it is leaving", async () => {
+		const navigating = { id: 1, tabs: [{ url: "https://a.example", pendingUrl: "https://b.example" }] } as any;
+		assert.equal(await windowFingerprint(navigating), await windowFingerprint(win(1, "https://b.example")));
+		assert.notEqual(await windowFingerprint(navigating), await windowFingerprint(win(1, "https://a.example")));
+	});
+
 	test("urls that collide in the old 32-bit hash get different fingerprints", async () => {
 		// "Aa" and "BB" have the same string hash, so the old hash could not tell these apart
 		const a = win(1, "Aa");
