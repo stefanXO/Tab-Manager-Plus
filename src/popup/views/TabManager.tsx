@@ -34,8 +34,9 @@ import {MAX_NOTICES, NoticeBoard, NoticeOrder, NoticeRef, isMacPlatform, isUndoK
 import {PendingDeletes, PendingItem, withoutItems, visibleSessions, noticeText, goneUrls, flushOnHide, UNDO_MS} from "../pendingDelete";
 import {savedDeleteItems} from "../savedDelete";
 import {editSession, editFields, shownSavedName, SessionEdit} from "../sessionEdit";
-import {journalKey, isJournalKey, isEmptyJournal, PORT_PREFIX, EMPTY_JOURNAL} from "../pendingJournal";
+import {isJournalKey, readOutcomes, OUTCOMES_KEY} from "../pendingJournal";
 import type {Journal, JournalEdit} from "../pendingJournal";
+import {JournalKeeper, newToken} from "../journalKeeper";
 import {searchSaved, searchSummary, SavedSearch, SummaryKind} from "../searchSaved";
 import {isHiddenTab, savedSelectionSignature, shownWithSelection} from "../selectedShown";
 import {SearchPicks, searchSelects, searchSelectsSaved, searchTab, keptByHand, movedLeaving} from "../searchPicks";
@@ -75,9 +76,6 @@ type DropAnswer = DropVerdict;
 // the settings the manager holds in its state and applies
 type ManagerSettings = Omit<Settings, "showMonitors">;
 
-// the empty journal as written (../pendingJournal.ts)
-const EMPTY_JSON = JSON.stringify(EMPTY_JOURNAL);
-
 export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 
     private readonly rootRef: React.RefObject<HTMLDivElement>;
@@ -95,7 +93,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private readonly savedWrites = new SavedWrites<ISavedSession>({
 		read: async () => tidyStored<ISavedSession>(await getLocalStorage(S.sessions, {})),
 		// with the journal as it is after this write, in the same write
-		write: (next) => this.writeStored({ [S.sessions]: next, ...this.journalValues() }),
+		write: (next) => this.writeStored({ [S.sessions]: next, ...(this.keeper?.values() ?? {}) }),
 		show: (stored) => this.showSessions(stored),
 		loaded: async (stored) => {
 			if (this.unmounted) return;
@@ -109,7 +107,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// per batch)
 	private readonly pending = new PendingDeletes({
 		commit: (items, sync) => this.commitDeletes(items, sync),
-		onChange: () => { this.saveJournal(); if (!this.unmounted) this.forceUpdate(); },
+		onChange: () => { this.keeper?.save(); if (!this.unmounted) this.forceUpdate(); },
 		onError: (err) => this.board.error(refusedText("delete the saved windows", err))
 	});
 	// the error and info notices (the Undo notices are `pending`'s and
@@ -153,30 +151,23 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.undoNotice(newest);
 	};
 	// What is not written to the saved windows yet (the deletes counting
-	// down or queued, the names being typed), also kept in storage under an
-	// owner of its own while there is any, with a port to the background open:
-	// when this page closes before writing them, the background does
-	// (../pendingJournal.ts). Off where the browser API has no ports (the
-	// screenshot tools' fake browser).
-	private readonly journalOn = typeof browser.runtime?.connect === "function";
-	private journalOwner = "";
-	private journalPort : browser.Runtime.Port | null = null;
-	// the journal as last written under journalOwner ("" when unsure: a write failed)
-	private journalJson = EMPTY_JSON;
-	// storage writes started here and not settled yet: the port stays open
-	// until all of them are done, so the background never reads a journal
-	// that a write on its way is about to empty
-	private writesOut = 0;
-	// owners of before (their port closed under them) whose journal is still
-	// to be emptied: taken along by every write until one lands
-	private readonly staleOwners = new Set<string>();
-	// refused journal writes in a row (tried again a moment later, a few times)
-	private journalRetries = 0;
-	// wait before the next port when the last one closed right away (the
-	// background cannot be reached): 0, then 1 s doubling up to 30 s
-	private reconnectDelay = 0;
-	// a token per pending delete, named on the port when an Undo takes it back
-	private readonly deleteTokens = new WeakMap<PendingItem, string>();
+	// down or queued, the names being typed), also kept in storage while there
+	// is any, with a port to the background open: when this page closes before
+	// writing them, the background does (../journalKeeper.ts). Off where the
+	// browser API has no ports (the screenshot tools' fake browser).
+	private readonly keeper : JournalKeeper | null = typeof browser.runtime?.connect === "function" ? new JournalKeeper({
+		api: {
+			set: (values) => browser.storage.local.set(values),
+			outcomes: async () => readOutcomes((await browser.storage.local.get([OUTCOMES_KEY]))[OUTCOMES_KEY]),
+			connect: (name) => browser.runtime.connect({ name }),
+			now: () => Date.now(),
+			setTimeout: (fn, ms) => window.setTimeout(fn, ms),
+			error: (e) => console.error(e)
+		},
+		current: () => this.journal(),
+		applied: (tokens) => this.appliedByBackground(tokens),
+		undoTooLate: () => this.board.error("The Undo came too late: the saved windows were deleted already.")
+	}) : null;
 	// names typed on the name screen whose write waits (key: saved window id)
 	private readonly typedEdits = new Map<string, { edit : SessionEdit, entry : JournalEdit }>();
 	// leaving the popup writes the deletes that are still counting down
@@ -398,6 +389,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		browser.windows.onRemoved.removeListener(this.runUpdate);
 
 		browser.runtime.onMessage.removeListener(this.onRuntimeMessage);
+		browser.runtime.onMessage.removeListener(this.onJournalPing);
 
 		browser.storage.onChanged.removeListener(this.onStorageChanged);
 
@@ -410,6 +402,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		document.removeEventListener("dragover", this.dragOverBegin, true);
 		// written from the copy; the component is going, its state stays
 		this.unmounted = true;
+		this.keeper?.dispose();
 		this.pending.flush(true);
 		this.board.closeAll();
 		this.moveOffers.clear();
@@ -1048,6 +1041,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		browser.windows.onRemoved.addListener(this.runUpdate);
 
 		browser.runtime.onMessage.addListener(this.onRuntimeMessage);
+		browser.runtime.onMessage.addListener(this.onJournalPing);
 
 		// not awaited and not before the popup has had time to render: a timer
 		this.stopWorkerCheck = scheduleWorkerCheck({
@@ -1108,99 +1102,34 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// dropped and made again once no write is on its way (../savedWrites.ts).
 	sessionSync = () => this.savedWrites.sync();
 	// a change in storage, not only a journal's (those hold nothing shown)
-	private readonly onSavedChanged = (changes : Record<string, browser.Storage.StorageChange>) => {
-		if (Object.keys(changes).every((key) => isJournalKey(key))) return;
+	private readonly onSavedChanged = (changes : Record<string, browser.Storage.StorageChange>, area : string) => {
+		if (area === "local" && OUTCOMES_KEY in changes) this.keeper?.outcomes(readOutcomes(changes[OUTCOMES_KEY].newValue));
+		if (Object.keys(changes).every((key) => isJournalKey(key) || key === OUTCOMES_KEY)) return;
 		void this.sessionSync();
 	};
 	// What is not written yet (../pendingJournal.ts)
-	private journal() : Journal {
-		return { deletes: this.pending.unwritten().map((item) => ({ ...item, token: this.deleteToken(item) })), edits: [...this.typedEdits.values()].map((t) => t.entry) };
+	private journal() : Pick<Journal, "deletes" | "edits"> {
+		const keeper = this.keeper;
+		if (!keeper) return { deletes: [], edits: [] };
+		return { deletes: this.pending.unwritten().map((item) => ({ ...item, token: keeper.tokenOf(item) })), edits: [...this.typedEdits.values()].map((t) => t.entry) };
 	}
-	private deleteToken(item : PendingItem) : string {
-		let token = this.deleteTokens.get(item);
-		if (!token) {
-			token = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
-			this.deleteTokens.set(item, token);
-		}
-		return token;
-	}
-	// The journal entries a write takes along: none when storage has the
-	// journal as it is now. A journal with something in it needs the port:
-	// opened here with a new owner (the old owner's journal, if its port
-	// closed under it, is emptied in the same write).
-	private journalValues() : Record<string, unknown> {
-		if (!this.journalOn) return {};
-		const journal = this.journal();
-		const out : Record<string, unknown> = {};
-		if (!isEmptyJournal(journal) && !this.journalPort) {
-			if (this.journalOwner && this.journalJson !== EMPTY_JSON) this.staleOwners.add(this.journalOwner);
-			this.openJournalPort();
-		}
-		for (const owner of this.staleOwners) out[journalKey(owner)] = EMPTY_JOURNAL;
-		const json = JSON.stringify(journal);
-		if (!this.journalOwner || json === this.journalJson) return out;
-		out[journalKey(this.journalOwner)] = { ...journal, at: Date.now() };
-		this.journalJson = json;
-		return out;
-	}
-	private openJournalPort() {
-		const owner = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
-		this.journalOwner = owner;
-		this.journalJson = EMPTY_JSON;
-		try {
-			const port = browser.runtime.connect({ name: PORT_PREFIX + owner });
-			const opened = Date.now();
-			this.journalPort = port;
-			// the background went away (a service worker that was stopped):
-			// a new port, under a new owner, if anything is still waiting. A
-			// port that closed at once is not opened again at once (no loop
-			// of ports and writes while the background cannot be reached).
-			port.onDisconnect.addListener(() => {
-				if (this.journalPort !== port) return;
-				this.journalPort = null;
-				if (this.unmounted) return;
-				this.reconnectDelay = Date.now() - opened < 1000 ? Math.min(Math.max(1000, this.reconnectDelay * 2), 30000) : 0;
-				if (this.reconnectDelay === 0) this.saveJournal();
-				else setTimeout(() => { if (!this.unmounted && !this.journalPort) this.saveJournal(); }, this.reconnectDelay);
-			});
-		} catch (e) {
-			console.error(e);
-		}
-	}
-	// writes `values` to storage; the port goes once nothing waits any more
+	// writes `values` to storage (with the journal bookkeeping)
 	private writeStored(values : Record<string, unknown>) : Promise<unknown> {
-		this.writesOut++;
-		return browser.storage.local.set(values).then(() => {
-			this.writesOut--;
-			this.journalRetries = 0;
-			for (const owner of [...this.staleOwners]) if (values[journalKey(owner)] === EMPTY_JOURNAL) this.staleOwners.delete(owner);
-			this.closeIdlePort();
-		}, (err) => {
-			this.writesOut--;
-			// what the journal holds in storage is not known now: written
-			// again a moment later (an Undo must reach storage even when
-			// nothing else changes), and with the next change
-			this.journalJson = "";
-			if (!this.unmounted && this.journalRetries < 3) {
-				this.journalRetries++;
-				setTimeout(() => { if (!this.unmounted) this.saveJournal(); }, 1000);
-			}
-			throw err;
-		});
+		return this.keeper ? this.keeper.write(values) : browser.storage.local.set(values);
 	}
-	// writes the journal when it changed (a delete, an Undo, a name typed)
-	private saveJournal() {
-		const values = this.journalValues();
-		if (Object.keys(values).length) this.writeStored(values).catch((e) => console.error(e));
+	// The background applied these deletes and names of this page (it took
+	// the page for gone, a frozen page): storage has them, they are let go
+	// here without writing them again
+	private appliedByBackground(tokens : string[]) {
+		const keeper = this.keeper;
+		if (!keeper) return;
+		const done = new Set(tokens);
+		for (const [id, t] of [...this.typedEdits]) if (t.entry.token !== undefined && done.has(t.entry.token)) this.typedEdits.delete(id);
+		this.pending.forget((item) => done.has(keeper.tokenOf(item)));
+		keeper.save();
 	}
-	// nothing waits, no write is on its way and storage has the empty
-	// journal: the background removes it once the port closes
-	private closeIdlePort() {
-		if (!this.journalPort || this.writesOut > 0 || this.journalJson !== EMPTY_JSON || !isEmptyJournal(this.journal())) return;
-		const port = this.journalPort;
-		this.journalPort = null;
-		port.disconnect();
-	}
+	// the background asks whether a journal is this page's (../journalKeeper.ts)
+	private readonly onJournalPing = (message : unknown) => this.keeper?.answer(message);
 	// Shows `stored`, with the selection kept in step with it
 	private showSessions(stored : Record<string, ISavedSession>) {
 		// unmounting (its deletes are written from the copy): no state to change
@@ -1370,7 +1299,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			this.board.error(refusedText("save the name and colour", err));
 		} finally {
 			// a saved window gone meanwhile: nothing was written
-			this.saveJournal();
+			this.keeper?.save();
 		}
 	}
 	// A name typed for a saved window, written a moment after the last key
@@ -1379,8 +1308,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	noteSessionEdit(id : string, edit : SessionEdit) {
 		const old = this.savedWrites.stored?.[id] || this.state.sessions.find((s) => s.id === id);
 		if (!old) return;
-		this.typedEdits.set(id, { edit, entry: { id, ...editFields(old, edit) } });
-		this.saveJournal();
+		this.typedEdits.set(id, { edit, entry: { id, ...editFields(old, edit), token: newToken() } });
+		this.keeper?.save();
 	}
 	// The ids of the saved window cards on screen, in order: not the ones a
 	// pending delete hides, nor (with "Hide non-matching tabs") the ones
@@ -1686,19 +1615,14 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		return done;
 	}
 	// Undo of the delete batch `key` (the newest when left out)
-	// The background hears of it on the port first: when the page closes
-	// before the write that empties the journal lands, it still knows these
-	// are not to be applied.
+	// The background hears of it on the port first (or on the next one): when
+	// the page closes before the write that empties the journal lands, it
+	// still knows these are not to be applied (../journalKeeper.ts).
 	undoDelete(key? : number) {
 		const groups = this.pending.groups;
 		const batch = key === undefined ? groups[groups.length - 1] : groups.find((g) => g.key === key);
-		if (batch && this.journalPort) {
-			try {
-				this.journalPort.postMessage({ withdraw: batch.items.map((item) => this.deleteToken(item)) });
-			} catch (e) {
-				console.error(e);
-			}
-		}
+		const keeper = this.keeper;
+		if (batch && keeper) keeper.withdraw(batch.items.map((item) => keeper.tokenOf(item)));
 		this.pending.undo(key);
 	}
 	// The Undo notices on screen, oldest first: a batch of deletes each, a
@@ -1762,7 +1686,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// flush may have written one whose queued write had not started.
 	async commitDeletes(items : PendingItem[], sync : boolean) {
 		const change = (stored : Record<string, ISavedSession>) => {
-			const mine = this.pending.claim(items);
+			// (not the ones the background applied meanwhile: ../journalKeeper.ts)
+			const keeper = this.keeper;
+			const mine = this.pending.claim(items).filter((item) => !keeper?.isApplied(keeper.tokenOf(item)));
 			// the tabs another batch still hides stay for its own Undo, also
 			// when this one takes their whole window (../pendingDelete.ts)
 			const others = this.pending.hiding().filter((item) => !mine.includes(item));

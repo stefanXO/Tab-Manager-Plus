@@ -6,7 +6,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { settleJournals, readJournal, applyEdits, journalKey, isJournalKey, ownerOfPort, isEmptyJournal, PORT_PREFIX, EMPTY_JOURNAL } from "../src/popup/pendingJournal.ts";
+import { settleJournals, readJournal, readOutcomes, recordOutcomes, applyEdits, journalKey, isJournalKey, portName, portOf, isEmptyJournal, PORT_PREFIX, EMPTY_JOURNAL, OUTCOMES_KEY, MAX_OUTCOMES } from "../src/popup/pendingJournal.ts";
 import { PendingDeletes } from "../src/popup/pendingDelete.ts";
 
 const tab = (index : number, url : string) => ({ index, url, title: url });
@@ -29,8 +29,11 @@ describe("keys and ports", () => {
 		assert.equal(journalKey("x1"), "pendingWrites:x1");
 		assert.ok(isJournalKey(journalKey("x1")));
 		assert.ok(!isJournalKey("sessions"));
-		assert.equal(ownerOfPort(PORT_PREFIX + "x1"), "x1");
-		assert.equal(ownerOfPort("something-else"), "");
+		assert.equal(portName("x1", 3), PORT_PREFIX + "x1:3");
+		assert.deepEqual(portOf(portName("a-b:c", 12)), { owner: "a-b:c", epoch: 12 });
+		assert.equal(portOf("something-else"), null);
+		assert.equal(portOf(PORT_PREFIX + "x1"), null);
+		assert.equal(portOf(PORT_PREFIX + "x1:-1"), null);
 		assert.ok(isEmptyJournal(EMPTY_JOURNAL));
 	});
 });
@@ -42,13 +45,15 @@ describe("readJournal", () => {
 				{ id: "" }, { id: "c", indexes: [-1] }, { id: "d", indexes: [0], urls: ["x", "y"] }, { id: "e", name: "E", tabs: 2, urls: ["u", 5] },
 				{ id: "f", name: "F", tabs: 1, urls: "u" }, { id: "g", name: "G", tabs: 1, token: "t1" }, null, "x"],
 			at: 1234,
-			edits: [{ id: "a", name: "New", color: "color3", customName: true }, { id: "a", name: 5 }, {}]
+			epoch: 4,
+			edits: [{ id: "a", name: "New", color: "color3", customName: true, token: "e1" }, { id: "a", name: 5 }, {}]
 		});
 		// a delete whose addresses cannot be read is dropped: without them it
 		// would take whatever tabs are there now
 		assert.deepEqual(j.deletes, [{ id: "a", name: "A", tabs: 3, urls: ["u"] }, { id: "b", name: "B", tabs: 1, indexes: [1], urls: ["https://b/1"] }, { id: "g", name: "G", tabs: 1, token: "t1" }]);
 		assert.equal(j.at, 1234);
-		assert.deepEqual(j.edits, [{ id: "a", name: "New", color: "color3", customName: true }]);
+		assert.equal(j.epoch, 4);
+		assert.deepEqual(j.edits, [{ id: "a", name: "New", color: "color3", customName: true, token: "e1" }]);
 	});
 	test("anything else is an empty journal", () => {
 		for (const v of [undefined, null, 3, "x", [], {}]) assert.deepEqual(readJournal(v), { deletes: [], edits: [] });
@@ -69,11 +74,13 @@ describe("applyEdits", () => {
 });
 
 describe("settleJournals", () => {
-	test("a gone owner's deleted window is removed, its journal emptied and removed", () => {
-		const all = { ...storage(), [journalKey("p1")]: { deletes: [{ id: "a", name: "a", tabs: 3, urls: ["https://a/1", "https://a/2", "https://a/3"] }], edits: [] } };
+	test("a gone owner's deleted window is removed, the ledger told, its journal removed", () => {
+		const all = { ...storage(), [journalKey("p1")]: { deletes: [{ id: "a", name: "a", tabs: 3, urls: ["https://a/1", "https://a/2", "https://a/3"], token: "t1" }], edits: [] } };
 		const r = settleJournals(all, gone("p1"), 50)!;
 		assert.deepEqual(Object.keys(r.set.sessions as object), ["b"]);
-		assert.deepEqual(r.set[journalKey("p1")], EMPTY_JOURNAL);
+		assert.deepEqual(r.set[OUTCOMES_KEY], { t1: { o: "applied", at: 50 } });
+		assert.ok(!(journalKey("p1") in r.set), "the page's journal is not written, only removed");
+		assert.deepEqual(r.applied, ["t1"]);
 		assert.deepEqual(r.remove, [journalKey("p1")]);
 		assert.ok(!("layout" in r.set));
 	});
@@ -117,12 +124,12 @@ describe("settleJournals", () => {
 	});
 	test("an empty journal of a gone owner is only removed", () => {
 		const all = { ...storage(), [journalKey("p1")]: EMPTY_JOURNAL };
-		assert.deepEqual(settleJournals(all, gone("p1"), 50), { set: {}, remove: [journalKey("p1")] });
+		assert.deepEqual(settleJournals(all, gone("p1"), 50), { set: {}, remove: [journalKey("p1")], applied: [] });
 	});
 	test("a delete of a window that is gone, or no saved windows at all, writes no saved windows", () => {
 		const j = { deletes: [{ id: "zz", name: "zz", tabs: 1 }], edits: [] };
-		assert.deepEqual(settleJournals({ ...storage(), [journalKey("p1")]: j }, gone("p1"), 50), { set: {}, remove: [journalKey("p1")] });
-		assert.deepEqual(settleJournals({ [journalKey("p1")]: j }, gone("p1"), 50), { set: {}, remove: [journalKey("p1")] });
+		assert.deepEqual(settleJournals({ ...storage(), [journalKey("p1")]: j }, gone("p1"), 50), { set: {}, remove: [journalKey("p1")], applied: [] });
+		assert.deepEqual(settleJournals({ [journalKey("p1")]: j }, gone("p1"), 50), { set: {}, remove: [journalKey("p1")], applied: [] });
 	});
 	test("a delete the page took back (Undo) before it closed is not applied", () => {
 		const all = { ...storage(), [journalKey("p1")]: { deletes: [
@@ -133,6 +140,28 @@ describe("settleJournals", () => {
 		assert.deepEqual(Object.keys(sessions), ["a", "b"]);
 		assert.deepEqual(urls(sessions.b), ["https://b/1", "https://b/1"]);
 		assert.deepEqual(r.remove, [journalKey("p1")]);
+		// the Undo is recorded with the write: it holds after a restart
+		assert.deepEqual(r.set[OUTCOMES_KEY], { undone: { o: "withdrawn", at: 50 }, kept: { o: "applied", at: 50 } });
+	});
+	test("a token the ledger has an outcome for is not applied again", () => {
+		const all = { ...storage(), [OUTCOMES_KEY]: { done: { o: "applied", at: 1 }, undone: { o: "withdrawn", at: 1 } },
+			[journalKey("p1")]: { deletes: [
+				{ id: "a", name: "a", tabs: 3, urls: ["https://a/1", "https://a/2", "https://a/3"], token: "undone" },
+				{ id: "b", name: "b", tabs: 1, indexes: [2], urls: ["https://b/2"], token: "done" }],
+				edits: [{ id: "a", name: "Gone", color: "c", customName: true, token: "done" }] } };
+		assert.deepEqual(settleJournals(all, gone("p1"), 50), { set: {}, remove: [journalKey("p1")], applied: [] });
+	});
+	test("a live page's delete that the ledger has as applied or withdrawn keeps nothing back", () => {
+		const all = { ...storage(), [OUTCOMES_KEY]: { old: { o: "applied", at: 1 } },
+			[journalKey("dead")]: { deletes: [{ id: "a", name: "a", tabs: 3, urls: ["https://a/1", "https://a/2", "https://a/3"] }], edits: [] },
+			[journalKey("live")]: { deletes: [{ id: "a", name: "a", tabs: 1, indexes: [1], urls: ["https://a/2"], token: "old" }], edits: [] } };
+		const r = settleJournals(all, gone("dead"), 50)!;
+		assert.ok(!(r.set.sessions as any).a, "the whole window goes");
+	});
+	test("dead() gets the journal (its epoch)", () => {
+		const all = { ...storage(), [journalKey("p1")]: { deletes: [{ id: "a", name: "a", tabs: 3 }], edits: [], epoch: 3 } };
+		assert.equal(settleJournals(all, (o, j) => o === "p1" && j.epoch! <= 2, 50), null);
+		assert.ok(settleJournals(all, (o, j) => o === "p1" && j.epoch! <= 3, 50));
 	});
 	test("a journal of a browser that was closed for days is still applied (nothing could change meanwhile)", () => {
 		const now = 30 * 24 * 60 * 60 * 1000;
@@ -169,6 +198,23 @@ describe("settleJournals", () => {
 	});
 });
 
+describe("the ledger", () => {
+	test("readOutcomes keeps applied and withdrawn entries", () => {
+		assert.deepEqual(readOutcomes({ a: { o: "applied", at: 2 }, b: { o: "withdrawn" }, c: { o: "x", at: 1 }, d: 5 }), { a: { o: "applied", at: 2 }, b: { o: "withdrawn", at: 0 } });
+		for (const v of [undefined, null, 3, []]) assert.deepEqual(readOutcomes(v), {});
+	});
+	test("recordOutcomes keeps the first outcome of a token and the newest entries", () => {
+		const l = { a: { o: "applied" as const, at: 1 } };
+		assert.equal(recordOutcomes(l, ["a"], "withdrawn", 5), null, "an applied delete stays applied");
+		assert.deepEqual(recordOutcomes(l, ["a", "b"], "withdrawn", 5), { a: { o: "applied", at: 1 }, b: { o: "withdrawn", at: 5 } });
+		const many = Object.fromEntries(Array.from({ length: MAX_OUTCOMES }, (_, i) => ["t" + i, { o: "applied" as const, at: i }]));
+		const out = recordOutcomes(many, ["new"], "applied", 10000)!;
+		assert.equal(Object.keys(out).length, MAX_OUTCOMES);
+		assert.ok("new" in out);
+		assert.ok(!("t0" in out), "the oldest goes");
+	});
+});
+
 describe("PendingDeletes.unwritten", () => {
 	test("pending and queued items, not the ones whose write started", async () => {
 		let release : () => void = () => {};
@@ -189,5 +235,21 @@ describe("PendingDeletes.unwritten", () => {
 		assert.deepEqual(p.unwritten().map((i) => i.id), ["b"]);
 		p.undo();
 		assert.deepEqual(p.unwritten(), []);
+	});
+	test("forget lets items go without writing them; an empty batch goes", () => {
+		const commits : string[][] = [];
+		const p = new PendingDeletes({
+			commit: (items) => { commits.push(items.map((i) => i.id)); },
+			onChange: () => {},
+			timers: { now: () => 0, setTimeout: () => 0, clearTimeout: () => {} }
+		});
+		p.add({ id: "a", name: "a", tabs: 1 });
+		p.add({ id: "b", name: "b", tabs: 1 });
+		p.add({ id: "c", name: "c", tabs: 1 }, null);
+		p.forget((i) => i.id !== "b");
+		assert.deepEqual(p.items.map((i) => i.id), ["b"]);
+		assert.equal(p.groups.length, 1);
+		p.flush();
+		assert.deepEqual(commits, [["b"]]);
 	});
 });

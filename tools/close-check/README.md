@@ -3,8 +3,11 @@
 A delete of a saved window (or of saved tabs) waits for its Undo countdown, and a name typed on the
 name screen is written a moment after the last key. The page writes them when the wait ends and as it
 closes; for the page closing first, it also keeps them in a journal in storage (`pendingWrites:<owner>`)
-with a port to the background open, and the background applies the journal when the port closes
-(`src/popup/pendingJournal.ts`, `src/service_worker/background/pendingWrites.ts`).
+with a port to the background open (`pending-writes:<owner>:<epoch>`), and the background, the only one
+that decides about a journal once its page is gone, applies it when the port closes and records the
+outcome in `pendingOutcomes` (`src/popup/pendingJournal.ts`, `src/popup/journalKeeper.ts`,
+`src/service_worker/background/pendingWritesCore.ts`). The same logic runs against a fake browser in
+`tests/pendingWrites.test.ts` (`npm test`).
 
 ```sh
 node build.mjs                                   # build/chrome
@@ -20,6 +23,7 @@ once, Undo followed by a close before the journal is emptied (the page's writes 
 taken back on the port, a journal no port owns applied after the background restarts, and a refused name
 write that keeps the typed name in the journal. Prints passes/N per case, exits 1
 on any failure. Headless Chrome for Testing with a fresh temporary profile (as `tools/drag-check`).
+On a Mac the keys are Cmd+Z, Cmd+click and Cmd+Delete (as the page expects there).
 
 Firefox: `node tools/firefox-check/run.mjs --headless --skip-upgrade --only F14 --repeat 30` runs the same
 cases there (F14, F14w-*, F14t, F14u, F14r).

@@ -327,6 +327,28 @@ export class PendingDeletes {
 		if (changed) this.changed();
 	}
 
+	// Lets go of the items `gone` picks without writing them: storage lost
+	// them already (the background applied them, ./journalKeeper.ts). A
+	// batch left empty goes with its notice; an item whose write started
+	// stays (that write finds nothing to take).
+	forget(gone : (item : PendingItem) => boolean) : void {
+		let changed = false;
+		for (const b of this.batches) {
+			const left = b.items.filter((item) => !gone(item));
+			if (left.length === b.items.length) continue;
+			b.items = left;
+			changed = true;
+		}
+		for (const b of this.batches) if (b.items.length === 0) b.clock.stop();
+		this.batches = this.batches.filter((b) => b.items.length > 0);
+		const dropped = this.committing.filter((c) => !this.started.has(c) && gone(c));
+		if (dropped.length) {
+			this.committing = this.committing.filter((c) => !dropped.includes(c));
+			changed = true;
+		}
+		if (changed) this.changed();
+	}
+
 	// The write of `items` (as handed to commit()) starts: the ones it still
 	// has to remove (with the items split off them, relocate), from now on
 	// marked as written. A write queued behind other changes calls this when

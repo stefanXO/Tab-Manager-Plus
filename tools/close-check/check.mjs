@@ -27,6 +27,8 @@ const argv = process.argv.slice(2)
 const val = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : null }
 const repeat = Math.max(1, Number(val('--repeat')) || 10)
 const only = val('--only')
+// the modifier of Undo (Ctrl+Z / Cmd+Z), the selection click and the delete key
+const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 if (!existsSync(join(extDir, 'manifest.json'))) { console.error('no build/chrome: run `node build.mjs` first'); process.exit(2) }
 
 function chromePath() {
@@ -139,11 +141,11 @@ try {
 	cases.push({name: 'delete a saved tab (Ctrl+click, Ctrl+Delete), close at once (tab)', mode: 'tab',
 		prepare: async (p) => {
 			const el = await p.$('#session-s2 .tab:nth-child(3)')
-			await p.keyboard.down('Control'); await el.click(); await p.keyboard.up('Control')
+			await p.keyboard.down(MOD); await el.click(); await p.keyboard.up(MOD)
 			await p.waitForFunction(() => document.querySelectorAll('#session-s2 .tab.selected').length === 1, {timeout: 3000})
 		},
 		// real keys, then the close right after them
-		act: async (p) => { await p.keyboard.down('Control'); await p.keyboard.press('Delete'); await p.keyboard.up('Control') },
+		act: async (p) => { await p.keyboard.down(MOD); await p.keyboard.press('Delete'); await p.keyboard.up(MOD) },
 		change: ``,
 		ok: (s) => s && JSON.stringify(titles(s.s2)) === JSON.stringify(['Lima', 'November']), show: (s) => titles(s && s.s2)})
 	for (const mode of ['tab', 'action']) {
@@ -184,7 +186,7 @@ try {
 			await sleep(300)
 			const mid = await api(async () => Object.keys((await chrome.storage.local.get('sessions')).sessions))
 			if (mid.join() !== 's1,s2') return 'written before the countdown ended: ' + mid
-			await p.keyboard.down('Control'); await p.keyboard.press('z'); await p.keyboard.up('Control')
+			await p.keyboard.down(MOD); await p.keyboard.press('z'); await p.keyboard.up(MOD)
 			await sleep(9000)
 			const st = await api(async () => chrome.storage.local.get(null))
 			const journals = Object.keys(st).filter((k) => k.startsWith('pendingWrites:') && (st[k].deletes.length || st[k].edits.length))
@@ -209,7 +211,7 @@ try {
 		await fixture()
 		const left = await api(async () => {
 			const owner = 'check' + Math.random().toString(36).slice(2)
-			const port = chrome.runtime.connect({name: 'pending-writes:' + owner})
+			const port = chrome.runtime.connect({name: 'pending-writes:' + owner + ':1'})
 			await chrome.storage.local.set({['pendingWrites:' + owner]: {deletes: [{id: 's2', name: 'Taxes', tabs: 3}, {id: 's1', name: 'Reading', tabs: 1, indexes: [1]}],
 				edits: [{id: 's1', name: 'Renamed', color: 'color3', customName: true}]}})
 			await new Promise((r) => setTimeout(r, 200))
@@ -227,7 +229,9 @@ try {
 	}})
 
 	// the service worker is stopped while a delete counts down (Chrome stops an
-	// idle one after 30 s): the page opens a new port and moves its journal there
+	// idle one after 30 s): the page opens a new port (next epoch), its journal
+	// stays where it is (one owner per page), the new background applies it
+	// once the page closes
 	cases.push({name: 'service worker stopped during the countdown, then the page closes (tab)', mode: 'tab', keep: true,
 		change: `document.querySelector('#session-s2 .tabaction.delete').click()`,
 		after: async (p) => {
@@ -248,7 +252,7 @@ try {
 			await p.close()
 			const st = await storedSoon((x) => x && !x.s2)
 			if (st !== null) return 'not stored after the close: ' + Object.keys(st)
-			if (JSON.stringify(before) !== '[1]' || JSON.stringify(moved.sort()) !== '[0,1]') return 'journals before ' + JSON.stringify(before) + ', after the worker stopped ' + JSON.stringify(moved)
+			if (JSON.stringify(before) !== '[1]' || JSON.stringify(moved) !== '[1]') return 'journals before ' + JSON.stringify(before) + ', after the worker stopped ' + JSON.stringify(moved)
 			return null
 		}})
 
@@ -263,7 +267,7 @@ try {
 			const before = await api(async () => { const st = await chrome.storage.local.get(null); return Object.keys(st).filter((k) => k.startsWith('pendingWrites:') && st[k].deletes.length).length })
 			if (before !== 1) return 'journal with the delete not stored: ' + before
 			await p.evaluate(() => { chrome.storage.local.set = () => new Promise(() => {}) })
-			await p.keyboard.down('Control'); await p.keyboard.press('z'); await p.keyboard.up('Control')
+			await p.keyboard.down(MOD); await p.keyboard.press('z'); await p.keyboard.up(MOD)
 			await sleep(100)
 			await p.close()
 			await sleep(2500)
@@ -276,7 +280,7 @@ try {
 		await fixture()
 		const left = await api(async () => {
 			const owner = 'check' + Math.random().toString(36).slice(2)
-			const port = chrome.runtime.connect({name: 'pending-writes:' + owner})
+			const port = chrome.runtime.connect({name: 'pending-writes:' + owner + ':1'})
 			await chrome.storage.local.set({['pendingWrites:' + owner]: {deletes: [{id: 's2', name: 'Taxes', tabs: 3, token: 'tk-' + owner}], edits: [], at: Date.now()}})
 			port.postMessage({withdraw: ['tk-' + owner]})
 			await new Promise((r) => setTimeout(r, 200))
