@@ -10,7 +10,8 @@
 // page, a new port number, epoch, for each port it opens). A journal is the
 // background's to apply when no port of its owner is open and a port of that
 // owner with the journal's epoch or a later one closed while this background
-// ran (the page closed), or, a moment after the background starts, when no
+// ran (the page closed; settled CLOSE_GRACE later, so a page whose port the
+// browser dropped opens its next one first), or, a moment after the background starts, when no
 // open page answers for its owner (ping): the page closed while the
 // background was not running, or a settle failed.
 //
@@ -38,13 +39,17 @@
 // saved tab of a window holding two tabs with that address take both (the
 // address fallback of withoutItems).
 
-import { settleJournals, portOf, isJournalKey, readJournal, readOutcomes, recordOutcomes, JOURNAL_PREFIX, OUTCOMES_KEY } from "../../popup/pendingJournal.ts";
+import { settleJournals, portOf, isJournalKey, readJournal, readOutcomes, recordOutcomes, JOURNAL_PREFIX, OUTCOMES_KEY, REPAIR_MS } from "../../popup/pendingJournal.ts";
 import type { Journal } from "../../popup/pendingJournal.ts";
 
 // How long after the background starts (or a settle failed) the journals that
 // no open port owns are looked at: a page whose port closed with the
 // background that stopped opens a new one in the meantime
 export const SWEEP_DELAY = 10000;
+// How long after a port closed its journal is settled: a port the browser
+// dropped while the page lives is followed by the page's next one at once
+// (its port of that owner opens first, and the settle leaves it alone)
+export const CLOSE_GRACE = 1000;
 // how often a settle starts over because what it read changed under it
 export const SETTLE_ROUNDS = 5;
 
@@ -106,7 +111,7 @@ export class PendingWritesBackground {
 			if (n > 0) this.live.set(owner, n);
 			else this.live.delete(owner);
 			this.closed.set(owner, Math.max(this.closed.get(owner) ?? -1, epoch));
-			void this.settle(this.closedDead);
+			this.api.setTimeout(() => { void this.settle(this.closedDead); }, CLOSE_GRACE);
 		});
 	}
 
@@ -115,7 +120,8 @@ export class PendingWritesBackground {
 	changed(keys : readonly string[], area : string) : void {
 		if (area !== "local") return;
 		const late = keys.some((key) => isJournalKey(key) && this.closed.has(key.slice(JOURNAL_PREFIX.length)) && !this.live.has(key.slice(JOURNAL_PREFIX.length)));
-		if (late) void this.settle(this.closedDead);
+		// (from its copy: what the background applied a moment ago may be gone)
+		if (late) void this.settle(this.closedDead, this.api.now() - REPAIR_MS);
 	}
 
 	// the journals no open page owns, a moment from now
@@ -179,13 +185,13 @@ export class PendingWritesBackground {
 	// Applies the journals `dead` names, one at a time with the other
 	// read-change-writes of the background; a failed one is tried again later
 	// (sweep).
-	settle(dead : (owner : string, journal : Journal) => boolean) : Promise<void> {
+	settle(dead : (owner : string, journal : Journal) => boolean, repairSince? : number) : Promise<void> {
 		return this.api.serialized(async () => {
 			for (let round = 0; round < SETTLE_ROUNDS; round++) {
 				const opened = new Map(this.opened);
 				const all = await this.api.get(null);
 				const heard = [...this.withdrawn];
-				const plan = settleJournals(all, dead, this.api.now(), new Set(heard));
+				const plan = settleJournals(all, dead, this.api.now(), new Set(heard), repairSince);
 				if (!plan) return;
 				const owners = plan.remove.map((k) => k.slice(JOURNAL_PREFIX.length));
 				// a port of an owner this applies opened meanwhile (its page lives)
@@ -201,7 +207,8 @@ export class PendingWritesBackground {
 				}
 				// the journals, unless a late write of the page changed one
 				const now = await this.api.get(plan.remove);
-				const done = plan.remove.filter((k) => same(now[k], all[k]));
+				// (not the journal of an owner whose port opened meanwhile: its page lives)
+				const done = plan.remove.filter((k) => same(now[k], all[k]) && (this.opened.get(k.slice(JOURNAL_PREFIX.length)) || 0) === (opened.get(k.slice(JOURNAL_PREFIX.length)) || 0));
 				if (done.length) await this.api.remove(done);
 				if (done.length === plan.remove.length) return;
 			}

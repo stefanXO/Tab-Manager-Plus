@@ -6,7 +6,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { settleJournals, readJournal, readOutcomes, recordOutcomes, applyEdits, journalKey, isJournalKey, portName, portOf, isEmptyJournal, PORT_PREFIX, EMPTY_JOURNAL, OUTCOMES_KEY, MAX_OUTCOMES } from "../src/popup/pendingJournal.ts";
+import { settleJournals, readJournal, readOutcomes, recordOutcomes, applyEdits, journalKey, isJournalKey, portName, portOf, isEmptyJournal, PORT_PREFIX, EMPTY_JOURNAL, OUTCOMES_KEY, MAX_OUTCOMES, REPAIR_MS } from "../src/popup/pendingJournal.ts";
 import { PendingDeletes } from "../src/popup/pendingDelete.ts";
 
 const tab = (index : number, url : string) => ({ index, url, title: url });
@@ -78,7 +78,8 @@ describe("settleJournals", () => {
 		const all = { ...storage(), [journalKey("p1")]: { deletes: [{ id: "a", name: "a", tabs: 3, urls: ["https://a/1", "https://a/2", "https://a/3"], token: "t1" }], edits: [] } };
 		const r = settleJournals(all, gone("p1"), 50)!;
 		assert.deepEqual(Object.keys(r.set.sessions as object), ["b"]);
-		assert.deepEqual(r.set[OUTCOMES_KEY], { t1: { o: "applied", at: 50 } });
+		// with what it did, for a late write that takes it back (repairSince)
+		assert.deepEqual(r.set[OUTCOMES_KEY], { t1: { o: "applied", at: 50, w: { id: "a", urls: ["https://a/1", "https://a/2", "https://a/3"] } } });
 		assert.ok(!(journalKey("p1") in r.set), "the page's journal is not written, only removed");
 		assert.deepEqual(r.applied, ["t1"]);
 		assert.deepEqual(r.remove, [journalKey("p1")]);
@@ -222,6 +223,36 @@ describe("the ledger", () => {
 		assert.equal(Object.keys(out).length, MAX_OUTCOMES);
 		assert.ok("new" in out);
 		assert.ok(!("t0" in out), "the oldest goes");
+	});
+});
+
+describe("repair after a late write", () => {
+	const ledger = { w1: { o: "applied", at: 1000, w: { id: "a", urls: ["https://a/1", "https://a/2", "https://a/3"] } },
+		e1: { o: "applied", at: 1000, e: { id: "b", name: "Receipts", color: "color2", customName: true } },
+		old: { o: "applied", at: 10, w: { id: "b" } } };
+	test("whole windows and names applied since repairSince go again; older ones not", () => {
+		const all = { ...storage(), [OUTCOMES_KEY]: ledger, [journalKey("p1")]: { deletes: [], edits: [] } };
+		const r = settleJournals(all, gone("p1"), 2000, new Set(), 500)!;
+		const sessions = r.set.sessions as any;
+		assert.ok(!sessions.a, "the whole window goes again");
+		assert.equal(sessions.b.name, "Receipts");
+		assert.equal(sessions.b.tabs.length, 3, "the old entry is not repaired");
+	});
+	test("without repairSince nothing from the ledger is applied", () => {
+		const all = { ...storage(), [OUTCOMES_KEY]: ledger, [journalKey("p1")]: { deletes: [], edits: [] } };
+		assert.ok(!("sessions" in settleJournals(all, gone("p1"), 2000)!.set));
+	});
+	test("a window with tabs the delete never saw is not repaired away", () => {
+		const all = { ...storage(), [OUTCOMES_KEY]: ledger, [journalKey("p1")]: { deletes: [], edits: [] } };
+		(all.sessions as any).a.tabs.push(tab(3, "https://a/new"));
+		const r = settleJournals(all, gone("p1"), 2000, new Set(), 500)!;
+		assert.ok((r.set.sessions as any).a);
+	});
+	test("what an entry did is dropped from the ledger after REPAIR_MS", () => {
+		const out = recordOutcomes(ledger as any, ["n"], "applied", 1000 + REPAIR_MS + 1)!;
+		assert.deepEqual(out.w1, { o: "applied", at: 1000 });
+		assert.deepEqual(out.n, { o: "applied", at: 1000 + REPAIR_MS + 1 });
+		assert.deepEqual(readOutcomes({ x: { o: "applied", at: 1, w: { id: "a", urls: [1] } } }), { x: { o: "applied", at: 1 } });
 	});
 });
 

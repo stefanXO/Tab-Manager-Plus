@@ -12,6 +12,8 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { FakeBrowser, savedWindows, idle } from "./fakeBrowser.ts";
 import { SWEEP_DELAY } from "../src/service_worker/background/pendingWritesCore.ts";
+// time enough for a settle after a close (CLOSE_GRACE and the storage calls)
+const SETTLE_WAIT = 1500;
 import { UNDO_MS } from "../src/popup/pendingDelete.ts";
 import { journalKey, OUTCOMES_KEY } from "../src/popup/pendingJournal.ts";
 
@@ -33,7 +35,7 @@ describe("what holds already", () => {
 		page.delete("a");
 		await idle();
 		page.close(true);
-		await b.clock.advance(100);
+		await b.clock.advance(SETTLE_WAIT);
 		assert.equal(b.sessions.a, undefined);
 		assert.deepEqual(journals(b), [], "the journal is removed");
 	});
@@ -43,13 +45,13 @@ describe("what holds already", () => {
 		await idle();
 		page.undo();
 		page.close(true);
-		await b.clock.advance(100);
+		await b.clock.advance(SETTLE_WAIT);
 		assert.deepEqual(urls(b, "a"), ["https://a/1", "https://a/2"]);
 	});
 	test("the page's own write when the countdown ends; the port closes after", async () => {
 		const { b, page } = await setup();
 		page.delete("a");
-		await b.clock.advance(UNDO_MS + 100);
+		await b.clock.advance(UNDO_MS + SETTLE_WAIT);
 		assert.equal(b.sessions.a, undefined);
 		assert.deepEqual(journals(b), []);
 		assert.deepEqual(b.errors, []);
@@ -107,9 +109,9 @@ describe("the faults of the two-writer design", () => {
 		};
 		page.type("b", "Receipts", "name1");
 		page.close();
-		await b.clock.advance(200);
+		await b.clock.advance(SETTLE_WAIT);
 		b.storage.before = null;
-		await b.clock.advance(200);
+		await b.clock.advance(SETTLE_WAIT);
 		assert.equal(b.sessions.a, undefined);
 		assert.equal(b.sessions.b.name, "Receipts", "the late name is applied");
 		assert.deepEqual(journals(b), []);
@@ -133,7 +135,7 @@ describe("the faults of the two-writer design", () => {
 		page.undo();
 		await idle();
 		page.close(true);
-		await b.clock.advance(100);
+		await b.clock.advance(SETTLE_WAIT);
 		assert.deepEqual(urls(b, "a"), ["https://a/1", "https://a/2"]);
 	});
 	test("a frozen page whose journal the background applied does not delete again when it wakes", async () => {
@@ -160,10 +162,10 @@ describe("the faults of the two-writer design", () => {
 		assert.equal(port, null, "the idle port closed");
 		b.heldConnects = [];
 		page.delete("b");
-		await b.clock.advance(100);
+		await b.clock.advance(SETTLE_WAIT);
 		assert.ok(b.storage.data[journalKey(page.keeper.owner)], "the new journal landed");
 		b.releaseConnects();
-		await b.clock.advance(100);
+		await b.clock.advance(SETTLE_WAIT);
 		assert.ok(b.sessions.b, "still counting down");
 		page.undo();
 		await b.clock.advance(UNDO_MS + 100);
@@ -177,7 +179,7 @@ describe("the faults of the two-writer design", () => {
 		other.delete("b", [0]);
 		await idle();
 		page.close(true);
-		await b.clock.advance(100);
+		await b.clock.advance(SETTLE_WAIT);
 		assert.equal(b.sessions.a, undefined);
 		assert.deepEqual(urls(b, "b"), ["https://b/1", "https://dup", "https://dup"], "the live page's delete waits");
 		assert.ok(b.storage.data[journalKey(other.keeper.owner)]);
@@ -198,7 +200,7 @@ describe("the faults of the two-writer design", () => {
 		// ledger yet; its countdown runs first
 		await page.saved.sync();
 		page.thaw("timer", ["event", "port"]);
-		await b.clock.advance(100);
+		await b.clock.advance(SETTLE_WAIT);
 		assert.deepEqual(urls(b, "b"), ["https://x", "https://dup"], "the look-alike stays");
 	});
 	test("a frozen page that missed the ledger change lets go of what was applied when its port opens again", async () => {
@@ -213,7 +215,7 @@ describe("the faults of the two-writer design", () => {
 		assert.equal(b.sessions.a, undefined, "applied by the background");
 		// its storage events are lost; the port's close (the stop) reaches it
 		page.thaw("event", true);
-		await b.clock.advance(100);
+		await b.clock.advance(SETTLE_WAIT);
 		assert.equal(page.pending.items.length, 0, "no Undo notice for a delete that is done");
 	});
 });
@@ -233,10 +235,10 @@ describe("review round 3", () => {
 			return new Promise<void>(() => {});
 		};
 		page.close();
-		for (let i = 0; i < 20 && !b.storage.ops.some((o) => o.who === "bg" && o.op === "remove"); i++) await idle();
+		for (let i = 0; i < 20 && !b.storage.ops.some((o) => o.who === "bg" && o.op === "remove"); i++) await b.clock.advance(50);
 		assert.equal(b.sessions.b.name, "Receipts", "applied by the background");
 		held!();
-		await b.clock.advance(200);
+		await b.clock.advance(SETTLE_WAIT);
 		assert.equal(b.sessions.a, undefined);
 		assert.equal(b.sessions.b.name, "Receipts", "the name holds after the late write");
 		assert.deepEqual(journals(b), []);
@@ -275,9 +277,9 @@ describe("review round 3", () => {
 		};
 		page.type("b", "Receipts", "name1");
 		page.close();
-		await b.clock.advance(200);
+		await b.clock.advance(SETTLE_WAIT);
 		b.storage.before = null;
-		await b.clock.advance(200);
+		await b.clock.advance(SETTLE_WAIT);
 		assert.equal(b.sessions.b.name, "Receipts");
 		assert.deepEqual(journals(b), []);
 	});
@@ -291,11 +293,11 @@ describe("review round 3", () => {
 		};
 		page.type("b", "Receipts", "name1");
 		page.close();
-		for (let i = 0; i < 20 && !b.storage.ops.some((o) => o.who === "bg" && o.op === "remove"); i++) await idle();
+		for (let i = 0; i < 20 && !b.storage.ops.some((o) => o.who === "bg" && o.op === "remove"); i++) await b.clock.advance(50);
 		await idle();
 		b.storage.before = null;
 		held!();
-		await b.clock.advance(200);
+		await b.clock.advance(SETTLE_WAIT);
 		assert.equal(b.sessions.b.name, "Receipts");
 		assert.deepEqual(journals(b), [], "no journal waits for the next start");
 	});
@@ -317,9 +319,9 @@ describe("review round 3", () => {
 		};
 		await b.clock.advance(UNDO_MS + 10);
 		page.close(true);
-		await b.clock.advance(200);
+		await b.clock.advance(SETTLE_WAIT);
 		b.storage.before = null;
-		await b.clock.advance(200);
+		await b.clock.advance(SETTLE_WAIT);
 		assert.equal(b.sessions.a, undefined, "the closed page's delete");
 		assert.equal(b.sessions.c, undefined, "the live page's own delete stays done");
 	});
@@ -341,11 +343,11 @@ describe("Copilot on cba23b5", () => {
 		};
 		b.heldConnects = [];
 		b.dropPorts();
-		await b.clock.advance(100);
+		await b.clock.advance(SETTLE_WAIT);
 		b.storage.before = null;
 		b.releaseConnects();
 		for (const ok of heldWrites) ok();
-		await b.clock.advance(100);
+		await b.clock.advance(SETTLE_WAIT);
 		assert.ok(b.sessions.a, "not applied while the page counts down");
 	});
 	test("a journal is stamped with the port open now: a reconnect rewrites the epoch", async () => {
@@ -359,10 +361,10 @@ describe("Copilot on cba23b5", () => {
 		// dropped again; the next port does not reach the background in time
 		b.heldConnects = [];
 		b.dropPorts();
-		await b.clock.advance(100);
+		await b.clock.advance(SETTLE_WAIT);
 		assert.ok(b.sessions.a, "not applied while the page counts down");
 		b.releaseConnects();
-		await b.clock.advance(100);
+		await b.clock.advance(SETTLE_WAIT);
 	});
 	test("a live page's delete that starts after the background's first read is kept back (keep re-read)", async () => {
 		const { b, page } = await setup([["a", ["https://a/1", "https://a/2"]], ["b", ["https://b/1"]]]);
@@ -383,12 +385,86 @@ describe("Copilot on cba23b5", () => {
 			if (op.who === "bg" && op.op === "get" && op.keys === null) return idle();
 		};
 		page.close(true);
-		await b.clock.advance(200);
+		await b.clock.advance(SETTLE_WAIT);
 		b.storage.before = null;
-		await b.clock.advance(200);
+		await b.clock.advance(SETTLE_WAIT);
 		assert.deepEqual(urls(b, "a"), ["https://a/2"], "the tab the other page hides stays for its Undo");
 		other.undo();
 		await b.clock.advance(UNDO_MS + 100);
 		assert.deepEqual(urls(b, "a"), ["https://a/2"]);
+	});
+});
+
+describe("Copilot on e221078", () => {
+	// the close's own write of the page, held until the background applied and removed its journal
+	function holdFirstWrite(b : FakeBrowser, who : string) {
+		const h = { release: () => {} };
+		let held = false;
+		b.storage.before = (op) => {
+			if (op.who === who && op.op === "set" && !held) { held = true; return new Promise<void>((ok) => { h.release = ok; }); }
+		};
+		return h;
+	}
+	const removed = async (b : FakeBrowser, n = 1) => { for (let i = 0; i < 50 && b.storage.ops.filter((o) => o.who === "bg" && o.op === "remove").length < n; i++) await b.clock.advance(50); };
+
+	test("one page: the close's late write with an empty journal keeps the delete (it carries it)", async () => {
+		const { b, page } = await setup();
+		page.delete("a");
+		await idle();
+		const h = holdFirstWrite(b, page.who);
+		page.close();
+		await removed(b);
+		h.release();
+		await b.clock.advance(SETTLE_WAIT);
+		assert.equal(b.sessions.a, undefined);
+		assert.deepEqual(journals(b), []);
+	});
+	test("two pages: one page's late write from a copy of before does not bring back what the other's journal deleted", async () => {
+		const { b, page } = await setup([["a", ["https://a/1"]], ["b", ["https://b/1"]], ["c", ["https://c/1"]]]);
+		const other = b.openPage();
+		await other.load();
+		page.delete("a");
+		other.delete("b");
+		other.type("c", "Receipts", "name1");
+		await idle();
+		const h = holdFirstWrite(b, page.who);
+		// both close at once; the other page's writes are lost
+		other.close(true);
+		page.close();
+		await removed(b, 2);
+		assert.equal(b.sessions.b, undefined);
+		h.release();
+		await b.clock.advance(SETTLE_WAIT);
+		assert.equal(b.sessions.a, undefined);
+		assert.equal(b.sessions.b, undefined, "the late write's copy had b: deleted again");
+		assert.equal(b.sessions.c.name, "Receipts", "the late write's copy had the old name: set again");
+		assert.deepEqual(journals(b), []);
+	});
+	test("a port dropped by the browser: the page's next port, a moment later, keeps its journal (settle waits)", async () => {
+		const { b, page } = await setup();
+		page.delete("a");
+		page.pending.hold(true);
+		await b.clock.advance(2000);
+		// the new port reaches the background only once it writes, or 50 ms later
+		b.heldConnects = [];
+		// the page's writes (its journal stamped with the new port) wait too
+		const writes : (() => void)[] = [];
+		b.storage.before = (op) => {
+			if (op.who === page.who && op.op === "set") return new Promise<void>((ok) => { writes.push(ok); });
+			if (op.who === "bg" && op.op === "set") b.releaseConnects();
+		};
+		b.dropPorts();
+		await b.clock.advance(50);
+		b.releaseConnects();
+		await b.clock.advance(50);
+		for (const ok of writes.splice(0)) ok();
+		b.storage.before = null;
+		for (const ok of writes.splice(0)) ok();
+		await b.clock.advance(SETTLE_WAIT);
+		assert.ok(b.sessions.a, "not applied while the page counts down");
+		page.undo();
+		page.close();
+		await b.clock.advance(SETTLE_WAIT);
+		assert.ok(b.sessions.a);
 	});
 });

@@ -16,7 +16,7 @@
 // temporary profile; never a running Chrome, never a visible window.
 
 import {createServer} from 'node:http'
-import {existsSync, readdirSync, mkdtempSync, rmSync} from 'node:fs'
+import {existsSync, readdirSync, readFileSync, writeFileSync, cpSync, mkdtempSync, rmSync} from 'node:fs'
 import {tmpdir, homedir} from 'node:os'
 import {dirname, join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -27,6 +27,10 @@ const argv = process.argv.slice(2)
 const val = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : null }
 const repeat = Math.max(1, Number(val('--repeat')) || 10)
 const only = val('--only')
+// the cases that keep the page open (Undo, the countdown, a stopped worker,
+// held writes) take 10 s and more each: they run --repeat-keep times
+// (default: --repeat, at most 3), and the report says so
+const repeatKeep = Math.max(1, Number(val('--repeat-keep')) || Math.min(repeat, 3))
 // the modifier of Undo (Ctrl+Z / Cmd+Z), the selection click and the delete key
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 if (!existsSync(join(extDir, 'manifest.json'))) { console.error('no build/chrome: run `node build.mjs` first'); process.exit(2) }
@@ -58,8 +62,20 @@ const profile = mkdtempSync(join(tmpdir(), 'tmp-close-check-'))
 const browser = await puppeteer.launch({headless: true, executablePath: chromePath(), userDataDir: profile, enableExtensions: true, pipe: true,
 	defaultViewport: null, args: ['--window-size=1200,1000', '--no-first-run', '--no-default-browser-check']})
 const results = []
+// the copy of build/chrome the checks install (see the install below)
+let extCopy = ''
 try {
-	const extId = await browser.installExtension(extDir)
+	// system.display.getInfo() crashes headless Chrome on Windows (Chrome
+	// 154): the whole browser goes. Since 7.1.0 the permission is required, so
+	// the popup asks for the monitors at once. Installed here is a copy
+	// without it, as an install that never granted the permission was before
+	// (as tools/drag-check does).
+	extCopy = mkdtempSync(join(tmpdir(), 'tmp-close-check-ext-'))
+	cpSync(extDir, extCopy, {recursive: true})
+	const manifest = JSON.parse(readFileSync(join(extCopy, 'manifest.json'), 'utf8'))
+	manifest.permissions = (manifest.permissions || []).filter((x) => x !== 'system.display')
+	writeFileSync(join(extCopy, 'manifest.json'), JSON.stringify(manifest, null, '\t'))
+	const extId = await browser.installExtension(extCopy)
 	const ext = 'chrome-extension://' + extId
 	const ctl = await browser.newPage()
 	await ctl.goto(ext + '/LICENSE.md')
@@ -322,7 +338,7 @@ try {
 		if (only && !c.name.includes(only)) continue
 		let pass = 0
 		let first = null
-		const n = c.keep ? Math.min(repeat, 3) : repeat
+		const n = c.keep ? repeatKeep : repeat
 		for (let i = 0; i < n; i++) {
 			let fail = null
 			try {
@@ -353,7 +369,8 @@ try {
 	await browser.close().catch(() => {})
 	server.close()
 	try { rmSync(profile, {recursive: true, force: true}) } catch {}
+	if (extCopy) try { rmSync(extCopy, {recursive: true, force: true}) } catch {}
 }
 const failed = results.filter((r) => r.pass !== r.n).length
-console.log('\n' + (results.length - failed) + ' of ' + results.length + ' cases passed every run')
+console.log('\n' + (results.length - failed) + ' of ' + results.length + ' cases passed every run (' + repeat + ' runs each, ' + repeatKeep + ' for the cases that keep the page open)')
 process.exit(failed ? 1 : 0)
