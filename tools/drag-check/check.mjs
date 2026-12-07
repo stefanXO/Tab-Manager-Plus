@@ -745,6 +745,26 @@ try {
 			await new Promise((r) => setTimeout(r, 2500))
 			return {got: await keptToken(p), want: null}
 		}, false)
+		// A page whose own drag never got its dragend (a tile removed under it)
+		// still remembers that drag and its token. A later drag from elsewhere
+		// carrying that token, with other tabs, is not that page's own drop.
+		check('stale own drag in the receiving page: a foreign drag with its token moves nothing', async () => {
+			const [w1, w2] = await fixture(layout)
+			const p = await openPopup()
+			const other = await openPopup()
+			// the receiving page gets no dragend (stopped before it reaches the document)
+			await other.evaluate(() => window.addEventListener('dragend', (e) => e.stopImmediatePropagation(), true))
+			await other.bringToFront()
+			const stale = await drag(other, tabSel('Delta'), {selector: tabSel('Foxtrot'), fx: 0.9, fy: 0.5}, other, {cancel: true})
+			const token = stale.items.find((i) => /x-tab-manager-drag-token/.test(i.mimeType)).data
+			const reuse = (data) => ({...data, items: data.items.map((i) => /x-tab-manager-drag-token/.test(i.mimeType) ? {...i, data: token} : i)})
+			await p.bringToFront()
+			// after Foxtrot: a place where the stale drag (Delta) would move, so the page takes the drop
+			await drag(p, tabSel('Bravo'), {selector: tabSel('Foxtrot'), fx: 0.9, fy: 0.5}, other, {mapData: reuse})
+			const notices = await settle(async () => (await errorsIn(other)).length, 1)
+			const want = [['Alpha', 'Bravo', 'Charlie'], ['Delta', 'Echo', 'Foxtrot'], 1]
+			return {got: [await titlesOf(w1), await titlesOf(w2), notices], want}
+		}, false)
 		// unreadable data on an open tab: said too, as on a saved tab
 		check('open tab -> open tab in another Tab Manager page, data unreadable: an error notice', async () => {
 			const [w1, w2] = await fixture(layout)

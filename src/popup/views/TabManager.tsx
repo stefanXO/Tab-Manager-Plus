@@ -193,6 +193,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// the token of the tab drag this page started last (../dragPayload.ts),
 	// until its dragend
 	private dragToken : string | null = null;
+	// what that drag takes, as its drag data has it (../dragToken.ts dragDataOf)
+	private dragData = "";
 	// saved tabs that a move (../savedMove.ts) just numbered anew, from the
 	// change until the write shows it (showSessions carries the selection over)
 	private renumbered : SavedTabMove[] | null = null;
@@ -1462,7 +1464,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// a drop the page took (its handlers stop it before the document's dragDone)
 		this.dropped = true;
 		const target = { sessionId, index, before };
-		if (dragged && !this.ownTabDrag() && !(await this.dropTrusted(dragged))) {
+		if (dragged && !this.ownDrop(dragged) && !(await this.dropTrusted(dragged))) {
 			this.board.error(UNTRUSTED_DROP);
 			return;
 		}
@@ -2785,7 +2787,6 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private async dropTrusted(dragged : TabDrag) : Promise<boolean> {
 		const token = dragged.token;
 		if (!token) return false;
-		if (token === this.dragToken) return true;
 		const data = dragDataOf(dragged);
 		try {
 			return await navigator.locks.request(DRAG_TOKEN_KEY, async () => {
@@ -2806,6 +2807,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private endDragToken(now : boolean) {
 		const token = this.dragToken;
 		this.dragToken = null;
+		this.dragData = "";
 		if (!token) return;
 		const drop = () => {
 			navigator.locks.request(DRAG_TOKEN_KEY, async () => {
@@ -2820,6 +2822,13 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private ownTabDrag() : boolean {
 		return this.draggingSaved !== null || this.draggingOpen !== null;
 	}
+	// The drop is of the drag this page started: it remembers one, and the
+	// drop carries that drag's token and tabs. A remembered drag whose dragend
+	// never came (a tile removed under it) does not make another drag's drop
+	// its own, even one that carries its token (a page that saw it can copy it).
+	private ownDrop(dragged : TabDrag) : boolean {
+		return this.ownTabDrag() && !!this.dragToken && dragged.token === this.dragToken && dragDataOf(dragged) === this.dragData;
+	}
 	// A tab drag starts: what it takes is remembered for the drop markers, and
 	// returned as the drag data (../dragPayload.ts): the saved tabs by saved
 	// window and index, or the open tab ids. A drag of several tabs gets a
@@ -2829,6 +2838,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// its token, for a drop in another Tab Manager page (../dragToken.ts)
 		const token = crypto.randomUUID();
 		this.dragToken = token;
+		this.dragData = data;
 		e.dataTransfer.setData(DRAG_TOKEN, token);
 		// under the same lock as a drop's check (dropTrusted)
 		const record = dragTokenRecord(token, data, Date.now());
@@ -2923,7 +2933,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			this.board.error(UNREADABLE_DROP);
 			return;
 		}
-		if (dragged && !this.ownTabDrag() && !(await this.dropTrusted(dragged))) {
+		if (dragged && !this.ownDrop(dragged) && !(await this.dropTrusted(dragged))) {
 			this.board.error(UNTRUSTED_DROP);
 			return;
 		}
@@ -2954,7 +2964,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			this.board.error(UNREADABLE_DROP);
 			return;
 		}
-		if (dragged && !this.ownTabDrag() && !(await this.dropTrusted(dragged))) {
+		if (dragged && !this.ownDrop(dragged) && !(await this.dropTrusted(dragged))) {
 			this.board.error(UNTRUSTED_DROP);
 			return;
 		}
