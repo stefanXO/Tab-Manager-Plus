@@ -145,7 +145,7 @@ describe("settleJournals", () => {
 		assert.deepEqual(r.set[OUTCOMES_KEY], { undone: { o: "withdrawn", at: 50 }, kept: { o: "applied", at: 50 } });
 	});
 	test("the ledger: an Undo is never applied, applied saved tabs not again, an applied name or whole window again", () => {
-		const all = { ...storage(), [OUTCOMES_KEY]: { done: { o: "applied", at: 1 }, undone: { o: "withdrawn", at: 1 }, whole: { o: "applied", at: 1 } },
+		const all = { ...storage(), [OUTCOMES_KEY]: { done: { o: "applied", at: 1, e: { id: "a", name: "Named", color: "c", customName: true, was: { name: "a", color: "default", customName: true } } }, undone: { o: "withdrawn", at: 1 }, whole: { o: "applied", at: 1 } },
 			[journalKey("p1")]: { deletes: [
 				{ id: "a", name: "a", tabs: 3, urls: ["https://a/1", "https://a/2", "https://a/3"], token: "undone" },
 				{ id: "b", name: "b", tabs: 1, indexes: [2], urls: ["https://b/2"], token: "done" }],
@@ -228,7 +228,7 @@ describe("the ledger", () => {
 
 describe("repair after a late write", () => {
 	const ledger = { w1: { o: "applied", at: 1000, w: { id: "a", urls: ["https://a/1", "https://a/2", "https://a/3"] } },
-		e1: { o: "applied", at: 1000, e: { id: "b", name: "Receipts", color: "color2", customName: true } },
+		e1: { o: "applied", at: 1000, e: { id: "b", name: "Receipts", color: "color2", customName: true, was: { name: "b", color: "default", customName: true } } },
 		old: { o: "applied", at: 10, w: { id: "b" } } };
 	test("whole windows and names applied since repairSince go again; older ones not", () => {
 		const all = { ...storage(), [OUTCOMES_KEY]: ledger, [journalKey("p1")]: { deletes: [], edits: [] } };
@@ -247,6 +247,17 @@ describe("repair after a late write", () => {
 		(all.sessions as any).a.tabs.push(tab(3, "https://a/new"));
 		const r = settleJournals(all, gone("p1"), 2000, new Set(), 500)!;
 		assert.ok((r.set.sessions as any).a);
+	});
+	test("a name set again only where the late write put back the name of before, not over a newer rename", () => {
+		const all = { ...storage(), [OUTCOMES_KEY]: ledger, [journalKey("p1")]: { deletes: [], edits: [] } };
+		(all.sessions as any).b.name = "Taxes";
+		const r = settleJournals(all, gone("p1"), 2000, new Set(), 500)!;
+		assert.equal((r.set.sessions as any).b.name, "Taxes");
+	});
+	test("a first apply records the look it replaced", () => {
+		const all = { ...storage(), [journalKey("p1")]: { deletes: [], edits: [{ id: "b", name: "New", color: "color1", customName: true, token: "t" }] } };
+		const r = settleJournals(all, gone("p1"), 5)!;
+		assert.deepEqual((r.set[OUTCOMES_KEY] as any).t.e.was, { name: "b", color: "default", customName: true });
 	});
 	test("what an entry did is dropped from the ledger after REPAIR_MS", () => {
 		const out = recordOutcomes(ledger as any, ["n"], "applied", 1000 + REPAIR_MS + 1)!;

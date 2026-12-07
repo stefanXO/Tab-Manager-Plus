@@ -186,6 +186,8 @@ export class JournalKeeper {
 			this.withdrawals.delete(t);
 			if (ledger[t].o === "applied") late.push(t);
 		}
+		// a port kept open for an Undo alone can go now
+		this.closeIdle();
 		const { deletes, edits } = this.options.current();
 		const mine = [...deletes, ...edits].map((e) => e.token).filter((t) : t is string => t !== undefined && ledger[t]?.o === "applied" && !this.settled.has(t));
 		for (const t of mine) this.settled.add(t);
@@ -262,9 +264,10 @@ export class JournalKeeper {
 		});
 	}
 
-	// a new port when the journal still holds something
+	// a new port when the journal still holds something, or an Undo the
+	// ledger does not have yet (the background may not have heard of it)
 	private reopen() {
-		if (!isEmptyJournal(this.options.current()) || this.json !== EMPTY_JSON) {
+		if (!isEmptyJournal(this.options.current()) || this.json !== EMPTY_JSON || this.withdrawals.size) {
 			this.open();
 			this.save();
 		}
@@ -273,7 +276,7 @@ export class JournalKeeper {
 	// nothing waits, no write is on its way and storage has the empty
 	// journal: the background removes it once the port closes
 	private closeIdle() {
-		if (!this.port || this.writesOut > 0 || this.json !== EMPTY_JSON || !isEmptyJournal(this.options.current())) return;
+		if (!this.port || this.writesOut > 0 || this.json !== EMPTY_JSON || this.withdrawals.size || !isEmptyJournal(this.options.current())) return;
 		const port = this.port;
 		this.port = null;
 		port.disconnect();

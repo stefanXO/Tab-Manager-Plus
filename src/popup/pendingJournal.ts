@@ -91,7 +91,13 @@ export interface OutcomeEntry {
 	// (`w`) or the name it set (`e`), applied again when a late write of a
 	// page that closed takes it back (settleJournals `repairSince`)
 	w? : { id : string, urls? : string[] };
-	e? : { id : string, name : string, color : string, customName : boolean };
+	e? : { id : string, name : string, color : string, customName : boolean, was? : Look };
+}
+// a saved window's name, colour and custom-name flag
+export interface Look {
+	name : string;
+	color : string;
+	customName : boolean;
 }
 // how long the ledger keeps what an applied entry did
 export const REPAIR_MS = 60000;
@@ -174,7 +180,11 @@ export function readOutcomes(value : unknown) : Outcomes {
 		const w = e.w as Record<string, unknown> | undefined;
 		if (isObject(w) && isText(w.id) && (w.urls === undefined || (Array.isArray(w.urls) && w.urls.every(isText)))) entry.w = w.urls ? { id: w.id, urls: (w.urls as string[]).slice() } : { id: w.id };
 		const ed = e.e as Record<string, unknown> | undefined;
-		if (isObject(ed) && isText(ed.id) && isText(ed.name) && isText(ed.color)) entry.e = { id: ed.id, name: ed.name, color: ed.color, customName: !!ed.customName };
+		if (isObject(ed) && isText(ed.id) && isText(ed.name) && isText(ed.color)) {
+			entry.e = { id: ed.id, name: ed.name, color: ed.color, customName: !!ed.customName };
+			const was = ed.was as Record<string, unknown> | undefined;
+			if (isObject(was) && isText(was.name) && isText(was.color)) entry.e.was = { name: was.name, color: was.color, customName: !!was.customName };
+		}
 		out[token] = entry;
 	}
 	return out;
@@ -209,12 +219,16 @@ interface SavedLike {
 const isSaved = (v : unknown) : v is SavedLike => isObject(v) && Array.isArray(v.tabs);
 
 // `stored` with the names and colours of `edits` (the last one per saved
-// window wins); a saved window that is gone is left out. Never changes `stored`.
-export function applyEdits<T extends SavedLike>(stored : Record<string, T>, edits : readonly JournalEdit[]) : Record<string, T> {
+// window wins); a saved window that is gone is left out. An edit with
+// `onlyIf` applies only while the window still looks like that (a name set
+// again after a late write took it back, not over a newer rename). Never
+// changes `stored`.
+export function applyEdits<T extends SavedLike>(stored : Record<string, T>, edits : readonly (JournalEdit & { onlyIf? : Look })[]) : Record<string, T> {
 	let out = stored;
 	for (const e of edits) {
 		const old = out[e.id];
 		if (!isSaved(old)) continue;
+		if (e.onlyIf && !(old.name === e.onlyIf.name && old.color === e.onlyIf.color && !!old.customName === e.onlyIf.customName)) continue;
 		if (old.name === e.name && old.color === e.color && !!old.customName === e.customName) continue;
 		out = { ...out, [e.id]: { ...old, name: e.name, color: e.color, customName: e.customName } };
 	}
@@ -287,14 +301,15 @@ export function settleJournals(all : Record<string, unknown>, dead : (owner : st
 	const remove : string[] = [];
 	const applied : string[] = [];
 	const deletes : PendingItem[] = [];
-	const edits : JournalEdit[] = [];
+	const edits : (JournalEdit & { onlyIf? : Look })[] = [];
 	// what each token applied did (for the ledger)
 	const did = new Map<string, Pick<OutcomeEntry, "w" | "e">>();
 	if (repairSince !== undefined) {
 		for (const [t, e] of Object.entries(ledger)) {
 			if (e.o !== "applied" || e.at < repairSince || withdrawn.has(t)) continue;
 			if (e.w) deletes.push({ id: e.w.id, name: "", tabs: e.w.urls?.length ?? 0, ...(e.w.urls ? { urls: e.w.urls } : {}) });
-			if (e.e) edits.push({ ...e.e });
+			// only where the late write put back what was there before
+			if (e.e?.was) edits.push({ id: e.e.id, name: e.e.name, color: e.e.color, customName: e.e.customName, onlyIf: e.e.was });
 		}
 	}
 	const keep : PendingItem[] = [];
@@ -315,10 +330,17 @@ export function settleJournals(all : Record<string, unknown>, dead : (owner : st
 			for (const e of j.edits) {
 				if (undone(e.token)) continue;
 				const { token, ...edit } = e;
+				// applied already: again only where a late write took it back
+				if (token !== undefined && token in ledger) {
+					const was = ledger[token].e?.was;
+					if (was) edits.push({ ...edit, onlyIf: was });
+					continue;
+				}
 				edits.push(edit);
 				if (token !== undefined) {
 					applied.push(token);
-					did.set(token, { e: { ...edit } });
+					const old = isObject(all.sessions) ? (all.sessions as Record<string, SavedLike>)[edit.id] : undefined;
+					did.set(token, { e: { ...edit, ...(isSaved(old) ? { was: { name: old.name ?? "", color: old.color ?? "", customName: !!old.customName } } : {}) } });
 				}
 			}
 		} else {

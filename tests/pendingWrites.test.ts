@@ -468,3 +468,102 @@ describe("Copilot on e221078", () => {
 		assert.ok(b.sessions.a);
 	});
 });
+
+describe("Copilot on bb6d40e", () => {
+	test("685: a name the background applied is not set again over a newer rename (late write)", async () => {
+		const { b, page } = await setup([["a", ["https://a/1"]], ["c", ["https://c/1"]]]);
+		const other = b.openPage();
+		await other.load();
+		page.type("c", "Receipts", "name1");
+		await idle();
+		page.close(true);
+		await b.clock.advance(SETTLE_WAIT);
+		assert.equal(b.sessions.c.name, "Receipts");
+		// another page renames it since
+		await other.load();
+		await other.saved.mutate((s) => ({ ...s, c: { ...s.c, name: "Taxes" } }));
+		await b.clock.advance(SETTLE_WAIT);
+		// a late write of the closed page (its journal)
+		await b.storage.area("late").set({ [journalKey(page.keeper.owner)]: { deletes: [], edits: [], epoch: 1, at: b.clock.now() } });
+		await b.clock.advance(SETTLE_WAIT);
+		assert.equal(b.sessions.c.name, "Taxes", "the newer rename stays");
+	});
+	test("822: a live page's journal write landing while its port is down (dropped) does not apply its deletes", async () => {
+		const { b, page } = await setup();
+		page.delete("a");
+		page.pending.hold(true);
+		await b.clock.advance(2000);
+		// its next journal write (a second delete) waits; the port drops; the next port is slow
+		const held : (() => void)[] = [];
+		b.storage.before = (op) => { if (op.who === page.who && op.op === "set") return new Promise<void>((ok) => { held.push(ok); }); };
+		page.delete("b", [0]);
+		await idle();
+		b.heldConnects = [];
+		b.dropPorts();
+		await idle();
+		b.storage.before = null;
+		// the write of before the drop (stamped with the old port) lands
+		held[0]();
+		await b.clock.advance(50);
+		b.releaseConnects();
+		for (const ok of held.slice(1)) ok();
+		await b.clock.advance(SETTLE_WAIT);
+		assert.ok(b.sessions.a, "not applied while the page counts down");
+		assert.equal(b.sessions.b.tabs.length, 3);
+	});
+	test("609: an Undo the stopped background never recorded is sent on the next port (journal already empty)", async () => {
+		const { b, page } = await setup();
+		page.delete("a");
+		await idle();
+		// the page's writes from now on never land (it is about to close)
+		b.storage.before = (op) => { if (op.who === page.who && op.op === "set") return new Promise<void>(() => {}); };
+		page.undo();
+		// the background stops before the Undo on the port reached it
+		b.stopBackground();
+		b.startBackground();
+		await b.clock.advance(SETTLE_WAIT);
+		page.close();
+		await b.clock.advance(SWEEP_DELAY + SETTLE_WAIT);
+		assert.deepEqual(urls(b, "a"), ["https://a/1", "https://a/2"]);
+	});
+	test("535: a write that does not change the journal lands after the close: the delete holds", { todo: "fix held: scope of PR #330 to be decided (TAB311)" }, async () => {
+		const { b, page } = await setup();
+		page.delete("a");
+		await idle();
+		// a rename of "b" (its write carries no journal: unchanged) waits; the close's own write never lands
+		let release = () => {};
+		let n = 0;
+		b.storage.before = (op) => {
+			if (op.who !== page.who || op.op !== "set") return;
+			if (++n === 1) return new Promise<void>((ok) => { release = ok; });
+			return new Promise<void>(() => {});
+		};
+		void page.saved.mutate((s) => ({ ...s, b: { ...s.b, name: "Bills" } })).catch(() => {});
+		await idle();
+		page.close();
+		await b.clock.advance(SETTLE_WAIT);
+		assert.equal(b.sessions.a, undefined, "applied by the background");
+		release();
+		await b.clock.advance(SETTLE_WAIT);
+		assert.equal(b.sessions.a, undefined, "the late write does not bring it back");
+	});
+	test("770: a frozen page that let go of applied deletes does not write its old copy back", { todo: "fix held: scope of PR #330 to be decided (TAB311)" }, async () => {
+		const { b, page } = await setup();
+		page.delete("a");
+		page.pending.hold(true);
+		await idle();
+		page.frozen = true;
+		b.stopBackground();
+		b.startBackground();
+		await b.clock.advance(SWEEP_DELAY + SETTLE_WAIT);
+		assert.equal(b.sessions.a, undefined);
+		page.thaw("event", true);
+		await b.clock.advance(SETTLE_WAIT);
+		assert.equal(page.pending.items.length, 0);
+		// an unrelated rename on the page
+		await page.saved.mutate((s) => ({ ...s, b: { ...s.b, name: "Bills" } }));
+		await b.clock.advance(SETTLE_WAIT);
+		assert.equal(b.sessions.b.name, "Bills");
+		assert.equal(b.sessions.a, undefined, "the deleted window stays deleted");
+	});
+});

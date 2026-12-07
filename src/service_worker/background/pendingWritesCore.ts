@@ -121,7 +121,9 @@ export class PendingWritesBackground {
 		if (area !== "local") return;
 		const late = keys.some((key) => isJournalKey(key) && this.closed.has(key.slice(JOURNAL_PREFIX.length)) && !this.live.has(key.slice(JOURNAL_PREFIX.length)));
 		// (from its copy: what the background applied a moment ago may be gone)
-		if (late) void this.settle(this.closedDead, this.api.now() - REPAIR_MS);
+		// (also CLOSE_GRACE later: the write may be a live page's whose port
+		// the browser just dropped; its next port comes first)
+		if (late) this.api.setTimeout(() => { void this.settle(this.closedDead, this.api.now() - REPAIR_MS); }, CLOSE_GRACE);
 	}
 
 	// the journals no open page owns, a moment from now
