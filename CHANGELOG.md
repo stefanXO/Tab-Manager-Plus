@@ -9,10 +9,16 @@ Your Tabs In Their Own Window
 - "Minimize inactive windows" leaves the pop-out window alone: it is not minimized, and your browser is not minimized when you click into it
 
 Fixes And Small Changes
+- Sites in Nepal, Jamaica, Myanmar, Papua New Guinea, Eritrea and the Falkland and Cook Islands (such as shop.com.np) showed a wrong name in window names and groups; they are named after the site now
+- Pages on cloud hosting such as Replit, AWS (amazonaws.com), Azure apps and ngrok are named after the service, so one window of them reads "Replit" or "AWS", not a server or region name like "Riker" or "Us East 1"
 - Sleeping tabs show their favicon in grey again, as in 6.x, so you can tell at a glance which tabs the browser has put to sleep (#311)
 - Limit Tabs Per Window no longer pulls your windows apart. When the browser brought your tabs back (after a restart, or when you reopened a closed window), every tab could end up in a window of its own. Restored tabs and saved windows you open are now left where they are
 - Limit Tabs Per Window counts the tabs of the window a new tab opens in. It used to count the window that had the focus, so a new tab could be moved out of a small window, or stay in a full one
 - The number options (tab limit, popup width and height) no longer change when you scroll the options with the mouse over them. A field you had clicked into counted up or down with the mouse wheel, and the new number was saved without you noticing
+- When an option cannot be saved (the browser refuses the write), you now get a red notice and the option goes back to what is saved. Before, the option looked changed but was gone the next time you opened the popup
+- After an Undo or error notice that had the focus goes away (a key, a click on Undo or Close, or its time ran out), the focus goes back to the list, so typing, arrows and Space keep working without a click
+- The freshness bars of the List view keep up when Tab Manager Plus stays open in its own tab, window or the Firefox sidebar. They used to change only when something else made the list redraw. The "active ... ago" text on hover still changes only when the list redraws
+- "Show all monitors" is now on, for new installs and for everyone who never changed it, and Chrome no longer asks for a separate permission for it. If you switched it off, it stays off
 - Pressing Space in the empty search box selects every open tab again, as in 6.x, so Space and then Enter moves all your tabs into one window. Saved tabs are not selected (#295)
 - Two new switches in the options, under Window style: "Tab info on hover" and "Window info on hover". Turn one off when its card gets in the way; the tab's title and address still show at the top (#296, #306)
 - New installs start in List view. If you already use Tab Manager Plus, your layout stays as it is
@@ -21,6 +27,7 @@ Fixes And Small Changes
 - Dragging a link, an image or text from a web page onto Tab Manager Plus no longer moves your selected tabs
 - The popup now fits at any browser zoom and on screens with high display scaling. Above 100% zoom the options button, the right side of your tabs and the buttons next to the search box were cut off, between two scrollbars that scrolled nothing (#297)
 - A saved window you deleted no longer comes back when you close Tab Manager Plus right after. In Firefox, closing the popup, its own tab or its window while the Undo notice was still up sometimes kept the saved window. The same goes for deleted saved tabs and for a new name you typed just before closing
+- After a browser restart, window names and colors come back to the right windows more reliably. A window whose tabs only looked alike, or that had one more empty tab, could take another window's name or color. Restarting the browser twice in a day could lose a name or color. A new empty window could pick up the name of a window you had just closed; in exchange, a window that shows only a new tab page now gets its name back only when the browser restores it, not when you reopen it from the history. Two windows with exactly the same tabs can still swap names, and when only one of them has a name, it can go to the other one. Names and colors you set before this update still come back
 
 7.0.0 (2026-10-09)
 =====

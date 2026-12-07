@@ -44,6 +44,15 @@ export async function setLocalStorageMap<T, V>(key : string, value : Map<T,V>) {
 	return browser.storage.local.set(obj);
 }
 
+// several maps in one storage.local.set, so a worker stopped in between
+// cannot leave a window's name moved but its color or hash behind
+export async function setLocalStorageMaps(entries : [string, Map<unknown, unknown>][]) {
+	if (entries.length === 0) return;
+	const obj = {};
+	for (const [key, value] of entries) obj[key] = Object.fromEntries(value);
+	return browser.storage.local.set(obj);
+}
+
 export async function removeLocalStorage(key){
 	return browser.storage.local.remove(key);
 }

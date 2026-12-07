@@ -3,7 +3,8 @@
 import { globalTabsActive, tabsActiveLoaded, persistTabsActive } from '@context'
 import * as S from "@strings";
 import { focusOnWindow, focusOnWindowDelayed, createWindowWithTabs, createWindowWithSessionTabs, restoreDiagnostic } from '@background/windows';
-import { hashcode } from "@helpers/windows";
+import { windowFingerprint } from "@helpers/windows";
+import type { StoredPrint } from "@helpers/windows";
 import { workerVersion } from "@helpers/workerVersion";
 import { getLocalStorageMap, setLocalStorageMap, serialized } from "@helpers/storage";
 import { setupPopup, openPopout, popoutBeingOpened } from "@ui/open";
@@ -199,8 +200,8 @@ export function notifyRefresh(windowIds : number[]) {
 
 async function updateWindowHash(windowId : number) {
 	const window = await browser.windows.get(windowId, {populate: true});
-	const hash = hashcode(window);
-	const hashes : Map<number, number> = await getLocalStorageMap<number, number>(S.windowHashes);
+	const hash = await windowFingerprint(window);
+	const hashes : Map<number, StoredPrint> = await getLocalStorageMap<number, StoredPrint>(S.windowHashes);
 	hashes.set(windowId, hash);
 	await setLocalStorageMap(S.windowHashes, hashes);
 }

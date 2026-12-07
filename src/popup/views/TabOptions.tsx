@@ -11,7 +11,8 @@ import {buildSessionsFile, everythingFileName, sessionsFileName, settingsFileNam
 import {buildSettingsFile, planSettingsImport, settingsSummary, settingsWorked} from "../settingsFile";
 import {importNoticeKind, importSummary, planImport} from "../importCount";
 import {debugExportNote, sessionsExportNote, settingsExportNote} from "../exportNotes";
-import {ERROR_MS} from "../notices";
+import {ERROR_MS, refusedText} from "../notices";
+import {optionWrites} from "../optionWrites";
 import {switchShowMonitors} from "@helpers/monitors";
 import {sizePopup, popupScreen} from "@helpers/popup_size";
 import {restoreDisplays} from "../restoreDisplays";
@@ -47,7 +48,7 @@ const HELP = {
 	exportSessions: "Allows you to export your saved windows to an external sessions file",
 	importSessions: "Allows you to restore your saved windows from an external sessions file",
 	exportSettings: "Allows you to export your Tab Manager Plus settings to an external settings file. Saved windows, window names and colors are not part of it",
-	importSettings: "Allows you to restore your settings from an external settings file. Ones that need a browser permission have to be turned on here first",
+	importSettings: "Allows you to restore your settings from an external settings file",
 	badge: "Shows the number of open tabs on the Tab Manager icon. Default : on",
 	openInOwnTab: "What a click on the Tab Manager Plus icon opens: the popup, its own tab, or its own small window. Default : popup",
 	hide: "Automatically minimizes inactive browser windows. Default : off",
@@ -104,7 +105,7 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 		this.checkIncognito();
 		if (!IS_FIREFOX) {
 			// "Show all monitors": a setting of its own next to the system.display
-			// permission (which "Minimize inactive windows" can grant as well)
+			// permission (required since 7.1.0; older installs could lack it)
 			browser.permissions.onAdded?.addListener(this.checkMonitorAccess);
 			browser.permissions.onRemoved?.addListener(this.checkMonitorAccess);
 			await this.checkMonitorAccess();
@@ -373,7 +374,7 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 							help={this.help("importSettings")}
 							icon="import-settings"
 							label="Import Settings"
-							description="Allows you to restore your settings from a settings file (or from a debug file, which holds them too). Settings that are not valid are skipped. Those that need a browser permission (Minimize inactive windows, Show all monitors) are only taken while that permission is granted: turn them on here first."
+							description="Allows you to restore your settings from a settings file (or from a debug file, which holds them too). Settings that are not valid are skipped."
 							notes={[
 								...(importBlocked ? ["Due to a Firefox bug settings import does not work in the popup. Please use the options screen or open Tab Manager Plus in its own tab"] : []),
 							]}
@@ -448,8 +449,8 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 							label="Show all monitors"
 							checked={!!this.state.monitorAccess}
 							onChange={this.toggleMonitors}
-							description="The window card (hover a window) draws a map of your monitors and where the window is. With this on it knows all of them; the switch asks the browser for permission to read your display layout, the same one Minimize inactive windows uses. Chrome usually grants it without asking you anything."
-							notes={["Recommended: enabled", "Starts disabled: the browser only grants the permission when you turn it on"]}
+							description="The window card (hover a window) draws a map of your monitors and where the window is. With this on it knows all of them. It is on unless you switched it off."
+							notes={["Recommended: enabled"]}
 						/>
 					)}
 					<SwitchOption
@@ -616,17 +617,29 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 		this.context.setBottomText(HELP[key]);
 	}
 	// Puts a setting into the popup's state and into storage.
-	async store<K extends OptionSetting>(key : K, value : ISettings[K] & Settings[K]) {
-		this.context.setSetting(key, value);
-		await saveSetting(key, value);
+	// A refused write puts the value storage holds back (and the theme that
+	// went with it; ../optionWrites.ts, also for saves that overlap) and says
+	// so in an error notice; resolves to whether the value was saved.
+	async store<K extends OptionSetting>(key : K, value : ISettings[K] & Settings[K]) : Promise<boolean> {
+		const show = (v : unknown) => {
+			this.context.setSetting(key, v as ISettings[K] & Settings[K]);
+			if (key === "theme" && v !== value) applyTheme(v as Theme);
+		};
+		try {
+			return await optionWrites.write(key, value, this.props[key], show, (v) => saveSetting(key, v as ISettings[K] & Settings[K]));
+		} catch (err) {
+			console.error(err);
+			this.context.showError(refusedText("save the setting", err));
+			return false;
+		}
 	}
 	// Flips an on/off setting and shows the option's help text; resolves to
 	// the new value, for the options with a side effect.
 	toggle = async (key : SwitchSetting, help : HelpKey) : Promise<boolean> => {
 		const value = !this.props[key];
-		await this.store(key, value);
+		const saved = await this.store(key, value);
 		this.showHelp(help);
-		return value;
+		return saved ? value : !value;
 	}
 
 	// the number fields hand over real numbers only (options/NumberOption.tsx)
@@ -635,12 +648,12 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 		this.showHelp("tabLimit");
 	}
 	changeTabWidth = async (value : number) => {
-		await this.store("tabWidth", value);
+		if (!await this.store("tabWidth", value)) return;
 		if (window.inPopup) sizePopup(value, this.props.tabHeight);
 		this.showHelp("tabWidth");
 	}
 	changeTabHeight = async (value : number) => {
-		await this.store("tabHeight", value);
+		if (!await this.store("tabHeight", value)) return;
 		if (window.inPopup) sizePopup(this.props.tabWidth, value);
 		this.showHelp("tabHeight");
 	}
@@ -657,16 +670,32 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 	changeOpenMode = async (mode : OpenMode) => {
 		// both switches in one write: one after the other would pass through a
 		// third mode, and a failed second write would leave them contradicting
+		// (a refused write puts both back, as store() does for one setting)
 		const values = openModeSettings(mode);
-		this.context.setSetting("openInOwnTab", values.openInOwnTab);
-		this.context.setSetting("openInOwnWindow", values.openInOwnWindow);
-		await browser.storage.local.set(values);
+		const shown = { openInOwnTab: this.props.openInOwnTab, openInOwnWindow: this.props.openInOwnWindow };
+		const show = (v : unknown) => {
+			const pair = v as typeof values;
+			this.context.setSetting("openInOwnTab", pair.openInOwnTab);
+			this.context.setSetting("openInOwnWindow", pair.openInOwnWindow);
+		};
+		try {
+			// echoes and the value to go back to per stored switch, one value to show
+			const pair = {
+				parts: (v : unknown) => ({ ...(v as typeof values) }),
+				merge: (v : unknown, part : string, partValue : unknown) => ({ ...(v as typeof values), [part]: partValue }),
+			};
+			if (!await optionWrites.write("openMode", values, shown, show, (v) => browser.storage.local.set(v as typeof values), pair)) return;
+		} catch (err) {
+			console.error(err);
+			this.context.showError(refusedText("save the setting", err));
+			return;
+		}
 		this.showHelp("openInOwnTab");
 		browser.runtime.sendMessage<ICommand>({ command: S.reload_popup_controls });
 	}
 	toggleSessions = async () => {
 		var _sessionsFeature = !this.props.sessionsFeature;
-		await this.store("sessionsFeature", _sessionsFeature);
+		if (!await this.store("sessionsFeature", _sessionsFeature)) return;
 		// the help text only once the sync is done
 		if (_sessionsFeature) await this.context.sessionSync();
 		this.showHelp("sessions");
@@ -900,9 +929,9 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 	// Writes the valid settings of a parsed file to storage and says what it did.
 	// The popup follows storage (TabManager.onStorageChanged: theme, size, layout,
 	// switches), so this screen shows the new values at once. A setting that needs
-	// system.display is only taken when the browser has granted it already: a file
-	// picker is no click on the setting's own switch, which is the only place the
-	// browser lets the permission be asked for (see settingsFile.ts).
+	// system.display is only taken while the browser has granted it (see
+	// settingsFile.ts); since 7.1.0 Chrome grants it at install, so that check
+	// only matters if it is ever missing.
 	private async applySettingsFile(parsed : unknown) : Promise<{ text : string, worked : boolean }> {
 		const [stored, systemDisplay] = await Promise.all([
 			browser.storage.local.get(Object.keys(SETTING_DEFAULTS)),
@@ -919,10 +948,11 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 		}
 		return { text: settingsSummary(plan), worked: settingsWorked(plan) };
 	}
-	// Chrome only. On: asks for the system.display permission from this click
-	// (when missing); denied leaves the setting and the switch off. Off: the
-	// setting "off", which a later grant never undoes. The permission is never
-	// given back here: "Minimize inactive windows" may need it.
+	// Chrome only. On: the system.display permission is granted at install since
+	// 7.1.0; the request from this click stays for a browser that lacks it
+	// (resolves true when it is granted already), and a denial leaves the
+	// setting and the switch off. Off: the setting "off", which a later grant
+	// never undoes. The permission is never given back here.
 	toggleMonitors = async () => {
 		const turnOn = !this.state.monitorAccess;
 		this.monitorCheck++;
@@ -930,7 +960,12 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 			? await chrome.permissions.request({ permissions: ["system.display"] }).catch(() => false)
 			: false;
 		const setting = switchShowMonitors(this.state.showMonitors || "unset", turnOn, granted);
-		await saveSetting("showMonitors", setting);
+		try {
+			await saveSetting("showMonitors", setting);
+		} catch (err) {
+			console.error(err);
+			this.context.showError(refusedText("save the setting", err));
+		}
 		await this.checkMonitorAccess();
 		this.showHelp("monitors");
 	}
@@ -950,8 +985,13 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 			_hide_windows = false;
 		}
 
-		await saveSetting("hideWindows", _hide_windows);
-		this.context.setSetting("hideWindows", _hide_windows);
+		try {
+			await saveSetting("hideWindows", _hide_windows);
+			this.context.setSetting("hideWindows", _hide_windows);
+		} catch (err) {
+			console.error(err);
+			this.context.showError(refusedText("save the setting", err));
+		}
 		this.showHelp("hide");
 	}
 

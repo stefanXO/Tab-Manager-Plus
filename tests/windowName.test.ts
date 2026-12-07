@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { windowName, compactName, tabsKey, siteOf, publicSuffix } from "../src/popup/windowName.ts";
 import type { NameTab } from "../src/popup/windowName.ts";
 import { hostToUnicode } from "../src/popup/punycode.ts";
+import { COLLAPSE } from "../scripts/psl.mjs";
 
 describe("a title that is not text (an imported file)", () => {
 	test("is no title", () => {
@@ -286,6 +287,45 @@ describe("public suffix list", () => {
 		assert.deepEqual(publicSuffix("shop.foo.kawasaki.jp"), { suffix: "foo.kawasaki.jp", private: false });
 		assert.equal(name("https://shop.foo.kawasaki.jp/"), "Shop");
 		assert.equal(key("https://shop.foo.kawasaki.jp/"), "shop.foo.kawasaki.jp");
+	});
+
+	test("bare wildcard rules (*.np, *.ck) and their exceptions", () => {
+		assert.deepEqual(publicSuffix("foo.com.np"), { suffix: "com.np", private: false });
+		assert.equal(name("https://foo.com.np/"), "FOO");
+		assert.equal(key("https://foo.com.np/"), "foo.com.np");
+		assert.deepEqual(publicSuffix("example.np"), { suffix: "example.np", private: false });
+		assert.deepEqual(publicSuffix("shop.example.np"), { suffix: "example.np", private: false });
+		assert.equal(name("https://shop.example.np/"), "Shop");
+		for (const tld of ["jm", "mm", "pg", "er", "fk"]) assert.deepEqual(publicSuffix("a.b." + tld), { suffix: "b." + tld, private: false });
+		assert.deepEqual(publicSuffix("www.ck"), { suffix: "ck", private: false });
+		assert.deepEqual(publicSuffix("a.www.ck"), { suffix: "ck", private: false });
+		assert.deepEqual(publicSuffix("x.foo.ck"), { suffix: "foo.ck", private: false });
+		assert.deepEqual(publicSuffix("example.com"), { suffix: "com", private: false });
+		// a tab reaches the exception only below www (siteOf drops a leading www.)
+		assert.equal(key("https://shop.www.ck/"), "www.ck");
+		assert.equal(key("https://shop.foo.ck/"), "shop.foo.ck");
+	});
+
+	test("collapsed hosting domains are one named site", () => {
+		const repl = "https://8d3f7a2c-1b4e-4c9a-9f1e-2a7b3c4d5e6f-00-1x2y3z4w5v6u.riker.replit.dev/";
+		assert.deepEqual(publicSuffix("x.riker.replit.dev"), { suffix: "replit.dev", private: true });
+		assert.equal(name(repl), "Replit");
+		assert.equal(key(repl), key("https://abc.picard.replit.dev/"));
+		assert.equal(name("https://x.teams.replit.dev/"), "Replit");
+		assert.equal(name("https://bucket.s3.us-east-1.amazonaws.com/"), "AWS");
+		assert.equal(name("https://myapp.scm.azurewebsites.net/"), "Azure");
+		assert.equal(name("https://foo.eu.ngrok.io/"), "ngrok");
+		// every domain the generator collapses has a name
+		for (const d of COLLAPSE) assert.match(key("https://a.b." + d + "/") ?? "", /^known:/, d);
+	});
+
+	test("a tld named like a built-in object property", () => {
+		// hosts arrive lowercase, so these two are the ones that can collide
+		for (const tld of ["constructor", "__proto__"]) {
+			assert.deepEqual(publicSuffix("foo." + tld), { suffix: tld, private: false });
+			assert.equal(key("https://foo." + tld + "/"), "foo." + tld);
+			assert.equal(key("https://" + tld + "/"), tld);
+		}
 	});
 
 	test("private suffixes are tenants", () => {

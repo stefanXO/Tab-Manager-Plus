@@ -24,13 +24,15 @@ import {sizePopup, popupScreen} from "@helpers/popup_size";
 import {restoreDisplays} from "../restoreDisplays";
 import {scheduleWorkerCheck, requiredWorkerVersion, staleWorkerText} from "../workerCheck";
 import {applyTheme, nextTheme} from "@helpers/theme";
+import {optionWrites, followedSettings} from "../optionWrites";
 import {isOwnPage, isOwnWindow, lastActiveBrowserWindow, shownWindows} from "@helpers/ownWindow";
 import {actionHelp, trashKeys, newWindowKeys, newWindowLabel, newWindowHelp, themeHelp, themeLabel, POPOUT_LABEL, POPOUT_HELP} from "../actionHelp";
 import {StatsLayer, StatsSource} from "./StatsLayer";
 import {escapeClosedCard} from "../statsHover";
 import {escapeKey} from "../escapeKey";
 import {Notice} from "./Notice";
-import {MAX_NOTICES, NoticeBoard, NoticeOrder, NoticeRef, isMacPlatform, isUndoKey, undoKeyCaps, undoKeyForField, refusedText, openFailedText} from "../notices";
+import {FreshTimer, nextFreshChange} from "../freshness";
+import {MAX_NOTICES, NoticeBoard, NoticeOrder, NoticeRef, isMacPlatform, isUndoKey, undoKeyCaps, undoKeyForField, refusedText, openFailedText, listTakesFocus} from "../notices";
 import {PendingDeletes, PendingItem, withoutItems, visibleSessions, noticeText, goneUrls, flushOnHide, UNDO_MS} from "../pendingDelete";
 import {savedDeleteItems} from "../savedDelete";
 import {editSession, editFields, shownSavedName, SessionEdit} from "../sessionEdit";
@@ -226,7 +228,11 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// another popup, sidebar or the options page changed a setting: follow it
 		// (showMonitors is not the manager's: the stats card and the options
 		// screen read it themselves)
-		const changed = (Object.keys(SETTING_DEFAULTS) as (keyof Settings)[]).filter((key) : key is keyof ManagerSettings => key in changes && key !== "showMonitors");
+		// The echo of an older save of this page that a newer one followed is
+		// skipped (../optionWrites.ts): typing 12 into the tab limit, the event
+		// of the save of 1 would put 1 back.
+		const keys = (Object.keys(SETTING_DEFAULTS) as (keyof Settings)[]).filter((key) : key is keyof ManagerSettings => key !== "showMonitors");
+		const changed = followedSettings(changes, keys, optionWrites);
 		if (changed.length === 0) return;
 		const next = this.currentSettings() as unknown as Record<string, unknown>;
 		for (const key of changed) next[key] = changes[key].newValue ?? SETTING_DEFAULTS[key];
@@ -356,7 +362,22 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		};
 	}
 
+	// One timer for the next freshness level change of any tab (../freshness.ts):
+	// a page that stays open renders again then, so the bars do not go stale.
+	// The hover text ("active 6 minutes ago") moves in minutes and still only
+	// changes on a render. Asked again after every render, cleared on unmount.
+	private freshTimer = new FreshTimer(() => this.forceUpdate());
+	private armFreshTimer() {
+		// the bars are drawn in the List view only (Tab.tsx): no renders for them elsewhere
+		if (this.state.layout !== LAYOUT.list) {
+			this.freshTimer.clear();
+			return;
+		}
+		this.freshTimer.arm(nextFreshChange([...this.state.tabsbyid.values()].map((t) => t.lastAccessed)));
+	}
+
 	async componentDidUpdate(prevProps, prevState) {
+		this.armFreshTimer();
 		this.syncMasonry();
 		// s: and -s: are syntax only while saved windows are on: a search typed
 		// under the other setting is read again
@@ -371,6 +392,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	}
 
 	componentWillUnmount() {
+		this.freshTimer.clear();
 		document.removeEventListener("mousedown", this.searchHelpOutside);
 		this.masonry?.disconnect();
 		this.stopWorkerCheck?.();
@@ -983,6 +1005,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						run={this.board.runs(n.id)}
 						onClose={() => this.board.close(n.id)}
 						onHold={(held) => this.board.hold(n.id, held)}
+						onGone={this.noticeGone}
 					/>)}
 					{/* oldest first, the newest at the bottom: Ctrl+Z is its
 					   Undo, so only it shows the key caps */}
@@ -996,6 +1019,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						keys={at === all.length - 1 ? undoKeyCaps(this.mac) : undefined}
 						onClose={() => this.endNotice(u)}
 						onHold={(held) => this.holdNotice(u, held)}
+						onGone={this.noticeGone}
 					/>)}
 				</div>}
 				<StatsLayer source={this.statsSource} version={this.listVersion} />
@@ -1008,6 +1032,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	{
 		this.update();
 		this.syncMasonry();
+		this.armFreshTimer();
 		// with boot data the settings are already in place (and cached)
 		if (this.props.boot) {
 			writeBootCache(this.props.boot.settings);
@@ -1704,6 +1729,16 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			await this.mutateSessions(change);
 		}
 	}
+	// A notice that held the keyboard focus went away: the focus would fall to
+	// the page body, where no key reaches the list. Bring it back to the list
+	// as soon as the notice is out of the page (it unmounts during React's
+	// commit, still holding the focus), not after focusRoot()'s boot delay.
+	noticeGone = (hadFocus : boolean) => {
+		if (!hadFocus) return;
+		queueMicrotask(() => {
+			if (listTakesFocus(hadFocus, document.activeElement, document.body)) this.rootRef.current?.focus();
+		});
+	}
 	focusRoot() {
 		this.setState({
 			focusUpdates: (this.state.focusUpdates + 1),
@@ -1766,10 +1801,19 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// The header's theme button: System -> Light -> Dark, the same setting as
 	// the options' Theme choice (TabOptions.changeTheme), applied at once
 	cycleTheme = async () => {
+		// through the same writes as the options' theme choice: a refused save
+		// puts the stored theme back and says so (../optionWrites.ts)
 		const theme = nextTheme(this.state.theme);
-		applyTheme(theme);
-		this.setSetting("theme", theme);
-		await saveSetting("theme", theme);
+		const show = (v : unknown) => {
+			applyTheme(v as typeof theme);
+			this.setSetting("theme", v as typeof theme);
+		};
+		try {
+			await optionWrites.write("theme", theme, this.state.theme, show, (v) => saveSetting("theme", v as typeof theme));
+		} catch (err) {
+			console.error(err);
+			this.board.error(refusedText("save the setting", err));
+		}
 	}
 	update = async () => {
 		const [windows, sort_windows, lastActive] = await Promise.all([
@@ -2491,14 +2535,21 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// called with a layout (options page) or with a click event (layout button)
 	changelayout = async (layout? : Layout | React.MouseEvent) => {
 		const newLayout : Layout = (typeof layout === "string") ? layout : this.nextlayout();
-		await saveSetting("layout", newLayout);
-
-		// no dirty: the windows did not change, only how they are drawn
+		// no dirty: the windows did not change, only how they are drawn. A
+		// refused save puts the stored layout back and says so (../optionWrites.ts)
+		const show = (v : unknown) => this.setState({ layout: v as Layout },
+			() => writeBootCache({ tabWidth: this.state.tabWidth, tabHeight: this.state.tabHeight, theme: this.state.theme, layout: this.state.layout, compact: this.state.compact }));
+		try {
+			if (!await optionWrites.write("layout", newLayout, this.state.layout, show, (v) => saveSetting("layout", v as Layout))) return;
+		} catch (err) {
+			console.error(err);
+			this.board.error(refusedText("save the setting", err));
+			return;
+		}
 		this.setState({
-			layout: newLayout,
 			topText: "Switched to " + this.readablelayout(newLayout) + " view",
 			bottomText: " "
-		}, () => writeBootCache({ tabWidth: this.state.tabWidth, tabHeight: this.state.tabHeight, theme: this.state.theme, layout: this.state.layout, compact: this.state.compact }));
+		});
 	}
 	nextlayout() : Layout {
 		switch (this.state.layout) {
@@ -2980,11 +3031,13 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	}
 	toggleFilterMismatchedTabs = async () => {
 		var _filter_tabs = !this.state.filterTabs;
-		this.setState({
-			filterTabs: _filter_tabs,
-			dirty: true
-		});
-		await saveSetting("filter-tabs", _filter_tabs);
+		const show = (v : unknown) => this.setState({ filterTabs: v as boolean, dirty: true });
+		try {
+			await optionWrites.write("filter-tabs", _filter_tabs, this.state.filterTabs, show, (v) => saveSetting("filter-tabs", v as boolean));
+		} catch (err) {
+			console.error(err);
+			this.board.error(refusedText("save the setting", err));
+		}
 	}
 	getTip = () => {
 		var tips = [
