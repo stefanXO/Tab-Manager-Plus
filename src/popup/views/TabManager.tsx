@@ -1458,29 +1458,29 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// one write of `sessions`. The selected ones stay selected, a pending delete
 	// keeps hiding its tabs under their new numbers. Dragged open tabs are
 	// copied there instead (addOpenTabs).
-	// `dragged`: what the drop event carries (../dragPayload.ts); without it,
-	// what the popup remembers of the drag.
+	// `dragged`: what the drop event carries (../dragPayload.ts). Without it
+	// (data that does not decode) the drop is refused, never answered from
+	// what the page remembers of a drag (see drop).
 	async dropSaved(sessionId : string, index : number | undefined, before : boolean, dragged? : TabDrag | null) {
 		// a drop the page took (its handlers stop it before the document's dragDone)
 		this.dropped = true;
 		const target = { sessionId, index, before };
-		if (dragged && !this.ownDrop(dragged) && !(await this.dropTrusted(dragged))) {
-			this.board.error(UNTRUSTED_DROP);
-			return;
-		}
-		const open = dragged ? (dragged.kind === "open" ? { tabs: this.openTabsById(dragged.ids), asked: dragged.ids.length } : null) : (this.draggingOpen ? { tabs: this.draggingOpen, asked: this.draggingOpen.length } : null);
-		if (open) {
+		if (!dragged) {
+			this.draggingSaved = null;
 			this.draggingOpen = null;
-			await this.addOpenTabs(target, open.tabs, open.asked);
-			return;
-		}
-		// a drag from another Tab Manager page whose data could not be read:
-		// it was taken on trust (dropAnswer), so the drop says why nothing came
-		if (!dragged && !this.draggingSaved) {
 			this.board.error(UNREADABLE_DROP);
 			return;
 		}
-		const refs = dragged ? (dragged.kind === "saved" ? dragged.refs : []) : this.draggedRefs();
+		if (!this.ownDrop(dragged) && !(await this.dropTrusted(dragged))) {
+			this.board.error(UNTRUSTED_DROP);
+			return;
+		}
+		if (dragged.kind === "open") {
+			this.draggingOpen = null;
+			await this.addOpenTabs(target, this.openTabsById(dragged.ids), dragged.ids.length);
+			return;
+		}
+		const refs = dragged.refs;
 		// a drag from another Tab Manager page: what this page's search hides
 		// was on screen there, so it is judged by every saved window here
 		const ownDrag = !!this.draggingSaved;
@@ -2928,8 +2928,11 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.dropped = true;
 		// a saved window card is no tab (open tabs and windows take no drop from it)
 		if (this.draggingSession && !dragged) return;
-		// another Tab Manager page's drag whose data could not be read
-		if (!dragged && !this.ownTabDrag()) {
+		// A tab drag whose data could not be read: refused, never answered from
+		// what the page remembers (a drag of its own whose dragend never came
+		// would then move or open its tabs on a stranger's drop). Every tab drag
+		// of ours carries its data (../dragPayload.ts).
+		if (!dragged) {
 			this.board.error(UNREADABLE_DROP);
 			return;
 		}
@@ -2959,8 +2962,11 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// a drop the page took (its handlers stop it before the document's dragDone)
 		this.dropped = true;
 		if (this.draggingSession && !dragged) return;
-		// another Tab Manager page's drag whose data could not be read
-		if (!dragged && !this.ownTabDrag()) {
+		// A tab drag whose data could not be read: refused, never answered from
+		// what the page remembers (a drag of its own whose dragend never came
+		// would then move or open its tabs on a stranger's drop). Every tab drag
+		// of ours carries its data (../dragPayload.ts).
+		if (!dragged) {
 			this.board.error(UNREADABLE_DROP);
 			return;
 		}

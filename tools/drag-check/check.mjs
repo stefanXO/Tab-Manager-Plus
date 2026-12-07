@@ -765,6 +765,22 @@ try {
 			const want = [['Alpha', 'Bravo', 'Charlie'], ['Delta', 'Echo', 'Foxtrot'], 1]
 			return {got: [await titlesOf(w1), await titlesOf(w2), notices], want}
 		}, false)
+		// ... and a drag from elsewhere whose data does not decode is not
+		// answered from that remembered drag either: nothing moves
+		check('stale own drag in the receiving page: a foreign drag with unreadable data moves nothing', async () => {
+			const [w1, w2] = await fixture(layout)
+			const p = await openPopup()
+			const other = await openPopup()
+			await other.evaluate(() => window.addEventListener('dragend', (e) => e.stopImmediatePropagation(), true))
+			await other.bringToFront()
+			await drag(other, tabSel('Delta'), {selector: tabSel('Foxtrot'), fx: 0.9, fy: 0.5}, other, {cancel: true})
+			const garble = (data) => ({...data, items: data.items.map((i) => /x-tab-manager-open-tab/.test(i.mimeType) ? {...i, data: 'not a payload'} : i)})
+			await p.bringToFront()
+			await drag(p, tabSel('Bravo'), {selector: tabSel('Foxtrot'), fx: 0.9, fy: 0.5}, other, {mapData: garble})
+			const notices = await settle(async () => (await errorsIn(other)).length, 1)
+			const want = [['Alpha', 'Bravo', 'Charlie'], ['Delta', 'Echo', 'Foxtrot'], 1]
+			return {got: [await titlesOf(w1), await titlesOf(w2), notices], want}
+		}, false)
 		// unreadable data on an open tab: said too, as on a saved tab
 		check('open tab -> open tab in another Tab Manager page, data unreadable: an error notice', async () => {
 			const [w1, w2] = await fixture(layout)

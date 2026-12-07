@@ -164,6 +164,7 @@ real popup (List), ** only in one of them:
 | saved tab -> saved tab in the same page: no token kept after the drag | | a drop in the page the drag started in removes the drag's token from storage.session at its dragend |
 | open tab drag let go outside the page: no token kept 2 s after the drag | | a drag dropped nowhere (or in another page, which claims it first) leaves no token after the 2 s grace |
 | stale own drag in the receiving page: a foreign drag with its token moves nothing | | the receiving page's own drag (Delta) gets no dragend, so it still remembers it and its token; a drag of Bravo from the other page carrying that token is refused: Bravo stays, one error notice |
+| stale own drag in the receiving page: a foreign drag with unreadable data moves nothing | | the same stale Delta drag; a drag from the other page whose open tab data does not decode is refused, not answered from the remembered Delta: nothing moves, one error notice |
 | open tab -> open tab in another Tab Manager page, data unreadable | | the open tab payload does not decode: nothing moves, one error notice |
 | saved tab -> saved tab in another Tab Manager page whose search hides it | | "Hide non-matching tabs" and a search for Mike in the receiving page hide India there: India still moves before Mike, no notice (before, "the dragged saved tab is gone") |
 | saved tab -> saved tab in another Tab Manager page, data unreadable | | the drop carries a payload that does not decode: nothing moves and the receiving page shows one error notice (before, nothing was said) |
