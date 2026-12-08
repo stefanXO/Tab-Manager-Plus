@@ -543,8 +543,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// The hold is set before the message's setState, so a mouseover before
 	// React shows the message cannot slip through; Undo's text ends it.
 	private actionHeldUntil = 0;
-	private showAction(text : Pick<ITabManagerState, "topText" | "bottomText">) {
-		this.showIdle(text, true);
+	// `dirty`: open windows changed (a copy added, a saved tab opened), so the
+	// popup reads them again; a move among saved windows leaves them as they are
+	private showAction(text : Pick<ITabManagerState, "topText" | "bottomText">, dirty = true) {
+		this.showIdle(text, dirty);
 		this.actionHeldUntil = Date.now() + INFO_MS;
 	}
 	// Header text that clears after the idle time unless something newer
@@ -1488,7 +1490,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			return;
 		}
 		const name = this.storedName(moved.stored, sessionId);
-		this.showAction(movedText(moved.count, name, moved.emptied.length));
+		this.showAction(movedText(moved.count, name, moved.emptied.length), false);
 		if (seen.plan) this.leftOut("moved", "saved tab", refs.length, moved.count, seen.plan.left);
 		if (undo) this.offerMoveUndo(undo);
 	}
