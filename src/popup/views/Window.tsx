@@ -36,15 +36,25 @@ export class Window extends React.Component<IWindow, IWindowState> {
 			auto_name: "",
 			tabsKey: "",
 			hidden: false,
+			dropTarget: false,
 			tabrefs: new Map<number, React.RefObject<Tab>>()
 		};
 
 	}
 
 	async componentDidMount() {
+		// a drop or the end of a drag anywhere in the page ends the highlight;
+		// capturing, as a drop on a tab is stopped there (Tab.drop)
+		document.addEventListener("drop", this.dropTargetOff, true);
+		document.addEventListener("dragend", this.dropTargetOff, true);
 		this.tabsSignature = this.signature(this.props.tabs);
 		await this.checkSettings();
 		await this.update();
+	}
+
+	componentWillUnmount() {
+		document.removeEventListener("drop", this.dropTargetOff, true);
+		document.removeEventListener("dragend", this.dropTargetOff, true);
 	}
 
 	// what the auto title depends on; props.tabs is a new array on every
@@ -313,7 +323,8 @@ export class Window extends React.Component<IWindow, IWindowState> {
 						" " +
 						(this.props.window.incognito ? " incognito" : "") +
 						" " +
-						(focused ? " focused" : "")
+						(focused ? " focused" : "") +
+						(this.state.dropTarget ? " drop-target" : "")
 					}
 					style={{ "--i": this.props.order || 0 } as React.CSSProperties}
 					onDragEnter={this.dragOver}
@@ -357,6 +368,7 @@ export class Window extends React.Component<IWindow, IWindowState> {
 			if (!this.context.openDropOver(this.props.window.id, place.tabId, place.before)) {
 				this.stopProp(e);
 				e.dataTransfer.dropEffect = "none";
+				this.dropTargetOff();
 				return;
 			}
 		}
@@ -366,9 +378,17 @@ export class Window extends React.Component<IWindow, IWindowState> {
 		// saved window keeps them; open tabs move here
 		if (isSavedTabDrag(e.dataTransfer?.types)) e.dataTransfer.dropEffect = "copy";
 		else if (isOpenTabDrag(e.dataTransfer?.types)) e.dataTransfer.dropEffect = "move";
+		// the whole card shows where the tabs would land (css/components/drag.css)
+		if (!this.state.dropTarget) this.setState({ dropTarget: true });
 	}
 	dragLeave = (e) => {
 		this.stopProp(e);
+		// moving onto a part of this card is no leaving
+		if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+		this.dropTargetOff();
+	}
+	dropTargetOff = () => {
+		if (this.state.dropTarget) this.setState({ dropTarget: false });
 	}
 	// Where a drag at the pointer goes in this window: next to the open tab
 	// under it (before it in its first half), else next to the tab closest to

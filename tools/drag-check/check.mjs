@@ -242,6 +242,9 @@ try {
 	// `to`, the pointer moves on there, and the drop / the release happens there.
 	// `opts.cancel`: no drop; the drag leaves the page and ends outside it (the
 	// way Chrome reports a release over another window, or Escape).
+	// `opts.cancel` 'here': no drop; the drag ends where the pointer is (Escape).
+	// `opts.held(where)` runs while the drag is held still: over `to` ('to'),
+	// and over `opts.moveOn` ('moveOn'), before the drop or the end.
 	async function drag(p, from, to, into = p, opts = {}) {
 		const cdp = await p.createCDPSession()
 		const target = into === p ? cdp : await into.createCDPSession()
@@ -277,6 +280,7 @@ try {
 				await dragEvent('dragOver', dst)
 				await new Promise((r) => setTimeout(r, 30))
 			}
+			if (opts.held) await opts.held('to')
 			let end = dst
 			if (opts.moveOn) {
 				const on = opts.moveOn
@@ -290,8 +294,10 @@ try {
 					await dragEvent('dragOver', end)
 					await new Promise((r) => setTimeout(r, 30))
 				}
+				if (opts.held) await opts.held('moveOn')
 			}
-			if (opts.cancel) {
+			if (opts.cancel === 'here') await dragEvent('dragCancel', end)
+			else if (opts.cancel) {
 				// out of the viewport, left of it, then the end out there
 				const out = {x: -40, y: end.y}
 				await dragEvent('dragOver', out)
@@ -1704,6 +1710,138 @@ try {
 				})
 			}
 		}
+	}
+
+	// The window a tab drag would land in is highlighted (#97): its card has the
+	// class drop-target while the drag is held over it (over a tab, or over the
+	// card away from its tabs) and a drop there would do something; no card has
+	// it once the drag has moved on, was dropped, or ended without a drop. Read
+	// in the page while the real drag is held still (drag's `opts.held`).
+	for (const layout of ['blocks', 'vertical']) {
+		const hl = (name, fn) => checks.push({name: 'highlight ' + layout + ': ' + name, fn, mode: 'tab'})
+		const lit = (p) => p.evaluate(() => [...document.querySelectorAll('.window.drop-target')].map((w) => w.id))
+		// what is highlighted while the drag is held, per stop (after the page has drawn)
+		const during = (p, seen) => async (where) => {
+			await new Promise((r) => setTimeout(r, 100))
+			seen[where] = await lit(p)
+		}
+		const first = {fx: 0.1, fy: 0.1}
+		hl('an open tab over a tab of another window: that window, until the drop', async () => {
+			const [, w2] = await fixture(layout)
+			const p = await openPopup()
+			const seen = {}
+			await drag(p, tabSel('Alpha'), {selector: tabSel('Echo'), ...first}, p, {held: during(p, seen)})
+			const moved = ['Delta', 'Alpha', 'Echo', 'Foxtrot']
+			return {got: [seen.to, await settle(() => titlesOf(w2), moved), await settle(() => lit(p), [])], want: [['window-' + w2], moved, []]}
+		})
+		hl('an open tab over another window, away from its tabs: that window, until the drop', async () => {
+			const [, w2] = await fixture(layout)
+			const p = await openPopup()
+			const seen = {}
+			await drag(p, tabSel('Alpha'), {selector: '#window-' + w2, fx: 0.97, fy: 0.97}, p, {held: during(p, seen)})
+			const moved = ['Delta', 'Echo', 'Foxtrot', 'Alpha']
+			return {got: [seen.to, await settle(() => titlesOf(w2), moved), await settle(() => lit(p), [])], want: [['window-' + w2], moved, []]}
+		})
+		hl('an open tab over another tab of its own window: its own window (it would move there)', async () => {
+			const [w1] = await fixture(layout)
+			const p = await openPopup()
+			const seen = {}
+			await drag(p, tabSel('Alpha'), {selector: tabSel('Charlie'), fx: 0.9, fy: 0.9}, p, {held: during(p, seen)})
+			const moved = ['Bravo', 'Charlie', 'Alpha']
+			return {got: [seen.to, await settle(() => titlesOf(w1), moved), await settle(() => lit(p), [])], want: [['window-' + w1], moved, []]}
+		})
+		hl('an open tab over its own place: nothing (a drop there changes nothing)', async () => {
+			await fixture(layout)
+			const p = await openPopup()
+			const seen = {}
+			await drag(p, tabSel('Bravo'), {selector: tabSel('Bravo'), ...first}, p, {held: during(p, seen)})
+			return {got: [seen.to, await lit(p)], want: [[], []]}
+		})
+		hl('a saved tab over an open tab: that window, until the drop', async () => {
+			const [, w2] = await fixture(layout)
+			const p = await openPopup()
+			const seen = {}
+			await drag(p, savedSel('India'), {selector: tabSel('Echo'), ...first}, p, {held: during(p, seen)})
+			const opened = ['Delta', 'India', 'Echo', 'Foxtrot']
+			return {got: [seen.to, await settle(() => titlesOf(w2), opened), await settle(() => lit(p), [])], want: [['window-' + w2], opened, []]}
+		})
+		hl('an open tab over a saved tab: its saved window, until the drop', async () => {
+			await fixture(layout)
+			const p = await openPopup()
+			const seen = {}
+			await drag(p, tabSel('Bravo'), {selector: savedSel('Mike'), ...first}, p, {held: during(p, seen)})
+			const added = ['Lima', 'Bravo', 'Mike', 'November']
+			return {got: [seen.to, (await settle(async () => ({s2: (await savedTitles()).s2}), {s2: added})).s2, await settle(() => lit(p), [])], want: [['session-s2'], added, []]}
+		})
+		hl('a saved tab over the title of another saved window: that saved window, until the drop', async () => {
+			await fixture(layout)
+			const p = await openPopup()
+			const seen = {}
+			await drag(p, savedSel('Hotel'), '#session-s2 h3.windowTitle', p, {held: during(p, seen)})
+			const moved = ['Lima', 'Mike', 'November', 'Hotel']
+			return {got: [seen.to, (await settle(async () => ({s2: (await savedTitles()).s2}), {s2: moved})).s2, await settle(() => lit(p), [])], want: [['session-s2'], moved, []]}
+		})
+		hl('held over one window, then over a saved window: only the one under the pointer', async () => {
+			const [, w2] = await fixture(layout)
+			const p = await openPopup()
+			const seen = {}
+			await drag(p, tabSel('Alpha'), {selector: tabSel('Echo'), ...first}, p, {moveOn: '#session-s1 h3.windowTitle', held: during(p, seen)})
+			return {got: [seen.to, seen.moveOn, await settle(() => lit(p), [])], want: [['window-' + w2], ['session-s1'], []]}
+		})
+		hl('the drag leaves the page and ends out there: nothing stays highlighted', async () => {
+			const [w1, w2] = await fixture(layout)
+			const p = await openPopup()
+			const seen = {}
+			await drag(p, tabSel('Alpha'), {selector: tabSel('Echo'), ...first}, p, {cancel: true, held: during(p, seen)})
+			return {got: [seen.to, await settle(() => lit(p), []), await titlesOf(w1)], want: [['window-' + w2], [], ['Alpha', 'Bravo', 'Charlie']]}
+		})
+		hl('the drag is cancelled over the window (Escape): nothing stays highlighted', async () => {
+			const [w1, w2] = await fixture(layout)
+			const p = await openPopup()
+			const seen = {}
+			await drag(p, tabSel('Alpha'), {selector: tabSel('Echo'), ...first}, p, {cancel: 'here', held: during(p, seen)})
+			return {got: [seen.to, await settle(() => lit(p), []), await titlesOf(w1)], want: [['window-' + w2], [], ['Alpha', 'Bravo', 'Charlie']]}
+		})
+		hl('a saved tab drag cancelled over a saved window (Escape): nothing stays highlighted', async () => {
+			await fixture(layout)
+			const p = await openPopup()
+			const seen = {}
+			await drag(p, savedSel('Hotel'), {selector: savedSel('Mike'), ...first}, p, {cancel: 'here', held: during(p, seen)})
+			return {got: [seen.to, await settle(() => lit(p), [])], want: [['session-s2'], []]}
+		})
+		// the popup is told that the second window is private: it takes no normal tab
+		hl('a normal open tab over a private window: no highlight', async () => {
+			const [, w2] = await fixture(layout)
+			const p = await openPopup({privateWindow: w2})
+			const seen = {}
+			await drag(p, tabSel('Alpha'), {selector: tabSel('Echo'), ...first}, p, {held: during(p, seen)})
+			return {got: [seen.to, await lit(p)], want: [[], []]}
+		})
+		// a drag that is not Tab Manager's (a link from a web page), through
+		// Chrome's drag pipeline with data of its own
+		hl('a link from a web page over a window and over a saved window: no highlight', async () => {
+			const [, w2] = await fixture(layout)
+			const p = await openPopup()
+			const cdp = await p.createCDPSession()
+			const data = {items: [{mimeType: 'text/uri-list', data: page('Zulu')}, {mimeType: 'text/plain', data: page('Zulu')}], dragOperationsMask: 1}
+			const got = []
+			try {
+				let at = {x: 2, y: 2}
+				await cdp.send('Input.dispatchDragEvent', {type: 'dragEnter', ...at, data})
+				for (const sel of [tabSel('Echo'), '#window-' + w2, savedSel('Mike'), '#session-s2 h3.windowTitle']) {
+					at = await point(p, sel)
+					for (let i = 0; i < 3; i++) {
+						await cdp.send('Input.dispatchDragEvent', {type: 'dragOver', ...at, data})
+						await new Promise((r) => setTimeout(r, 30))
+					}
+					got.push(await lit(p))
+				}
+				await cdp.send('Input.dispatchDragEvent', {type: 'dragCancel', ...at, data})
+			} finally {
+				await cdp.detach().catch(() => {})
+			}
+			return {got, want: [[], [], [], []]}
+		})
 	}
 
 	for (const c of checks) {
