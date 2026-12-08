@@ -103,8 +103,9 @@ export async function readSettings(version : string) : Promise<Settings> {
 	// once: after that it is a number and nothing is repaired
 	const numbers = ["tabLimit", "tabWidth", "tabHeight"] as const;
 	Object.assign(missing, repairedNumbers(stored, { tabLimit: SETTING_DEFAULTS.tabLimit, tabWidth: SETTING_DEFAULTS.tabWidth, tabHeight: SETTING_DEFAULTS.tabHeight }, { tabLimit: { min: 0 }, tabWidth: { min: 450, max: 800 }, tabHeight: { min: 400, max: 600 } }));
-	// the first run after 6.x: the theme from the old dark switch
-	if (stored.theme === undefined) missing.theme = readTheme(undefined, legacyDark);
+	// the first run after 6.x: the theme from the old dark switch (without it
+	// the default, set in the loop above)
+	if (stored.theme === undefined && legacyDark === true) missing.theme = "dark";
 	await browser.storage.local.set(missing);
 	const settings = { ...SETTING_DEFAULTS, ...stored, ...missing } as Settings;
 	settings.theme = readTheme(settings.theme);

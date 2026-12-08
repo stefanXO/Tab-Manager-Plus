@@ -65,6 +65,7 @@ Building the extension for yourself and want other defaults? Copy `defaults.exam
 setting's limits stops the build with a message. Without the file the build is unchanged. It only
 changes the defaults, so a setting you have already changed in the browser stays as it is.
 `npm run release` refuses to run while the file exists.
+The file is read once when the build starts: restart `npm run watch` after changing it.
 
 ### AI-assisted code
 
