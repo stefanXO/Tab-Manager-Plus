@@ -15,6 +15,7 @@
 // feed back into it.
 
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export const WORKER_ENTRIES = {
@@ -31,10 +32,10 @@ export const APP_ENTRIES = {
 
 /**
  * Options both kinds of bundle share.
- * @param {{browser: 'chrome' | 'firefox', dev: boolean, outDir: string, version: string, workerVersion?: string}} o
+ * @param {{browser: 'chrome' | 'firefox', dev: boolean, outDir: string, version: string, workerVersion?: string, buildDefaults?: object}} o
  * @returns {import('esbuild').BuildOptions}
  */
-function common({ browser, dev, outDir, version, workerVersion }) {
+function common({ browser, dev, outDir, version, workerVersion, buildDefaults }) {
 	return {
 		outdir: join(outDir, 'dist'),
 		bundle: true,
@@ -54,6 +55,23 @@ function common({ browser, dev, outDir, version, workerVersion }) {
 			...(workerVersion === undefined ? {} : { REQUIRED_WORKER_VERSION: JSON.stringify(workerVersion) }),
 		},
 		logLevel: 'info',
+		...(buildDefaults === undefined ? {} : { plugins: [buildDefaultsPlugin(buildDefaults)] }),
+	}
+}
+
+// A self-built extension's defaults (scripts/buildDefaults.mjs) are laid over
+// SETTING_DEFAULTS by a line appended to settings.ts while it is loaded. A line in the
+// source itself would change the minified names of a plain build, which must stay
+// identical to one without this feature.
+function buildDefaultsPlugin(buildDefaults) {
+	return {
+		name: 'build-defaults',
+		setup(build) {
+			build.onLoad({ filter: /src[\\/]helpers[\\/]settings\.ts$/ }, (args) => ({
+				contents: readFileSync(args.path, 'utf8') + `\nObject.assign(SETTING_DEFAULTS, ${JSON.stringify(buildDefaults)});\n`,
+				loader: 'ts',
+			}))
+		},
 	}
 }
 

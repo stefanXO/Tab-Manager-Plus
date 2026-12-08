@@ -78,6 +78,7 @@
 		--fav-mono-light-filter: none;
 		--fav-mono-dark-filter: invert(1);
 		--drop-marker: #ffffff;
+		--drop-target-tint: rgba(255, 255, 255, 0.08);
 		--badge-ring: 0 0 0 1.5px var(--dk-panel);
 
 		/* action icons keep their own colours; they sit on a tile, and only

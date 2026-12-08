@@ -7,6 +7,7 @@ import {SAVED_SEARCH_TIP, searchHelpIntro, searchHelpRows, searchTips} from "../
 import {duplicatesTitle, findDuplicates} from "../duplicates";
 import {recentTabs, recentText, recentTitle, RecentTabs, RECENT_LEVELS} from "../recent";
 import {onMainScreen} from "../screen";
+import {DRAG_DONE} from "../dragDone";
 import {selectionKeyAction, deleteKeyName, arrowNavigates, keyTarget} from "../selectionKeys";
 import {arrowWalk, walkStart, arrowStep, cursorStep} from "../arrowWalk";
 import type {ArrowWalk} from "../arrowWalk";
@@ -2729,6 +2730,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.draggingSession = null;
 		this.draggingSaved = null;
 		this.draggingOpen = null;
+		document.dispatchEvent(new Event(DRAG_DONE));
 	}
 	// every dragover starts without a refusing target: the handlers of the
 	// target under the pointer set it again (noteRefusal). Over the search box

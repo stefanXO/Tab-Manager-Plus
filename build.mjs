@@ -67,11 +67,24 @@ const WATCHED = ['popup.html', 'options.html', 'changelog.html', 'documentation.
 // may allow it, and only Chrome needs a policy for it at all
 const DEVTOOLS_CSP = { extension_pages: "script-src 'self' http://localhost:8097; object-src 'self'" }
 
+// personal defaults of a self-built extension (scripts/buildDefaults.mjs); undefined without the file
+let buildDefaults
+const DEFAULTS_FILE = 'defaults.local.json'
+if (existsSync(DEFAULTS_FILE)) {
+	try {
+		// loaded only now: a plain build never touches it
+		buildDefaults = await (await import('./scripts/buildDefaults.mjs')).loadBuildDefaults(DEFAULTS_FILE)
+	} catch (error) {
+		fail(error.message)
+	}
+	console.log(`using ${DEFAULTS_FILE}: ${Object.keys(buildDefaults).length} default(s) changed`)
+}
+
 // The service worker is built first and on its own: its version is a hash of
 // what it came out as, and the popup bundles are built to require that version
 // (see scripts/bundle.mjs). A rebuild without a change in worker code gives the
 // same version, so the popup raises no "reload the extension" notice for it.
-const bundleBase = { browser, dev, outDir, version }
+const bundleBase = { browser, dev, outDir, version, buildDefaults }
 
 /** Writes the worker's in-memory build with its version line added; returns the version. */
 function writeWorker(result) {

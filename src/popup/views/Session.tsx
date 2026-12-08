@@ -21,6 +21,7 @@ import {dropSide, isSavedWindowDrag, SAVED_WINDOW_DRAG} from "../sessionOrder";
 import {isSavedTabDrag} from "../savedDrag";
 import {isOpenTabDrag} from "../savedAdd";
 import {readTabDrag} from "../dragPayload";
+import {DRAG_DONE} from "../dragDone";
 import {savedLabel, savedHover} from "../savedUpdated";
 import {tabShow} from "../selectedShown";
 import {actionHelp} from "../actionHelp";
@@ -33,6 +34,9 @@ interface ISessionState {
 	// "into": saved tabs (or open tabs, copied) held over it (not over a tab),
 	// they would go at its end
 	dropMarker : "" | "left" | "right" | "top" | "bottom" | "into";
+	// tabs held over this card, or over one of its tabs, that a drop would
+	// move or copy in: the whole card is highlighted (css/components/drag.css)
+	dropTarget : boolean;
 }
 
 export class Session extends React.Component<ISession, ISessionState> {
@@ -43,7 +47,20 @@ export class Session extends React.Component<ISession, ISessionState> {
 	private grabbedPart = false;
 	constructor(props : ISession) {
 		super(props);
-		this.state = { dragging: false, dropMarker: "" };
+		this.state = { dragging: false, dropMarker: "", dropTarget: false };
+	}
+	componentDidMount() {
+		// a drop or the end of a drag anywhere in the page ends the highlight;
+		// capturing, as a drop on a saved tab is stopped there (Tab.savedDrop).
+		// DRAG_DONE covers a dragged tile that left the page before the drag ended.
+		document.addEventListener("drop", this.dropTargetOff, true);
+		document.addEventListener("dragend", this.dropTargetOff, true);
+		document.addEventListener(DRAG_DONE, this.dropTargetOff);
+	}
+	componentWillUnmount() {
+		document.removeEventListener("drop", this.dropTargetOff, true);
+		document.removeEventListener("dragend", this.dropTargetOff, true);
+		document.removeEventListener(DRAG_DONE, this.dropTargetOff);
 	}
 	render() {
 		// straight from the stored window, so a rename or recolour shows at once;
@@ -171,7 +188,8 @@ export class Session extends React.Component<ISession, ISessionState> {
 						" " +
 						(this.props.session.windowsInfo.incognito ? " incognito" : "") +
 						(this.state.dragging ? " dragging" : "") +
-						(this.state.dropMarker ? " drop-" + this.state.dropMarker : "")
+						(this.state.dropMarker ? " drop-" + this.state.dropMarker : "") +
+						(this.state.dropTarget ? " drop-target" : "")
 					}
 					onClick={this.windowClick}
 					draggable={true}
@@ -258,7 +276,8 @@ export class Session extends React.Component<ISession, ISessionState> {
 	// Saved tabs (../savedMove.ts) held over the card but not over one of its
 	// tabs (its title, its edge, the gaps): they would go at its end; open tabs
 	// (../savedAdd.ts) too, as copies. Over a tab, the tab shows where they go
-	// (Tab.savedDragOver) and the card shows nothing. Where nothing would go
+	// (Tab.savedDragOver) and the card has no marker of its own. Either way
+	// the card is highlighted as the window they land in. Where nothing would go
 	// (nothing changes, or every tab is refused for a reason) the drop is not
 	// allowed: the browser's not-allowed cursor, no marker; a drag that ends
 	// there shows the reason (TabManager.dragDone).
@@ -266,10 +285,15 @@ export class Session extends React.Component<ISession, ISessionState> {
 		const onTab = !!(e.target as Element).closest?.(".tab");
 		if (onTab) {
 			if (this.state.dropMarker) this.setState({ dropMarker: "" });
+			// the tab has answered already (Tab.savedDragOver, on the way up):
+			// its verdict is the drop effect it set
+			const taken = e.dataTransfer.dropEffect !== "none";
+			if (taken !== this.state.dropTarget) this.setState({ dropTarget: taken });
 			return;
 		}
 		if (!this.context.savedDropOver(this.props.session.id, undefined, false)) {
 			if (this.state.dropMarker) this.setState({ dropMarker: "" });
+			this.dropTargetOff();
 			e.preventDefault();
 			e.stopPropagation();
 			e.dataTransfer.dropEffect = "none";
@@ -279,11 +303,16 @@ export class Session extends React.Component<ISession, ISessionState> {
 		e.stopPropagation();
 		e.dataTransfer.dropEffect = isOpenTabDrag(e.dataTransfer.types) ? "copy" : "move";
 		if (this.state.dropMarker !== "into") this.setState({ dropMarker: "into" });
+		if (!this.state.dropTarget) this.setState({ dropTarget: true });
+	}
+	dropTargetOff = () => {
+		if (this.state.dropTarget) this.setState({ dropTarget: false });
 	}
 	dragLeave = (e : React.DragEvent<HTMLDivElement>) => {
 		// moving onto a part of this card is no leaving
 		if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
 		if (this.state.dropMarker) this.setState({ dropMarker: "" });
+		this.dropTargetOff();
 	}
 	drop = (e : React.DragEvent<HTMLDivElement>) => {
 		if (isSavedTabDrag(e.dataTransfer?.types) || isOpenTabDrag(e.dataTransfer?.types)) {

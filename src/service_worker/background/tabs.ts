@@ -7,6 +7,7 @@ import {debounce} from "@helpers/utils";
 import {checkWindow, createWindowWithTabs} from '@background/windows';
 import {retryRestoreMatch} from '@background/tracking';
 import {countedTabs} from "@helpers/ownWindow";
+import {badgeText, badgeTitle} from "@helpers/badgeText";
 import * as browser from 'webextension-polyfill';
 import {getSetting} from "@helpers/settings";
 import {openTabsAt, ISavedTabOpen} from "@helpers/openTabs";
@@ -126,7 +127,8 @@ export async function updateTabCount() {
 			// without Tab Manager Plus's own window while the list hides it (helpers/ownWindow.ts)
 			count = countedTabs(result, browser.runtime.getURL("popup.html"), await getSetting("hideOwnWindow"));
 		}
-		await browser.action.setBadgeText({text: count + ""});
+		await browser.action.setBadgeText({text: badgeText(count)});
+		await browser.action.setTitle({title: badgeTitle(count)});
 		await browser.action.setBadgeBackgroundColor({color: "purple"});
 		const _to_remove : number[] = [];
 
@@ -155,6 +157,9 @@ export async function updateTabCount() {
 
 	} else {
 		await browser.action.setBadgeText({text: ""});
+		// an empty title brings back the default hover text (the extension's name) in Chrome and in Firefox;
+		// null does that only in Firefox, Chrome rejects it
+		await browser.action.setTitle({title: ""});
 	}
 }
 

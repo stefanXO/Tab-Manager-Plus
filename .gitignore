@@ -31,3 +31,6 @@ brag-output*
 
 # Firefox harness output: profiles, screenshots, unpacked old release
 tools/firefox-check/out/
+
+# personal default settings for a self-built extension, see CONTRIBUTING.md
+/defaults.local.json

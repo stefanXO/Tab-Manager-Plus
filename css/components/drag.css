@@ -103,3 +103,18 @@
 	font-weight: 600;
 	white-space: nowrap;
 }
+
+/* The window card a tab drag would land in (.drop-target: Window.tsx for the
+   open windows, Session.tsx for the saved ones, set only where a drop does
+   something): a ring in the drop marker's colour and a faint wash, on top of
+   the bar between two tabs. The ring is an outline, so nothing moves, drawn
+   outside the card's edge, so a coloured window keeps its coloured top edge
+   (dark theme); the wash is a gradient over the card's own background
+   colour, so the colour stays. The saved window's selector also outweighs
+   its dashed edge and that edge's :hover (session.css). */
+.window.drop-target,
+.window.session.drop-target {
+	outline: 2px solid var(--drop-marker);
+	outline-offset: 0;
+	background-image: linear-gradient(var(--drop-target-tint), var(--drop-target-tint));
+}

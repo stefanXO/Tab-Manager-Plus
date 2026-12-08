@@ -7,5 +7,7 @@ export interface IWindowState {
 	color: string,
 	tabsKey: string,
 	hidden: boolean,
+	// a tab drag is over this window and a drop here would do something
+	dropTarget: boolean,
 	tabrefs: Map<number, React.RefObject<Tab>>,
 }

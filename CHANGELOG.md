@@ -9,6 +9,7 @@ Your Tabs In Their Own Window
 - "Minimize inactive windows" leaves the pop-out window alone: it is not minimized, and your browser is not minimized when you click into it
 
 Fixes And Small Changes
+- With more than 999 open tabs the number on the icon was cut off. It now reads 1.6k for 1650 tabs and 12k for 12345 tabs, and the exact number shows when you hover over the icon (#250)
 - Sites in Nepal, Jamaica, Myanmar, Papua New Guinea, Eritrea and the Falkland and Cook Islands (such as shop.com.np) showed a wrong name in window names and groups; they are named after the site now
 - Pages on cloud hosting such as Replit, AWS (amazonaws.com), Azure apps and ngrok are named after the service, so one window of them reads "Replit" or "AWS", not a server or region name like "Riker" or "Us East 1"
 - Sleeping tabs show their favicon in grey again, as in 6.x, so you can tell at a glance which tabs the browser has put to sleep (#311)
@@ -22,6 +23,7 @@ Fixes And Small Changes
 - Pressing Space in the empty search box selects every open tab again, as in 6.x, so Space and then Enter moves all your tabs into one window. Saved tabs are not selected (#295)
 - Two new switches in the options, under Window style: "Tab info on hover" and "Window info on hover". Turn one off when its card gets in the way; the tab's title and address still show at the top (#296, #306)
 - New installs start in List view. If you already use Tab Manager Plus, your layout stays as it is
+- While you drag tabs, the window they would land in is outlined, open and saved windows alike, so you see where they go before you let go. The thin line between two tabs was the only hint, and hard to see in the dark theme (#97)
 - Tabs in incognito windows show their favicon again in Chrome. Sites you had only opened in an incognito window showed a blank page icon (#308)
 - Importing a sessions file no longer replaces a saved window you changed since the backup. The one from the file is added next to yours
 - Dragging a link, an image or text from a web page onto Tab Manager Plus no longer moves your selected tabs
