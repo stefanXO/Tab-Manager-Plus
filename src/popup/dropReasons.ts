@@ -104,8 +104,7 @@ export function planMove<T extends MovableWindow>(stored : Readonly<Record<strin
 	const go : SavedTabRef[] = [];
 	for (const ref of refs) {
 		const from = findWindow(stored, ref.sessionId);
-		// a tab still at that index but with another address is another tab
-		if (!from || !from.tabs.some((tab) => tab.index === ref.index && (ref.url === undefined || (tab.url || tab.pendingUrl || "") === ref.url))) gone++;
+		if (!from || !from.tabs.some((tab) => tab.index === ref.index)) gone++;
 		else if (isPrivate(from) !== isPrivate(into)) mixed++;
 		else go.push(ref);
 	}

@@ -13,10 +13,9 @@
 // page, so the drag names saved tabs by saved window and index instead).
 // dragover cannot read the data, only its types: the page's memory of the
 // drag decides the drop markers, and a drag this page did not see start
-// (another Tab Manager page's) is taken on trust and judged on the drop.
-// Such a drop counts only when it carries the token (DRAG_TOKEN) the page
-// that started it kept in storage.session: a web page can put our drag types
-// in a drag of its own, but cannot know the token.
+// (another Tab Manager page's) is taken on trust and judged on the drop. As
+// for the open windows, the drag type is trusted: a web page could put it in
+// a drag of its own, and at most moves or copies tabs that way.
 //
 // Also: which tiles the drag image of a several-tab drag shows. Pure, unit
 // tested in tests/dragPayload.test.ts.
@@ -26,13 +25,7 @@ import {SAVED_TAB_DRAG, isSavedTabDrag} from "./savedDrag.ts";
 import {OPEN_TAB_DRAG, isOpenTabDrag} from "./savedAdd.ts";
 import {isSavedWindowDrag} from "./sessionOrder.ts";
 
-// `token`: the drag's DRAG_TOKEN, when it carries one
-export type TabDrag = ({ kind : "saved", refs : SavedTabRef[] } | { kind : "open", ids : number[] }) & { token? : string };
-
-// a tab drag's token, new for every drag; the starting page keeps it in
-// storage.session under DRAG_TOKEN_KEY for a while
-export const DRAG_TOKEN = "application/x-tab-manager-drag-token";
-export const DRAG_TOKEN_KEY = "dragToken";
+export type TabDrag = { kind : "saved", refs : SavedTabRef[] } | { kind : "open", ids : number[] };
 
 // the part of a DataTransfer this reads
 export interface DragDataLike {
@@ -40,10 +33,9 @@ export interface DragDataLike {
 	getData(type : string) : string;
 }
 
-// saved tabs as drag data: [[saved window id, index, address], …] (the
-// address only when known)
+// saved tabs as drag data: [[saved window id, index], …]
 export function encodeSaved(refs : readonly SavedTabRef[]) : string {
-	return JSON.stringify(refs.map((ref) => ref.url === undefined ? [ref.sessionId, ref.index] : [ref.sessionId, ref.index, ref.url]));
+	return JSON.stringify(refs.map((ref) => [ref.sessionId, ref.index]));
 }
 
 // The saved tabs in `text`, in order, each once. Entries that are not a
@@ -55,12 +47,11 @@ export function decodeSaved(text : string | null | undefined) : SavedTabRef[] {
 	try { list = JSON.parse(text); } catch { return out; }
 	if (!Array.isArray(list)) return out;
 	for (const entry of list) {
-		if (!Array.isArray(entry) || (entry.length !== 2 && entry.length !== 3)) continue;
-		const [sessionId, index, url] = entry;
+		if (!Array.isArray(entry) || entry.length !== 2) continue;
+		const [sessionId, index] = entry;
 		if (typeof sessionId !== "string" || !sessionId || !Number.isSafeInteger(index) || index < 0) continue;
-		if (entry.length === 3 && typeof url !== "string") continue;
 		if (out.some((ref) => ref.sessionId === sessionId && ref.index === index)) continue;
-		out.push(entry.length === 3 ? { sessionId, index, url } : { sessionId, index });
+		out.push({ sessionId, index });
 	}
 	return out;
 }
@@ -111,15 +102,13 @@ export function isTextField(el : { tagName? : string, isContentEditable? : boole
 export function readTabDrag(data : DragDataLike | null | undefined) : TabDrag | null {
 	if (!data) return null;
 	try {
-		const token = Array.from(data.types).includes(DRAG_TOKEN) ? data.getData(DRAG_TOKEN) : "";
-		const withToken = <T extends object>(drag : T) : T & { token? : string } => token ? { ...drag, token } : drag;
 		if (isSavedTabDrag(data.types)) {
 			const refs = decodeSaved(data.getData(SAVED_TAB_DRAG));
-			return refs.length ? withToken({ kind: "saved" as const, refs }) : null;
+			return refs.length ? { kind: "saved", refs } : null;
 		}
 		if (isOpenTabDrag(data.types)) {
 			const ids = decodeIds(data.getData(OPEN_TAB_DRAG));
-			return ids.length ? withToken({ kind: "open" as const, ids }) : null;
+			return ids.length ? { kind: "open", ids } : null;
 		}
 	} catch {
 		// a DataTransfer that refuses to be read

@@ -8,7 +8,7 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { encodeSaved, decodeSaved, encodeIds, decodeIds, readTabDrag, DRAG_TOKEN, isTabDrag, isOwnDrag, isTextField, stackTiles, stackLabel, stackKind } from "../src/popup/dragPayload.ts";
+import { encodeSaved, decodeSaved, encodeIds, decodeIds, readTabDrag, isTabDrag, isOwnDrag, isTextField, stackTiles, stackLabel, stackKind } from "../src/popup/dragPayload.ts";
 import { SAVED_TAB_DRAG } from "../src/popup/savedDrag.ts";
 import { OPEN_TAB_DRAG } from "../src/popup/savedAdd.ts";
 import { SAVED_WINDOW_DRAG } from "../src/popup/sessionOrder.ts";
@@ -40,13 +40,6 @@ describe("encodeSaved / decodeSaved", () => {
 		const got = decodeSaved(sent).map((r) => there.key(r.sessionId, r.index));
 		assert.notEqual(got[0], here.key("s1", 2));
 		assert.deepEqual(there.ref(got[0]), ref("s1", 2));
-	});
-
-	test("with each tab's address: kept, so the drop can tell the tab is still the one dragged", () => {
-		const refs = [{ sessionId: "s1", index: 2, url: "https://a.test/" }, { sessionId: "s2", index: 0, url: "" }];
-		assert.deepEqual(decodeSaved(encodeSaved(refs)), refs);
-		// an address that is no text: the entry is left out
-		assert.deepEqual(decodeSaved('[["s1", 2, 5], ["s1", 3, "x"]]'), [{ sessionId: "s1", index: 3, url: "x" }]);
 	});
 
 	test("nothing, junk and bad entries give nothing; each tab once", () => {
@@ -86,13 +79,6 @@ describe("readTabDrag", () => {
 
 	test("an open tab drag: its ids", () => {
 		assert.deepEqual(readTabDrag(transfer({ "text/plain": "12", [OPEN_TAB_DRAG]: "12,40" })), { kind: "open", ids: [12, 40] });
-	});
-
-	test("the drag's token, when it carries one", () => {
-		assert.deepEqual(readTabDrag(transfer({ [OPEN_TAB_DRAG]: "12", [DRAG_TOKEN]: "t-1" })), { kind: "open", ids: [12], token: "t-1" });
-		assert.deepEqual(readTabDrag(transfer({ [SAVED_TAB_DRAG]: encodeSaved([ref("s1", 0)]), [DRAG_TOKEN]: "t-2" })), { kind: "saved", refs: [ref("s1", 0)], token: "t-2" });
-		// an empty token is none
-		assert.deepEqual(readTabDrag(transfer({ [OPEN_TAB_DRAG]: "12", [DRAG_TOKEN]: "" })), { kind: "open", ids: [12] });
 	});
 
 	test("nothing usable: null, so the drop falls back on the page's memory", () => {

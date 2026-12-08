@@ -155,19 +155,7 @@ real popup (List), ** only in one of them:
 | open tab -> open tab in another Tab Manager page | | the same across pages: Alpha moves before Echo (before this, the other page moved its own selection, here nothing) |
 | saved tab -> saved card in another Tab Manager page | | the page that takes the drop never saw the drag start: Hotel still moves to the end of "Taxes" (before, the card refused it) |
 | open tab -> saved card / saved tab in another Tab Manager page | | the same for copies of Bravo: at the end of "Reading", before Mike |
-| forged saved tab drag (no token) -> saved tab in another Tab Manager page | | the drag's token (`application/x-tab-manager-drag-token`) is taken out, as a web page faking our drag types would have none: nothing moves, one error notice |
-| forged open tab drag (no token) -> open tab in another Tab Manager page | | the same for an open tab: Alpha stays in its window, one error notice |
-| wrong token: open tab -> open window / saved tab -> saved card in another Tab Manager page | | the token is replaced by another one: nothing moves, one error notice (also covers the window drop and the card drop) |
-| replayed token with other tabs -> open tab in another Tab Manager page | | a legit drop of Alpha, then a drag of Bravo carrying Alpha's token with the kept token put back (as if its page closed before the token was used): Bravo stays, one error notice |
-| saved tab -> saved tab in another Tab Manager page, its saved window reordered meanwhile | | during the drag, storage swaps India and Juliett (as another page would): the dragged index now names Juliett, whose address differs, so nothing moves, one error notice |
-| open tab -> open tab in another Tab Manager page: the token is used up | | after the drop, storage.session keeps no token |
-| saved tab -> saved tab in the same page: no token kept after the drag | | a drop in the page the drag started in removes the drag's token from storage.session at its dragend |
-| open tab drag let go outside the page: no token kept 2 s after the drag | | a drag dropped nowhere (or in another page, which claims it first) leaves no token after the 2 s grace |
-| stale own drag in the receiving page: a foreign drag with its token moves nothing | | the receiving page's own drag (Delta) gets no dragend, so it still remembers it and its token; a drag of Bravo from the other page carrying that token is refused: Bravo stays, one error notice |
-| stale own drag in the receiving page: a foreign drag with unreadable data moves nothing | | the same stale Delta drag; a drag from the other page whose open tab data does not decode is refused, not answered from the remembered Delta: nothing moves, one error notice |
-| open tab -> open tab in another Tab Manager page, data unreadable | | the open tab payload does not decode: nothing moves, one error notice |
 | saved tab -> saved tab in another Tab Manager page whose search hides it | | "Hide non-matching tabs" and a search for Mike in the receiving page hide India there: India still moves before Mike, no notice (before, "the dragged saved tab is gone") |
-| saved tab -> saved tab in another Tab Manager page, data unreadable | | the drop carries a payload that does not decode: nothing moves and the receiving page shows one error notice (before, nothing was said) |
 | saved tab / open tab / saved card -> search box | | nothing typed in the box (the drag's address, tab id or name), no drop, nothing changes |
 | saved tab -> open tab: the header message stays over hover text | | after the drop the pointer moves over the target and the new tile: the header keeps "Opened 1 saved tab in ..." |
 | saved tab -> open tab: the header message clears when idle | | the pointer stays where the drag was let go: the header clears after the 15 s idle time, as hover text does |

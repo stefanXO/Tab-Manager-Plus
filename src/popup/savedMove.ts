@@ -18,7 +18,7 @@ import type {Orderable} from "./sessionOrder.ts";
 
 // the part of a saved window this module reads (ISavedSession has more)
 export interface MovableWindow extends Orderable {
-	tabs : { index? : number, url? : string, pendingUrl? : string }[];
+	tabs : { index? : number }[];
 	incognito? : boolean;
 	windowsInfo? : { incognito? : boolean };
 }

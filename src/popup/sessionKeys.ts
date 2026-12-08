@@ -13,9 +13,6 @@
 export interface SavedTabRef {
 	sessionId : string;
 	index : number;
-	// a dragged saved tab's address when the drag started (./dragPayload.ts):
-	// a drop takes the tab at `index` only while it still has that address
-	url? : string;
 }
 
 // the shape of a saved window this module needs (ISavedSession has more)
