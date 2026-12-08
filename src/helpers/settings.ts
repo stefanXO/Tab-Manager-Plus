@@ -53,6 +53,8 @@ export interface Settings {
 	openInOwnWindow : boolean;
 }
 
+// A self-built extension may change these in defaults.local.json: build.mjs lays them over
+// this table (scripts/bundle.mjs). A stored value still wins over any default.
 export const SETTING_DEFAULTS : Settings = {
 	// List since 7.0.1, for new installs: every earlier version wrote its
 	// layout to storage, so nobody's layout changes with an update

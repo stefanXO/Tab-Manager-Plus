@@ -74,6 +74,10 @@ function findKey() {
 }
 
 async function main() {
+	if (existsSync("defaults.local.json")) {
+		console.error("defaults.local.json exists: a store package must not carry personal defaults. Move it away and run again");
+		process.exit(1);
+	}
 	const { version } = JSON.parse(readFileSync("package.json", "utf8"));
 	const manifest = JSON.parse(readFileSync("manifest.json", "utf8"));
 	if (manifest.version !== version) {

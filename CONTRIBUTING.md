@@ -56,6 +56,16 @@ Also:
 - Do not change `manifest.json` permissions or version numbers.
 - Do not commit `build/`, `release/` or anything under `plans/`.
 
+### Your own default settings
+
+Building the extension for yourself and want other defaults? Copy `defaults.example.json` to
+`defaults.local.json` (git-ignored) and keep the settings you want to change, for example
+`{"layout": "blocks", "tabLimit": 20}`. The keys are the ones of `SETTING_DEFAULTS` in
+`src/helpers/settings.ts`; an unknown key, a value of the wrong type or one outside the
+setting's limits stops the build with a message. Without the file the build is unchanged. It only
+changes the defaults, so a setting you have already changed in the browser stays as it is.
+`npm run release` refuses to run while the file exists.
+
 ### AI-assisted code
 
 Fine, with the same rules. You are responsible for what you submit: read the
