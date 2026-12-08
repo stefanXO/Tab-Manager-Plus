@@ -21,12 +21,6 @@ import type {SavedTabRef} from "./sessionKeys.ts";
 import {SAVED_TAB_DRAG, isSavedTabDrag} from "./savedDrag.ts";
 import {OPEN_TAB_DRAG, isOpenTabDrag} from "./savedAdd.ts";
 
-// Sent on the document when a drag that started in this page is over
-// (TabManager.dragDone), also when the dragged tile left the page meanwhile
-// and its dragend only reached the tile: what shows a drag in progress (the
-// drop-target highlight of a card) ends on it.
-export const DRAG_DONE = "tabmanager-drag-done";
-
 export type TabDrag = { kind : "saved", refs : SavedTabRef[] } | { kind : "open", ids : number[] };
 
 // the part of a DataTransfer this reads

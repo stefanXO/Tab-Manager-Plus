@@ -7,6 +7,7 @@ import {SAVED_SEARCH_TIP, searchHelpIntro, searchHelpRows, searchTips} from "../
 import {duplicatesTitle, findDuplicates} from "../duplicates";
 import {recentTabs, recentText, recentTitle, RecentTabs, RECENT_LEVELS} from "../recent";
 import {onMainScreen} from "../screen";
+import {DRAG_DONE} from "../dragDone";
 import {selectionKeyAction, deleteKeyName, arrowNavigates, keyTarget} from "../selectionKeys";
 import {arrowWalk, walkStart, arrowStep, cursorStep} from "../arrowWalk";
 import type {ArrowWalk} from "../arrowWalk";
@@ -50,7 +51,7 @@ import {SavedWrites, SavedChange} from "../savedWrites";
 import {stampUpdated} from "../savedUpdated";
 import {moveUndoRecord, undoMove, emptiedText, undoneText, UndoOffers, MoveUndo} from "../moveUndo";
 import type {SavedTabRef} from "../sessionKeys";
-import {stackTiles, stackKind, encodeSaved, encodeIds, TabDrag, DRAG_DONE} from "../dragPayload";
+import {stackTiles, stackKind, encodeSaved, encodeIds, TabDrag} from "../dragPayload";
 import {setStackImage, StackTile} from "../dragImage";
 import {ACTION_BUTTON, nativeButtonKeyDown} from "../buttonKeys";
 import {Icon} from "@icons/Icon";
