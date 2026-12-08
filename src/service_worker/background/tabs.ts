@@ -7,7 +7,7 @@ import {debounce} from "@helpers/utils";
 import {checkWindow, createWindowWithTabs} from '@background/windows';
 import {retryRestoreMatch} from '@background/tracking';
 import {countedTabs} from "@helpers/ownWindow";
-import {badgeText, badgeTitle, ICON_TITLE} from "@helpers/badgeText";
+import {badgeText, badgeTitle} from "@helpers/badgeText";
 import * as browser from 'webextension-polyfill';
 import {getSetting} from "@helpers/settings";
 import {openTabsAt, ISavedTabOpen} from "@helpers/openTabs";
@@ -157,8 +157,9 @@ export async function updateTabCount() {
 
 	} else {
 		await browser.action.setBadgeText({text: ""});
-		// an explicit title: an empty or null one resets to the manifest default only in some browsers
-		await browser.action.setTitle({title: ICON_TITLE});
+		// an empty title brings back the default hover text (the extension's name) in Chrome and in Firefox;
+		// null does that only in Firefox, Chrome rejects it
+		await browser.action.setTitle({title: ""});
 	}
 }
 
