@@ -87,6 +87,18 @@ titled rows in List and icon tiles only in the three icon layouts, three tiles w
 the count "3 tabs", every tile has a favicon (the page icon for a tab without one), the icon tiles and their
 favicons are the size of that layout's own tab tiles, and the front tile has the theme's tile colours.
 
+Twenty-eight more checks (`--only "highlight "`, own tab, Blocks and List) cover the highlight of the window a tab drag
+would land in (#97): while the real drag is held still (`drag()`'s `opts.held`) the card under the pointer, and only
+that one, has the class `drop-target`: an open tab over a tab of another window, over that window away from its tabs,
+over another tab of its own window; a saved tab over an open tab; an open tab over a saved tab; a saved tab over the
+title of another saved window; and after moving on from an open window to a saved one, only the saved one. No card has
+it after the drop, after the drag left the page and ended out there, or after it was cancelled where it was
+(`opts.cancel: 'here'`, as Escape; open and saved target), also when the dragged tab was closed meanwhile and the
+`dragend` reaches only its tile, which has left the page. Nothing is highlighted where a drop does nothing or is
+refused: a tab over its own place, a normal tab over a private window, and a link from a web page (a drag with
+`text/uri-list` data of its own, through `Input.dispatchDragEvent`) over an open tab, an open window, a saved tab and a
+saved window.
+
 Nine more checks (`--only title`, every layout: Blocks, Big blocks, Rows, List; own tab, small and real popup) click
 a saved window's title with real mouse events (`Input.dispatchMouseEvent`): a title far longer than its card and a
 short one, at the start, middle and end of the text. Each click must open the name / colour screen and create no

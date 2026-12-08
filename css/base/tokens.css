@@ -154,6 +154,8 @@
 	--fav-mono-dark-filter: none;
 	/* the drop marker next to a dragged-over tile */
 	--drop-marker: #000000;
+	/* the wash over the window card a tab drag would land in */
+	--drop-target-tint: rgba(0, 0, 0, 0.06);
 	/* the playing / muted / asleep badge's ring against the tile */
 	--badge-ring: 0 0 0 1px rgba(255, 255, 255, 0.9);
 
