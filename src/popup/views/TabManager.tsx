@@ -50,7 +50,7 @@ import {SavedWrites, SavedChange} from "../savedWrites";
 import {stampUpdated} from "../savedUpdated";
 import {moveUndoRecord, undoMove, emptiedText, undoneText, UndoOffers, MoveUndo} from "../moveUndo";
 import type {SavedTabRef} from "../sessionKeys";
-import {stackTiles, stackKind, encodeSaved, encodeIds, TabDrag} from "../dragPayload";
+import {stackTiles, stackKind, encodeSaved, encodeIds, TabDrag, DRAG_DONE} from "../dragPayload";
 import {setStackImage, StackTile} from "../dragImage";
 import {ACTION_BUTTON, nativeButtonKeyDown} from "../buttonKeys";
 import {Icon} from "@icons/Icon";
@@ -2690,6 +2690,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.draggingSession = null;
 		this.draggingSaved = null;
 		this.draggingOpen = null;
+		document.dispatchEvent(new Event(DRAG_DONE));
 	}
 	// every dragover starts without a refusing target: the handlers of the
 	// target under the pointer set it again (noteRefusal)

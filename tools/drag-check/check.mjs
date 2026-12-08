@@ -1809,6 +1809,23 @@ try {
 			await drag(p, savedSel('Hotel'), {selector: savedSel('Mike'), ...first}, p, {cancel: 'here', held: during(p, seen)})
 			return {got: [seen.to, await settle(() => lit(p), [])], want: [['session-s2'], []]}
 		})
+		// the dragged tile leaves the page mid-drag (its tab is closed by something
+		// else): the dragend of that drag reaches the tile only, not the document
+		hl('the dragged tab is closed meanwhile and the drag is cancelled over a window: nothing stays highlighted', async () => {
+			const [w1, w2] = await fixture(layout)
+			const p = await openPopup()
+			const seen = {}
+			await drag(p, tabSel('Alpha'), {selector: tabSel('Echo'), ...first}, p, {cancel: 'here', held: async (where) => {
+				await during(p, seen)(where)
+				await api(async (w) => {
+					const [t] = await chrome.tabs.query({windowId: w, index: 0})
+					await chrome.tabs.remove(t.id)
+				}, w1)
+				await p.waitForFunction((sel) => !document.querySelector(sel), {timeout: 5000}, tabSel('Alpha'))
+				seen.gone = await lit(p)
+			}})
+			return {got: [seen.to, seen.gone, await settle(() => lit(p), [])], want: [['window-' + w2], ['window-' + w2], []]}
+		})
 		// the popup is told that the second window is private: it takes no normal tab
 		hl('a normal open tab over a private window: no highlight', async () => {
 			const [, w2] = await fixture(layout)

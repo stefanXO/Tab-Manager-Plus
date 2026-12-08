@@ -20,7 +20,7 @@ import {ICON_FAMILY} from "../icons";
 import {dropSide, isSavedWindowDrag, SAVED_WINDOW_DRAG} from "../sessionOrder";
 import {isSavedTabDrag} from "../savedDrag";
 import {isOpenTabDrag} from "../savedAdd";
-import {readTabDrag} from "../dragPayload";
+import {readTabDrag, DRAG_DONE} from "../dragPayload";
 import {savedLabel, savedHover} from "../savedUpdated";
 import {tabShow} from "../selectedShown";
 import {actionHelp} from "../actionHelp";
@@ -50,13 +50,16 @@ export class Session extends React.Component<ISession, ISessionState> {
 	}
 	componentDidMount() {
 		// a drop or the end of a drag anywhere in the page ends the highlight;
-		// capturing, as a drop on a saved tab is stopped there (Tab.savedDrop)
+		// capturing, as a drop on a saved tab is stopped there (Tab.savedDrop).
+		// DRAG_DONE covers a dragged tile that left the page before the drag ended.
 		document.addEventListener("drop", this.dropTargetOff, true);
 		document.addEventListener("dragend", this.dropTargetOff, true);
+		document.addEventListener(DRAG_DONE, this.dropTargetOff);
 	}
 	componentWillUnmount() {
 		document.removeEventListener("drop", this.dropTargetOff, true);
 		document.removeEventListener("dragend", this.dropTargetOff, true);
+		document.removeEventListener(DRAG_DONE, this.dropTargetOff);
 	}
 	render() {
 		// straight from the stored window, so a rename or recolour shows at once;

@@ -16,7 +16,7 @@ import {buildSavedWindow, newSessionId} from '@helpers/sessions';
 import {isSavedWindowDrag} from '../sessionOrder';
 import {isSavedTabDrag} from '../savedDrag';
 import {isOpenTabDrag} from '../savedAdd';
-import {readTabDrag, isTabDrag} from '../dragPayload';
+import {readTabDrag, isTabDrag, DRAG_DONE} from '../dragPayload';
 import {tabShow, isHiddenTab, hidesWholeWindow} from '../selectedShown';
 import {tabDropBefore} from '../tabDropSide';
 import {actionHelp} from '../actionHelp';
@@ -44,9 +44,11 @@ export class Window extends React.Component<IWindow, IWindowState> {
 
 	async componentDidMount() {
 		// a drop or the end of a drag anywhere in the page ends the highlight;
-		// capturing, as a drop on a tab is stopped there (Tab.drop)
+		// capturing, as a drop on a tab is stopped there (Tab.drop). DRAG_DONE
+		// covers a dragged tile that left the page before the drag ended.
 		document.addEventListener("drop", this.dropTargetOff, true);
 		document.addEventListener("dragend", this.dropTargetOff, true);
+		document.addEventListener(DRAG_DONE, this.dropTargetOff);
 		this.tabsSignature = this.signature(this.props.tabs);
 		await this.checkSettings();
 		await this.update();
@@ -55,6 +57,7 @@ export class Window extends React.Component<IWindow, IWindowState> {
 	componentWillUnmount() {
 		document.removeEventListener("drop", this.dropTargetOff, true);
 		document.removeEventListener("dragend", this.dropTargetOff, true);
+		document.removeEventListener(DRAG_DONE, this.dropTargetOff);
 	}
 
 	// what the auto title depends on; props.tabs is a new array on every
