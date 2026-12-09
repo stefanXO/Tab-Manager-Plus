@@ -1,0 +1,45 @@
+name: open speed
+
+# How much work opening the real action popup takes (tools/open-check):
+# render passes, storage reads, messages, tabs/windows queries, resize events
+# and full-page layouts per open, at popup widths 500 and 800, against the
+# caps in tools/open-check/budget.json. Counts, not times, so a slow runner
+# does not fail it. See tools/open-check/README.md.
+
+on:
+  push:
+    branches: [master, "[0-9]_[0-9]_[0-9]"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: open-speed-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  open-speed:
+    # skip pull requests that come from a fork: no minutes, no untrusted scripts on our runner
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      # the Chrome for Testing the other harnesses pin (tools/css-baseline/README.md)
+      - run: npx @puppeteer/browsers install chrome@154.0.8037.57 --path ~/.cache/puppeteer
+      # Ubuntu 24.04 keeps unprivileged user namespaces from Chrome's sandbox
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: npm run open:check -- --json open-check.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-check
+          path: open-check.json
+          if-no-files-found: ignore
