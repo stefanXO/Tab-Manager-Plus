@@ -3,6 +3,7 @@ import * as browser from 'webextension-polyfill';
 import {timeAgo} from "@helpers/utils";
 import {getSetting, getTheme, readBootCache} from "@helpers/settings";
 import {applyTheme, readTheme} from "@helpers/theme";
+import {trackWidthClasses} from "@helpers/widthClasses";
 
 // The theme setting, as the popup boots it (popup.tsx): synchronously from the
 // boot cache the popup keeps in localStorage, so the first frame already has
@@ -10,6 +11,7 @@ import {applyTheme, readTheme} from "@helpers/theme";
 // and live when it is switched in the popup while this page is open.
 const cache = readBootCache();
 applyTheme(readTheme(cache.theme, cache.dark));
+trackWidthClasses();
 getTheme().then(applyTheme, () => {});
 browser.storage.onChanged.addListener((changes, area) => {
 	if (area === "local" && changes.theme) applyTheme(readTheme(changes.theme.newValue));

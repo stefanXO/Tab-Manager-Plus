@@ -1,13 +1,19 @@
 "use strict";
 
 // Chrome lays an extension's action popup out at 25px wide first, on every
-// frame that changes anything (a hover). A width query in the popup's
-// stylesheet that matches at 25px and not at the popup's own width switches
-// on and off twice per frame, and each switch restyles the whole popup: with
-// ~150 tabs and 17 saved windows a hover took 0.5-3 s per frame (an
-// unguarded `max-width: 540px` in documentation.css, which css/popup.css
-// bundles too). Every max-width query therefore starts at 100px, as in
-// css/layout/narrow.css. And the frame's fixed parts take the popup's width
+// frame that changes anything (opening, a hover). A width query in the
+// popup's stylesheet that does not give the same answer at 25px as at the
+// popup's own width switches on and off twice per frame, and each switch
+// restyles the whole popup: with ~150 tabs and 17 saved windows a hover took
+// 0.5-3 s per frame (an unguarded `max-width: 540px` in documentation.css,
+// which css/popup.css bundles too). Starting the queries at 100px kept a
+// wider popup quiet, but a popup inside their range (the width setting at
+// 540px or less, or a wider one shown smaller at browser zoom) still switched
+// them on every frame and opened twice as slowly. So the popup's stylesheet
+// has no max-width query at all: the narrow rules hang off classes on <html>
+// (src/helpers/widthClasses.ts, which ignores the 25px pass), and a min-width
+// query is only allowed above the widest popup (800px), where it is false at
+// 25px and at every popup width alike. And the frame's fixed parts take the popup's width
 // (--popup-width, src/helpers/popup_size.ts), not the viewport's, so that
 // pass does not lay every tile out again. Run with: npm test
 
@@ -25,14 +31,30 @@ function popupCss() : { file : string, text : string }[] {
 	return files.map((file) => ({ file, text: read(file) }));
 }
 
-test("every max-width query of the popup's stylesheet starts at 100px", () => {
+test("no width query of the popup's stylesheet switches between the 25px pass and a popup's width", () => {
+	let seen = 0;
 	for (const { file, text } of popupCss()) {
-		for (const m of text.matchAll(/@(?:media|container)\s+([^{]+)\{/g)) {
+		for (const m of text.matchAll(/@media\s+([^{]+)\{/g)) {
 			const query = m[1].trim();
-			if (!/max-width/.test(query)) continue;
-			assert.match(query, /min-width:\s*100px/, file + ": " + query + " matches at Chrome's 25px sizing pass");
+			if (!/width/.test(query)) continue;
+			seen++;
+			assert.doesNotMatch(query, /max-width/, file + ": " + query + ": use a width class (src/helpers/widthClasses.ts)");
+			for (const w of query.matchAll(/min-width:\s*(\d+)px/g)) {
+				assert.ok(Number(w[1]) > 800, file + ": " + query + " matches at some popup widths and not at 25px");
+			}
 		}
 	}
+	assert.ok(seen > 0, "the wide layouts' queries are still found");
+});
+
+test("the narrow rules hang off the width classes, at the steps widthClasses.ts sets", () => {
+	const steps = /WIDTH_STEPS = \[([^\]]+)\]/.exec(readFileSync(new URL("../src/helpers/widthClasses.ts", import.meta.url), "utf8"));
+	assert.ok(steps, "WIDTH_STEPS");
+	const known = new Set(steps[1].split(",").map((s) => s.trim()));
+	for (const { file, text } of popupCss()) {
+		for (const m of text.matchAll(/\.upto-(\d+)/g)) assert.ok(known.has(m[1]), file + ": upto-" + m[1] + " is not one of WIDTH_STEPS");
+	}
+	assert.match(read("layout/narrow.css"), /:root:where\(\.upto-450\) \{/);
 });
 
 test("the frame's fixed parts take the popup's width, not the viewport's", () => {
@@ -68,9 +90,9 @@ test("the action popup's page shows no scrollbars of its own", () => {
 // and the row ran 44px out of the left edge (review of PR #321).
 test("the narrow action row wraps where it no longer fits", () => {
 	const narrow = read("layout/narrow.css");
-	const at = narrow.indexOf("@media (min-width: 100px) and (max-width: 313px) {");
-	assert.ok(at > -1, "the query under 314px");
-	const block = narrow.slice(at, narrow.indexOf("@media", at + 1));
-	assert.match(block, /\.window\.searchbox td\.two \{[^}]*flex-wrap: wrap;/);
+	const at = narrow.indexOf(":root:where(.upto-313) {");
+	assert.ok(at > -1, "the rules under 314px");
+	const block = narrow.slice(at, narrow.indexOf("/*", at + 1));
+	assert.match(block, /:where\(\.upto-313\) \.window\.searchbox td\.two \{[^}]*flex-wrap: wrap;/);
 	assert.ok(block.includes("--searchbox-height: calc(2 * var(--bar-edge) + 3 * var(--bar-button) + 2 * var(--narrow-row-gap));"), "the bar is three rows tall");
 });

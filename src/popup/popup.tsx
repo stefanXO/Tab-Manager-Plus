@@ -6,6 +6,7 @@ import {sizePopup} from "@helpers/popup_size";
 import {isPopoutSearch, isPopoutUrl, pickPopout, popupAsked} from "@helpers/popout";
 import {watchPopoutBounds} from "./popoutBounds";
 import {applyTheme, readTheme} from "@helpers/theme";
+import {trackWidthClasses} from "@helpers/widthClasses";
 import {fetchBootData} from "./boot";
 import * as browser from 'webextension-polyfill';
 import {TabManager} from '@views';
@@ -30,6 +31,9 @@ window.inPopout = isPopoutSearch(window.location.search);
 // css/layout/frame.css: no minimum height in a window of its own
 if (window.inPopout) document.documentElement.classList.add("popout-window");
 window.extensionVersion = process.env.VERSION;
+// the narrow layouts' classes (helpers/widthClasses.ts); early.js set them
+// already in popup.html, the options page has no early.js
+trackWidthClasses();
 
 
 async function switchToOwnTab() : Promise<boolean> {
