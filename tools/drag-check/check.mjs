@@ -22,7 +22,7 @@
 // and never starts a visible browser.
 
 import {createServer} from 'node:http'
-import {existsSync, readdirSync, readFileSync, mkdtempSync, rmSync} from 'node:fs'
+import {existsSync, readdirSync, readFileSync, writeFileSync, cpSync, mkdtempSync, rmSync} from 'node:fs'
 import {tmpdir, homedir} from 'node:os'
 import {dirname, join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -85,12 +85,24 @@ const browser = await puppeteer.launch({
 	defaultViewport: null,
 	args: ['--window-size=1200,1500', '--force-color-profile=srgb', '--no-first-run', '--no-default-browser-check'],
 })
+// the copy of build/chrome the checks install (see the install below)
+let extCopy = ''
 const started = Date.now()
 let failures = 0
 const results = []
 
 try {
-	const extId = await browser.installExtension(extDir)
+	// system.display.getInfo() crashes headless Chrome on Windows (Chrome
+	// 154): the whole browser goes. Since 7.1.0 the permission is required, so
+	// the popup asks for the monitors at once. These checks install a copy
+	// without it, as an install that never granted the permission was before
+	// (the monitor checks, ./monitors.mjs, answer getInfo() themselves).
+	extCopy = mkdtempSync(join(tmpdir(), 'tmp-drag-check-ext-'))
+	cpSync(extDir, extCopy, {recursive: true})
+	const manifest = JSON.parse(readFileSync(join(extCopy, 'manifest.json'), 'utf8'))
+	manifest.permissions = (manifest.permissions || []).filter((x) => x !== 'system.display')
+	writeFileSync(join(extCopy, 'manifest.json'), JSON.stringify(manifest, null, '	'))
+	const extId = await browser.installExtension(extCopy)
 	const extOrigin = 'chrome-extension://' + extId
 	// a page of the extension to drive the real APIs from (chrome.tabs, storage)
 	const ctl = await browser.newPage()
@@ -583,6 +595,111 @@ try {
 			const want = ['Delta', 'Alpha', 'Echo', 'Foxtrot']
 			return {got: await settle(() => titlesOf(w2), want), want}
 		}, false)
+		// across pages onto a saved window: the page that takes the drop never
+		// saw the drag start, so its own memory cannot say the drop is allowed;
+		// the drag's types and the drop's data do
+		check('saved tab -> saved card in another Tab Manager page', async () => {
+			await fixture(layout)
+			const p = await openPopup()
+			const other = await openPopup()
+			await p.bringToFront()
+			await drag(p, savedSel('Hotel'), '#session-s2 h3.windowTitle', other)
+			const want = {s1: ['India', 'Juliett', 'Kilo'], s2: ['Lima', 'Mike', 'November', 'Hotel']}
+			return {got: await settle(savedTitles, want), want}
+		}, false)
+		check('open tab -> saved card in another Tab Manager page', async () => {
+			await fixture(layout)
+			const p = await openPopup()
+			const other = await openPopup()
+			await p.bringToFront()
+			await drag(p, tabSel('Bravo'), '#session-s1 h3.windowTitle', other)
+			const want = {s1: ['Hotel', 'India', 'Juliett', 'Kilo', 'Bravo'], s2: ['Lima', 'Mike', 'November']}
+			return {got: await settle(savedTitles, want), want}
+		}, false)
+		check('open tab -> saved tab in another Tab Manager page', async () => {
+			await fixture(layout)
+			const p = await openPopup()
+			const other = await openPopup()
+			await p.bringToFront()
+			await drag(p, tabSel('Bravo'), {selector: savedSel('Mike'), fx: 0.1, fy: 0.1}, other)
+			const want = {s1: ['Hotel', 'India', 'Juliett', 'Kilo'], s2: ['Lima', 'Bravo', 'Mike', 'November']}
+			return {got: await settle(savedTitles, want), want}
+		}, false)
+		// The page that takes the drop judges the drag by everything it has
+		// saved, not by what its own search shows: the dragged tab was on
+		// screen in the page it came from.
+		check('saved tab -> saved tab in another Tab Manager page whose search hides it', async () => {
+			await fixture(layout)
+			// "Hide non-matching tabs": the search hides India there
+			await api(async () => { await chrome.storage.local.set({'filter-tabs': true}) })
+			const p = await openPopup()
+			const other = await openPopup()
+			await other.bringToFront()
+			await other.focus('.searchBoxInput')
+			await other.keyboard.type('Mike')
+			await new Promise((r) => setTimeout(r, 600))
+			const hidden = await other.evaluate((sel) => !document.querySelector(sel), savedSel('India'))
+			await p.bringToFront()
+			await drag(p, savedSel('India'), {selector: savedSel('Mike'), fx: 0.1, fy: 0.1}, other)
+			const errors = () => other.evaluate(() => [...document.querySelectorAll('.notice.error .notice-text')].map((e) => e.textContent))
+			const want = {s1: ['Hotel', 'Juliett', 'Kilo'], s2: ['Lima', 'India', 'Mike', 'November']}
+			return {got: [hidden, await settle(savedTitles, want), await errors()], want: [true, want, []]}
+		}, false)
+		// Tab Manager's own drags carry text too (an address, a tab id, a saved
+		// window's name: Firefox starts no drag without it). Dropped on the
+		// search box, none of it is typed there, and nothing else happens.
+		for (const [what, from] of [['saved tab', () => savedSel('India')], ['open tab', () => tabSel('Bravo')], ['saved card', () => '#session-s2 h3.windowTitle']]) {
+			check(what + ' -> search box: nothing typed', async () => {
+				const [w1, w2] = await fixture(layout)
+				const p = await openPopup()
+				const before = [await titlesOf(w1), await titlesOf(w2), await savedTitles(), await savedOrder()]
+				const seen = await watchDrag(p)
+				await drag(p, from(), '.searchBoxInput')
+				await new Promise((r) => setTimeout(r, 600))
+				const box = await p.evaluate(() => document.querySelector('.searchBoxInput').value)
+				const after = [await titlesOf(w1), await titlesOf(w2), await savedTitles(), await savedOrder()]
+				return {got: [box, JSON.stringify(after) === JSON.stringify(before), (await seen())[2]], want: ['', true, 0]}
+			}, false)
+		}
+		// The header's "Opened 1 saved tab in ..." after a drop stays up while
+		// the pointer, still where it was let go, sits on the target and then on
+		// the tile that just opened under it: hover text does not replace it
+		// right away (it did in about half the drops).
+		check('saved tab -> open tab: the header message stays over hover text', async () => {
+			const [, w2] = await fixture(layout)
+			const p = await openPopup()
+			await drag(p, savedSel('India'), {selector: tabSel('Echo'), fx: 0.1, fy: 0.1})
+			const want = ['Delta', 'India', 'Echo', 'Foxtrot']
+			await settle(() => titlesOf(w2), want)
+			await p.waitForSelector(tabSel('India'), {timeout: 5000})
+			const header = () => p.evaluate(() => document.querySelector('input.tabtitle').value)
+			await settle(async () => /^Opened 1 saved tab in/.test(await header()), true)
+			const seenText = [await header()]
+			// the pointer moves over the target and the new tile (mouseover)
+			const cdp = await p.createCDPSession()
+			for (const sel of [tabSel('Echo'), tabSel('India'), tabSel('Foxtrot')]) {
+				const at = await point(p, sel)
+				await cdp.send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: at.x, y: at.y})
+				await new Promise((r) => setTimeout(r, 150))
+				seenText.push(await header())
+			}
+			await cdp.detach()
+			return {got: seenText.map((t) => /^Opened 1 saved tab in/.test(t)), want: [true, true, true, true], extra: {seenText}}
+		}, false)
+		// ... and still goes away on its own: the pointer stays on the new tile
+		// (no further mouseover), and the header clears after the usual 15 s
+		// idle time instead of keeping the message until the next hover.
+		check('saved tab -> open tab: the header message clears when idle', async () => {
+			const [, w2] = await fixture(layout)
+			const p = await openPopup()
+			await drag(p, savedSel('India'), {selector: tabSel('Echo'), fx: 0.1, fy: 0.1})
+			await settle(() => titlesOf(w2), ['Delta', 'India', 'Echo', 'Foxtrot'])
+			const header = () => p.evaluate(() => document.querySelector('input.tabtitle').value)
+			await settle(async () => /^Opened 1 saved tab in/.test(await header()), true)
+			const shown = await header()
+			await new Promise((r) => setTimeout(r, 16500))
+			return {got: [/^Opened/.test(shown), await header()], want: [true, '']}
+		}, false)
 		// the 6.x behaviour, as a control: an open tab moved to another window
 		check('open tab -> open tab', async () => {
 			const [, w2] = await fixture(layout)
@@ -944,6 +1061,55 @@ try {
 			await new Promise((r) => setTimeout(r, 300))
 			const want = [true, ['Hotel', 'India', 'Juliett', 'Kilo']]
 			return {got: [(await boxValue(p)) !== 'Bravo', await shownIn(p, '#session-s1')], want}
+		})
+		// The drop message holds off hover text for 5 s only while it is in
+		// the header: once Undo's text replaces it, hovering shows tile titles
+		// again right away.
+		key('undo: after Ctrl+Z replaces a drop message, hover text shows at once', async () => {
+			await fixture(layout)
+			const p = await openPopup()
+			await ctrlClick(p, savedSel('Lima'))
+			await ctrlClick(p, savedSel('Mike'))
+			await ctrlClick(p, savedSel('November'))
+			await drag(p, savedSel('November'), '#session-s1 h3.windowTitle')
+			const header = () => p.evaluate(() => document.querySelector('input.tabtitle').value)
+			await settle(async () => /^Moved/.test(await header()), true)
+			const moved = await header()
+			const shownAt = Date.now()
+			await withMod(p, 'KeyZ')
+			const undone = await settle(async () => / back$/.test(await header()), true)
+			const undoneText = await header()
+			const cdp = await p.createCDPSession()
+			for (const sel of [savedSel('Hotel'), savedSel('India')]) {
+				const at = await point(p, sel)
+				await cdp.send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: at.x, y: at.y})
+				await new Promise((r) => setTimeout(r, 150))
+			}
+			await cdp.detach()
+			const after = await header()
+			// still inside the drop message's 5 s hold, or the check proves nothing
+			const elapsed = Date.now() - shownAt
+			return {got: [undone, after !== undoneText && after !== '', elapsed < 4500], want: [true, true, true], extra: {moved, undoneText, after, elapsed}}
+		})
+		// Undo's own header text ("Moved 3 saved tabs back") clears when idle,
+		// as hover text and a drop message do
+		key('undo: the header text of a Ctrl+Z clears when idle', async () => {
+			await fixture(layout)
+			const p = await openPopup()
+			await ctrlClick(p, savedSel('Lima'))
+			await ctrlClick(p, savedSel('Mike'))
+			await ctrlClick(p, savedSel('November'))
+			await drag(p, savedSel('November'), '#session-s1 h3.windowTitle')
+			const header = () => p.evaluate(() => document.querySelector('input.tabtitle').value)
+			await settle(async () => /^Moved/.test(await header()), true)
+			// the pointer off every tile (no mouseover may bring hover text and its own clear)
+			const cdp = await p.createCDPSession()
+			await cdp.send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: 2, y: 2})
+			await cdp.detach()
+			await withMod(p, 'KeyZ')
+			const undone = await settle(async () => / back$/.test(await header()), true)
+			await new Promise((r) => setTimeout(r, 16500))
+			return {got: [undone, await header()], want: [true, '']}
 		})
 		key('undo: two stacked Undo notices, Ctrl+Z takes back the newest first, then the next', async () => {
 			await fixture(layout)
@@ -1885,6 +2051,7 @@ try {
 	await browser.close().catch(() => {})
 	server.close()
 	try { rmSync(profile, {recursive: true, force: true}) } catch {}
+	if (extCopy) try { rmSync(extCopy, {recursive: true, force: true}) } catch {}
 }
 // restoring saved windows on two screens: a browser of its own (monitors.mjs)
 try {

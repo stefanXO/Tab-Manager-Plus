@@ -8,7 +8,7 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { encodeSaved, decodeSaved, encodeIds, decodeIds, readTabDrag, isTabDrag, stackTiles, stackLabel, stackKind } from "../src/popup/dragPayload.ts";
+import { encodeSaved, decodeSaved, encodeIds, decodeIds, readTabDrag, isTabDrag, isOwnDrag, isTextField, stackTiles, stackLabel, stackKind } from "../src/popup/dragPayload.ts";
 import { SAVED_TAB_DRAG } from "../src/popup/savedDrag.ts";
 import { OPEN_TAB_DRAG } from "../src/popup/savedAdd.ts";
 import { SAVED_WINDOW_DRAG } from "../src/popup/sessionOrder.ts";
@@ -176,5 +176,32 @@ describe("isTabDrag", () => {
 	});
 	test("a saved window card is no tab drag", () => {
 		assert.equal(isTabDrag([SAVED_WINDOW_DRAG]), false);
+	});
+});
+
+describe("isOwnDrag", () => {
+	test("our tab drags and the saved window card drag", () => {
+		assert.equal(isOwnDrag([OPEN_TAB_DRAG, "Text", "text/uri-list"]), true);
+		assert.equal(isOwnDrag([SAVED_TAB_DRAG, "Text"]), true);
+		assert.equal(isOwnDrag([SAVED_WINDOW_DRAG, "Text"]), true);
+	});
+	test("a link, text, an image or a file from a page is not", () => {
+		assert.equal(isOwnDrag(["text/uri-list", "text/plain"]), false);
+		assert.equal(isOwnDrag(["Files"]), false);
+		assert.equal(isOwnDrag(null), false);
+	});
+});
+
+describe("isTextField", () => {
+	test("text inputs, text areas and editable elements take dropped text", () => {
+		assert.equal(isTextField({ tagName: "INPUT" }), true);
+		assert.equal(isTextField({ tagName: "TEXTAREA" }), true);
+		assert.equal(isTextField({ tagName: "DIV", isContentEditable: true }), true);
+	});
+	test("anything else does not", () => {
+		assert.equal(isTextField({ tagName: "DIV" }), false);
+		assert.equal(isTextField({ tagName: "H3", isContentEditable: false }), false);
+		assert.equal(isTextField(null), false);
+		assert.equal(isTextField(undefined), false);
 	});
 });

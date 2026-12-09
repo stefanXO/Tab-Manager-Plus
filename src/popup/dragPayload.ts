@@ -12,7 +12,10 @@
 // the drag started in (saved tab keys, ./sessionKeys.ts, are numbered per
 // page, so the drag names saved tabs by saved window and index instead).
 // dragover cannot read the data, only its types: the page's memory of the
-// drag still decides the drop markers.
+// drag decides the drop markers, and a drag this page did not see start
+// (another Tab Manager page's) is taken on trust and judged on the drop. As
+// for the open windows, the drag type is trusted: a web page could put it in
+// a drag of its own, and at most moves or copies tabs that way.
 //
 // Also: which tiles the drag image of a several-tab drag shows. Pure, unit
 // tested in tests/dragPayload.test.ts.
@@ -20,6 +23,7 @@
 import type {SavedTabRef} from "./sessionKeys.ts";
 import {SAVED_TAB_DRAG, isSavedTabDrag} from "./savedDrag.ts";
 import {OPEN_TAB_DRAG, isOpenTabDrag} from "./savedAdd.ts";
+import {isSavedWindowDrag} from "./sessionOrder.ts";
 
 export type TabDrag = { kind : "saved", refs : SavedTabRef[] } | { kind : "open", ids : number[] };
 
@@ -76,6 +80,20 @@ export function decodeIds(text : string | null | undefined) : number[] {
 // they take no drop from it and show no marker.
 export function isTabDrag(types : ArrayLike<string> | null | undefined) : boolean {
 	return isSavedTabDrag(types) || isOpenTabDrag(types);
+}
+
+// Any drag of Tab Manager's own: a tab, open or saved, or a saved window card.
+export function isOwnDrag(types : ArrayLike<string> | null | undefined) : boolean {
+	return isTabDrag(types) || isSavedWindowDrag(types);
+}
+
+// An element the browser drops text into: a text input (the search box), a
+// text area, anything editable. Our own drags carry text too (an address, a
+// tab id, a saved window's name; Firefox starts no drag without it), which
+// is not for typing there: over such an element they are refused.
+export function isTextField(el : { tagName? : string, isContentEditable? : boolean } | null | undefined) : boolean {
+	if (!el) return false;
+	return el.tagName === "INPUT" || el.tagName === "TEXTAREA" || !!el.isContentEditable;
 }
 
 // The tabs a dropped drag carries. Null when it is no tab drag of Tab Manager,

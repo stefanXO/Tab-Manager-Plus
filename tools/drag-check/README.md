@@ -14,7 +14,7 @@ node tools/drag-check/check.mjs --only "saved tab -> open"
 It exits 1 when any check fails (and 2 when `build/chrome` is missing). Run it in the gate
 of every step that touches drag code.
 
-Fifty-four more checks (`--only keys`, own tab, blocks and vertical) press keys with the browser's own
+Fifty-eight more checks (`--only keys`, own tab, blocks and vertical) press keys with the browser's own
 key events (`page.keyboard`) after a ctrl+click: Ctrl+Delete (Cmd on a Mac) deletes selected saved tabs
 from their saved windows, Ctrl+Backspace closes selected open tabs, plain Delete and Backspace close and
 delete nothing (the search box takes the key, as in 6.x), nothing closes while the search box is focused
@@ -30,13 +30,14 @@ after an arrow with nothing selected switches to the cursor tab (its window's ac
 `chrome.tabs.query`) and opens no window. Enter opens the selected saved tabs in one new window in the
 shown order, Enter with open tabs still moves them; a double press and a held Enter still open one
 window; Enter after an `s:` search (which selects no open tab, only the saved matches) opens those in one
-new window, never an empty one. Ten of them
+new window, never an empty one. Fourteen of them
 (`--only undo`) press Ctrl+Z (Cmd+Z on a Mac): with an Undo notice up and text in the focused search box
 it takes back the delete and leaves the text; with no Undo notice it is the text's own undo; with two
 stacked Undo notices (a move that empties "Taxes", then "Reading" deleted) it takes back the delete
 first, then the move, and storage is as before; Ctrl+Z held down (auto-repeat) takes back only the newest of
 the two; a delete followed by an emptying move keeps both
-notices, and the older notice's Undo button still takes back its delete.
+notices, and the older notice's Undo button still takes back its delete; after Ctrl+Z replaces a
+drop's "Moved ..." header message, hovering a tile shows its title at once, inside the message's 5 s hold; Undo's own header text clears after the 15 s idle time (the pointer moved off every tile first, so no hover brings its own clear).
 
 Thirty-four more checks (`--only "drops "`, own tab, Blocks and List) are the drops of Round 3 (patch drops3) and the rule of
 Round 4 that selected tabs are always shown: a search, a Ctrl+click on a tab it fades (Bravo) and "Hide non-matching tabs"
@@ -164,6 +165,12 @@ real popup (List), ** only in one of them:
 | selected open tabs -> saved card * | 16 | copies of Charlie and Delta (two windows) go to the end of "Reading", in the order the popup lists the windows; the drag image shows two tiles (titled or icons only, by layout) and "2 tabs" |
 | saved card reorder * | 13 | "Taxes" is listed before "Reading" |
 | open tab -> open tab in another Tab Manager page | | the same across pages: Alpha moves before Echo (before this, the other page moved its own selection, here nothing) |
+| saved tab -> saved card in another Tab Manager page | | the page that takes the drop never saw the drag start: Hotel still moves to the end of "Taxes" (before, the card refused it) |
+| open tab -> saved card / saved tab in another Tab Manager page | | the same for copies of Bravo: at the end of "Reading", before Mike |
+| saved tab -> saved tab in another Tab Manager page whose search hides it | | "Hide non-matching tabs" and a search for Mike in the receiving page hide India there: India still moves before Mike, no notice (before, "the dragged saved tab is gone") |
+| saved tab / open tab / saved card -> search box | | nothing typed in the box (the drag's address, tab id or name), no drop, nothing changes |
+| saved tab -> open tab: the header message stays over hover text | | after the drop the pointer moves over the target and the new tile: the header keeps "Opened 1 saved tab in ..." |
+| saved tab -> open tab: the header message clears when idle | | the pointer stays where the drag was let go: the header clears after the 15 s idle time, as hover text does |
 | open tab -> open tab | 6.x | Alpha moves before Echo (a control) |
 
 ## Debugging

@@ -67,7 +67,8 @@
     "react-dom": "^19.3.0"
   },
   "browserslist": [
-    "Chrome >= 88"
+    "Chrome >= 104",
+    "Firefox >= 140"
   ],
   "allowScripts": {
     "esbuild@0.28.2": true
