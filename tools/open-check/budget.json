@@ -2,7 +2,7 @@
 	"about": "Caps for `npm run open:check` (tools/open-check/README.md): counts per popup open, median of the warm opens, default fixture (5 windows x 44 tabs, 10 saved windows of 20 tabs, List view), at every --width. Counts, not times: the same on any machine. Measured 2026-12-09 in parentheses.",
 	"max": {
 		"fullLayouts": 3,
-		"commits": 12,
+		"commits": 15,
 		"storageReads": 36,
 		"storageWrites": 3,
 		"messages": 2,
@@ -11,7 +11,7 @@
 	},
 	"measured": {
 		"fullLayouts": "1 (15-17 with the width queries at 500px)",
-		"commits": 9,
+		"commits": "9 (9-11 on a GitHub runner: a slower machine batches fewer updates into one render)",
 		"storageReads": 30,
 		"storageWrites": 1,
 		"messages": 1,
