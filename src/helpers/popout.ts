@@ -2,6 +2,7 @@
 
 import {usableBounds} from "./geometry.ts";
 import type {Bounds} from "./geometry.ts";
+import {POPUP_MIN_HEIGHT} from "./popup_size.ts";
 
 // The pop-out window: Tab Manager Plus in a small window of its own (the
 // header's pop-out button), which stays open while you work with your tabs.
@@ -10,9 +11,9 @@ import type {Bounds} from "./geometry.ts";
 export const POPOUT_QUERY = "?popout=true";
 
 // the popup's size settings give the window's size; the action popup's own
-// limits (450..800 x 400..600) do not bind a window, but they are a sane size
+// limits (450..800 x 200..600) do not bind a window, but they are a sane size
 export const POPOUT_MIN_WIDTH = 450;
-export const POPOUT_MIN_HEIGHT = 400;
+export const POPOUT_MIN_HEIGHT = POPUP_MIN_HEIGHT;
 // room for the window's own frame and title bar, so that the page inside is
 // about as large as the popup was (the real frame differs per system)
 export const POPOUT_FRAME_WIDTH = 16;

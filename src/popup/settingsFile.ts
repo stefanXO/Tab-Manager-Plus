@@ -16,6 +16,7 @@
 // and not the window names and colors (those are not settings).
 
 import { maybePluralize } from "../helpers/utils.ts";
+import { POPUP_MIN_HEIGHT, POPUP_MAX_HEIGHT } from "../helpers/popup_size.ts";
 import type { Settings } from "../helpers/settings.ts";
 import { EXPORT_FORMAT, EVERYTHING_KIND, SESSIONS_KIND } from "./sessionsFile.ts";
 
@@ -53,7 +54,7 @@ export const SETTING_RULES : { [K in keyof Settings] : SettingRule } = {
 	layout: { label: "Layout", choices: ["blocks", "blocks-big", "horizontal", "vertical"] },
 	tabLimit: { label: "Limit Tabs Per Window", min: 0 },
 	tabWidth: { label: "Popup Width", min: 450, max: 800 },
-	tabHeight: { label: "Popup Height", min: 400, max: 600 },
+	tabHeight: { label: "Popup Height", min: POPUP_MIN_HEIGHT, max: POPUP_MAX_HEIGHT },
 	animations: { label: "Animations" },
 	windowTitles: { label: "Window titles" },
 	tabactions: { label: "Show action buttons" },

@@ -230,7 +230,7 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 							label="Popup Height"
 							value={p.tabHeight}
 							onChange={this.changeTabHeight}
-							min="400" max="600" step="25"
+							min="200" max="600" step="25"
 							labelFirst
 						/>
 					</OptionsRow>

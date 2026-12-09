@@ -5,6 +5,7 @@ import {readShowMonitors, resolveShowMonitors, ShowMonitors} from "./monitors";
 import {readTheme, Theme} from "./theme";
 import {mayHoldOldSessionsDefault, upgradeSessionsFeature} from "./sessionsUpgrade";
 import {storedNumber, repairedNumbers} from "../popup/numberField";
+import {POPUP_MIN_HEIGHT, POPUP_MAX_HEIGHT} from "./popup_size";
 
 // The four layouts, by their storage value. The user-facing names live in
 // TabManager.readablelayout().
@@ -102,7 +103,7 @@ export async function readSettings(version : string) : Promise<Settings> {
 	// a number stored as text (5.x) or null (6.x) is written back as a number,
 	// once: after that it is a number and nothing is repaired
 	const numbers = ["tabLimit", "tabWidth", "tabHeight"] as const;
-	Object.assign(missing, repairedNumbers(stored, { tabLimit: SETTING_DEFAULTS.tabLimit, tabWidth: SETTING_DEFAULTS.tabWidth, tabHeight: SETTING_DEFAULTS.tabHeight }, { tabLimit: { min: 0 }, tabWidth: { min: 450, max: 800 }, tabHeight: { min: 400, max: 600 } }));
+	Object.assign(missing, repairedNumbers(stored, { tabLimit: SETTING_DEFAULTS.tabLimit, tabWidth: SETTING_DEFAULTS.tabWidth, tabHeight: SETTING_DEFAULTS.tabHeight }, { tabLimit: { min: 0 }, tabWidth: { min: 450, max: 800 }, tabHeight: { min: POPUP_MIN_HEIGHT, max: POPUP_MAX_HEIGHT } }));
 	// the first run after 6.x: the theme from the old dark switch (without it
 	// the default, set in the loop above)
 	if (stored.theme === undefined && legacyDark === true) missing.theme = "dark";

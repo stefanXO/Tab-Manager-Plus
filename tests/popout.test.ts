@@ -34,11 +34,13 @@ test("the page knows from its query that it is the pop-out window", () => {
 test("the window is as large as the popup is set to, plus its frame", () => {
 	assert.deepEqual(popoutSize(800, 600), { width: 800 + POPOUT_FRAME_WIDTH, height: 600 + POPOUT_FRAME_HEIGHT });
 	assert.deepEqual(popoutSize(450, 400), { width: 450 + POPOUT_FRAME_WIDTH, height: 400 + POPOUT_FRAME_HEIGHT });
+	// #254: a popup set to 200 px high opens a window that short too
+	assert.deepEqual(popoutSize(800, 200), { width: 800 + POPOUT_FRAME_WIDTH, height: 200 + POPOUT_FRAME_HEIGHT });
 });
 
 test("a broken size setting still gives a usable window", () => {
 	assert.deepEqual(popoutSize(NaN, undefined), { width: 800 + POPOUT_FRAME_WIDTH, height: 600 + POPOUT_FRAME_HEIGHT });
-	assert.deepEqual(popoutSize(10, 10), { width: 450 + POPOUT_FRAME_WIDTH, height: 400 + POPOUT_FRAME_HEIGHT });
+	assert.deepEqual(popoutSize(10, 10), { width: 450 + POPOUT_FRAME_WIDTH, height: 200 + POPOUT_FRAME_HEIGHT });
 	assert.deepEqual(popoutSize("700", 500.4), { width: 800 + POPOUT_FRAME_WIDTH, height: 500 + POPOUT_FRAME_HEIGHT });
 });
 

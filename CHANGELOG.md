@@ -9,6 +9,7 @@ Your Tabs In Their Own Window
 - "Minimize inactive windows" leaves the pop-out window alone: it is not minimized, and your browser is not minimized when you click into it
 
 Fixes And Small Changes
+- The popup can be as short as 200 pixels: set Popup Height in the options anywhere from 200 to 600. It used to stop at 400 (#254)
 - With more than 999 open tabs the number on the icon was cut off. It now reads 1.6k for 1650 tabs and 12k for 12345 tabs, and the exact number shows when you hover over the icon (#250)
 - Sites in Nepal, Jamaica, Myanmar, Papua New Guinea, Eritrea and the Falkland and Cook Islands (such as shop.com.np) showed a wrong name in window names and groups; they are named after the site now
 - Pages on cloud hosting such as Replit, AWS (amazonaws.com), Azure apps and ngrok are named after the service, so one window of them reads "Replit" or "AWS", not a server or region name like "Riker" or "Us East 1"
