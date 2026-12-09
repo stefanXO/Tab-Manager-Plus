@@ -31,7 +31,7 @@ Flags: `--ext <label>=<dir>` (repeatable; default `build/chrome`), `--windows/--
 (the synthetic fixture; all tabs but the active one asleep unless `--awake`), `--width 500,800`
 (popup widths, measured one after the other in the same browser), `--height`, `--layout list|blocks`,
 `--runs`, `--profile <file>`, `--json <file>`, `--dump <file>` (the popup's layout and restyle events),
-`--budget <file>`, `--headed`.
+`--budget <file>`, `--chrome-arg <arg>` (repeatable, e.g. `--force-device-scale-factor=1.25`), `--headed`.
 
 `--profile` takes an "everything" export (Options > Export): the same windows (minimized where they
 were), tabs per window, sleeping tabs, saved windows and settings. Each tab opens

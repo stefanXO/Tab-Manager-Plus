@@ -53,6 +53,7 @@ for (let i = 0; i < argv.length; i++) {
 	else if (a === '--headed') opt.headed = true
 	else if (a === '--awake') opt.awake = true
 	else if (a === '--dump') opt.dump = v()
+	else if (a === '--chrome-arg') (opt.chromeArgs ||= []).push(v())
 	else if (a === '--width') { opt.widths = v().split(',').map(Number); opt.width = opt.widths[0]; opt.widthSet = true }
 	else if (a === '--height') { opt.height = +v(); opt.heightSet = true }
 	else if (a === '--profile') opt.profile = resolve(v())
@@ -293,7 +294,7 @@ async function measureBuild(ext) {
 		defaultViewport: null,
 		protocolTimeout: 300000,
 		args: ['--window-size=1400,1000', '--force-color-profile=srgb', '--no-first-run', '--no-default-browser-check',
-			...(opt.profile ? ['--host-resolver-rules=MAP * 127.0.0.1:' + server.address().port + ', EXCLUDE localhost'] : [])],
+			...(opt.profile ? ['--host-resolver-rules=MAP * 127.0.0.1:' + server.address().port + ', EXCLUDE localhost'] : []), ...(opt.chromeArgs || [])],
 	})
 	const byWidth = []
 	try {
