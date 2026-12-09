@@ -1,5 +1,6 @@
 "use strict";
 import {applyTheme, readTheme} from "@helpers/theme";
+import {trackWidthClasses} from "@helpers/widthClasses";
 
 // documentation.html: the theme and the browser lines, as changelog.ts does.
 // No webextension-polyfill here: it throws outside an extension, and this page
@@ -20,6 +21,7 @@ function bootCache() : { theme? : unknown, dark? : unknown } {
 
 const cache = bootCache();
 applyTheme(readTheme(cache.theme, cache.dark));
+trackWidthClasses();
 
 // chrome.storage (Firefox has it too, under chrome and browser)
 const storage = typeof chrome === "object" && chrome?.storage?.local ? chrome.storage : null;

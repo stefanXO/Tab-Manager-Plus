@@ -1,4 +1,5 @@
 "use strict";
+import {trackWidthClasses} from "@helpers/widthClasses";
 
 // Loaded before the popup bundle. Keys typed while the popup is still booting
 // (bundle parse, storage reads, first render) would land on the document body
@@ -34,6 +35,9 @@ function trackDpr() {
 	matchMedia("(resolution: " + dpr + "dppx)").addEventListener("change", trackDpr, { once: true });
 }
 trackDpr();
+
+// the narrow layouts' classes (helpers/widthClasses.ts), before the first frame
+trackWidthClasses();
 
 declare global {
 	interface Window {
