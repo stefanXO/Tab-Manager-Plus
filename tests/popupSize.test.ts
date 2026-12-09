@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { clampPopupSize, frameWidth, capToRoom, roomFrom, pageMinHeight, POPUP_MIN_HEIGHT, POPUP_MAX_HEIGHT } from "../src/helpers/popup_size.ts";
+import { clampPopupSize, frameWidth, capToRoom, roomFrom, pageMinHeight, hidesTopBar, POPUP_MIN_HEIGHT, POPUP_MAX_HEIGHT } from "../src/helpers/popup_size.ts";
 import { SETTING_RULES } from "../src/popup/settingsFile.ts";
 
 test("the stored size stays in the options' range", () => {
@@ -30,6 +30,17 @@ test("the options, the settings file and the popup share one height range", () =
 	// the options' number field (TabOptions.tsx)
 	const options = readFileSync(new URL("../src/popup/views/TabOptions.tsx", import.meta.url), "utf8");
 	assert.match(options, /id="enable_tabHeight"[\s\S]*?min="200" max="600"/);
+});
+
+// a short popup leaves the header out: it took a quarter of a 200 px popup
+test("the header goes below 300 px of popup height", () => {
+	assert.equal(hidesTopBar(200), true);
+	assert.equal(hidesTopBar(299), true);
+	assert.equal(hidesTopBar(300), false);
+	assert.equal(hidesTopBar(600), false);
+	// not known yet: keep it
+	assert.equal(hidesTopBar(0), false);
+	assert.equal(hidesTopBar(NaN), false);
 });
 
 // the page's min-height: what Chrome sizes the action popup by

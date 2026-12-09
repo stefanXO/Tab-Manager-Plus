@@ -53,6 +53,11 @@ html.action-popup::-webkit-scrollbar {
 	overflow-y: scroll;
 	padding-top: 5px;
 }
+/* a short popup leaves the header out on the main screen
+   (src/popup/views/TabManager.tsx, under 300px high): the list starts at the top */
+#root.short-popup .window-container {
+	top: 0;
+}
 .options-container {
 	overflow: auto;
 	overflow-y: auto;

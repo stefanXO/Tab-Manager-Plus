@@ -13,6 +13,12 @@
 	width: var(--bar-button);
 	margin: var(--bar-edge) 0 var(--bar-edge) var(--bar-gap);
 }
+/* the options button in the bottom bar of a short popup (no header): a
+   toolbar icon like the others, not placed like the header's */
+.window.searchbox .options.icon {
+	position: static;
+	border: 1px solid var(--tile-border);
+}
 .window.searchbox td.two {
 	/* not the cell's own 1px: it would grow the row */
 	padding: 0 var(--bar-edge) 0 0;

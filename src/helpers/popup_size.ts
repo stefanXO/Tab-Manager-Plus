@@ -32,6 +32,13 @@ const MIN_VIEWPORT_WIDTH = 100;
 // shows an action popup at most 600 high.
 export const POPUP_MIN_HEIGHT = 200;
 export const POPUP_MAX_HEIGHT = 600;
+// Below this height the popup's list leaves the header out and shows the
+// options button at the end of the bottom bar instead: at 200 the header
+// took a quarter of the popup. The bottom bar stays: it holds the search box.
+export const SHORT_POPUP_HEIGHT = 300;
+export function hidesTopBar(height : number) : boolean {
+	return height > 0 && height < SHORT_POPUP_HEIGHT;
+}
 // before the settings are known the page keeps the 400 it always had
 const UNKNOWN_MIN_HEIGHT = 400;
 
