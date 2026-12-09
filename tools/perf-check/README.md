@@ -12,7 +12,8 @@ Exits 1 when a threshold is broken (2 when `build/chrome` is missing). Run it in
 any change to `css/` or to the popup's frame (`popup.html`, `src/helpers/popup_size.ts`,
 `css/layout/frame.css`, `css/popup.css`).
 
-Flags: `--only tiles|buttons`, `--layout blocks|list`, `--json <file>` (the numbers per move and
+Flags: `--only tiles|buttons`, `--layout blocks|list`, `--width <px>` (the popup width setting, 450-800,
+default 800; the narrow layouts start at 540), `--json <file>` (the numbers per move and
 the verdict), `--keep` (visible Chrome, left open), `--ext <dir>` (an unpacked build other than
 `build/chrome`).
 
@@ -26,6 +27,9 @@ parts, switches on and off twice per frame and restyles and lays out every tile 
 the same page in a tab was fine. It was fixed by the guard in `css/documentation.css`,
 `--popup-width` (`src/helpers/popup_size.ts`) and `tests/popupWidthQueries.test.ts`; this check
 catches a comeback that the CSS test does not see (a new query form, a new fixed part).
+The 100 px guard still left a popup inside a query's range (540 px or narrower, or shown smaller
+at browser zoom) paying it on every frame; since 2026-12-09 the narrow rules hang off classes
+(`src/helpers/widthClasses.ts`), and `tools/open-check` measures the opening at 500 and 800 px.
 
 ## What it does
 

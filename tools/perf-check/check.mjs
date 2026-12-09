@@ -1,7 +1,7 @@
 // perf-check: what a mouse move costs in the real action popup, with many tabs.
 //
 // node tools/perf-check/check.mjs [--only tiles|buttons] [--layout blocks|list]
-//                                 [--json <file>] [--keep] [--ext <dir>]
+//                                 [--width <px>] [--json <file>] [--keep] [--ext <dir>]
 //
 // Starts its own headless Chrome for Testing (~/.cache/puppeteer, or CHROME_PATH),
 // installs build/chrome (or --ext), opens 12 windows with 120 tabs and seeds 10
@@ -45,17 +45,20 @@ const WAIT_MS = 60              // after each move, for the frame to be drawn
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const argv = process.argv.slice(2)
-let only = null, layoutOnly = null, jsonFile = null, keep = false, extDir = join(root, 'build', 'chrome')
-const usage = () => { console.error('usage: node tools/perf-check/check.mjs [--only tiles|buttons] [--layout blocks|list] [--json <file>] [--keep] [--ext <dir>]'); process.exit(2) }
+let only = null, layoutOnly = null, jsonFile = null, keep = false, extDir = join(root, 'build', 'chrome'), popupWidth = 800
+const usage = () => { console.error('usage: node tools/perf-check/check.mjs [--only tiles|buttons] [--layout blocks|list] [--width <px>] [--json <file>] [--keep] [--ext <dir>]'); process.exit(2) }
 for (let i = 0; i < argv.length; i++) {
 	if (argv[i] === '--only') only = argv[++i]
 	else if (argv[i] === '--layout') layoutOnly = argv[++i]
 	else if (argv[i] === '--json') jsonFile = argv[++i]
 	else if (argv[i] === '--ext') extDir = resolve(argv[++i])
 	else if (argv[i] === '--keep') keep = true
+	else if (argv[i] === '--width') popupWidth = Number(argv[++i])
 	else usage()
 }
 if (only && !MOVES[only]) usage()
+// the popup width setting (450-800); the plain tab is laid out as wide
+if (!(popupWidth >= 450 && popupWidth <= 800)) usage()
 const LAYOUTS = {blocks: 'blocks', list: 'vertical'} // name -> the setting's value
 if (layoutOnly && !LAYOUTS[layoutOnly]) usage()
 if (!existsSync(join(extDir, 'manifest.json'))) {
@@ -142,7 +145,7 @@ try {
 
 	async function settings(layout) {
 		await api(async (values) => { await chrome.storage.local.clear(); await chrome.storage.local.set(values) },
-			{layout, theme: 'dark', animations: true, windowTitles: true, tabactions: true, sessionsFeature: true, tabWidth: 800, tabHeight: 600, sessions})
+			{layout, theme: 'dark', animations: true, windowTitles: true, tabactions: true, sessionsFeature: true, tabWidth: popupWidth, tabHeight: 600, sessions})
 	}
 	async function closePopups() {
 		for (const t of browser.targets()) {
@@ -173,7 +176,7 @@ try {
 		} else {
 			// the same build as a plain tab, 800x600
 			p = await browser.newPage()
-			await p.setViewport({width: 800, height: 600})
+			await p.setViewport({width: popupWidth, height: 600})
 			await p.goto(extOrigin + '/popup.html?popup')
 		}
 		await p.waitForFunction(() => document.querySelectorAll('.window:not(.session) .tab').length >= 100, {timeout: 15000})

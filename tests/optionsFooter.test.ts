@@ -49,7 +49,7 @@ describe("options bottom bar", () => {
 	});
 
 	test("labels hide on a narrow popup, icons stay", () => {
-		assert.match(narrowCss, /@media \(min-width: 100px\) and \(max-width: 450px\)[\s\S]*\.options-footer-button span.label/);
+		assert.match(narrowCss, /:where\(\.upto-450\) \.options-footer-button span\.label \{\s*display: none;/);
 	});
 
 	test("the footer buttons are centred", () => {
