@@ -62,6 +62,14 @@ describe("reconcile with window tags", () => {
 		assert.deepEqual([...store.names].sort((a, b) => a[0] - b[0]), [[-5, "Work"], [61, "Work"]]);
 	});
 
+	test("two stored entries share a name: the one with the tag's color is used up, whatever its tabs or id", async () => {
+		// the red "Work" is the older entry and its tabs match nothing; the blue one is what this window was
+		const { store, live } = await setup([[-5, "Work", "red", win(0, ["https://r.example/"])], [-6, "Work", "blue", win(0, ["https://b.example/"])]], [win(65, ["https://moved.example/"])]);
+		reconcile(store, live, 1000, false, DAY, new Set(), new Map([[65, { name: "Work", color: "blue" }]]));
+		assert.deepEqual([...store.names].sort((a, b) => a[0] - b[0]), [[-5, "Work"], [65, "Work"]]);
+		assert.deepEqual([...store.colors].sort((a, b) => a[0] - b[0]), [[-5, "red"], [65, "blue"]]);
+	});
+
 	test("a tag with nothing stored for it is taken as it is", async () => {
 		const { store, live } = await setup([], [win(71, ["https://a.example/"])]);
 		const result = reconcile(store, live, 1000, false, DAY, new Set(), new Map([[71, { name: "Kept", color: "green" }]]));

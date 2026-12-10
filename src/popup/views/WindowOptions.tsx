@@ -8,6 +8,7 @@ import * as S from "@strings";
 import {ICommand, IWindowOptions, IWindowOptionsState} from "@types";
 import {ManagerContext, ITabManagerActions} from "../context";
 import {editableName} from "../sessionEdit";
+import {nativeButtonKeyDown} from "../buttonKeys";
 
 const KEEP_PERMISSION : browser.Permissions.Permissions = { permissions: ["sessions"] };
 
@@ -81,7 +82,7 @@ export class WindowOptions extends React.Component<IWindowOptions, IWindowOption
 				/>
 				{this.state.offerKeep && (
 					<div className="window-keep">
-						<button type="button" className="window-keep-button" onClick={this.allowKeep} tabIndex={2}>
+						<button type="button" className="window-keep-button" onClick={this.allowKeep} onKeyDown={nativeButtonKeyDown} tabIndex={2}>
 							Keep names and colors exactly after a restart
 						</button>
 						<p>

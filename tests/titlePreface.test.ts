@@ -28,6 +28,8 @@ describe("prefacesAfterMatch", () => {
 		assert.deepEqual(prefacesAfterMatch([11, 12], names), [[11, "Work - "], [12, "Mail - "]]);
 	});
 	test("a window that only got a color back is left alone", () => {
+		// refreshed, but no name stored for it: nothing to put in its title
+		assert.deepEqual(prefacesAfterMatch([11], new Map()), []);
 		assert.deepEqual(prefacesAfterMatch([11, 12], new Map([[12, "Mail"]])), [[12, "Mail - "]]);
 	});
 	test("nothing refreshed, nothing to set", () => {

@@ -334,8 +334,9 @@ export interface Reconciled {
 // window, `startWindows` those of the first pass after the browser start
 // (matchOrphans). `tagged` holds what live windows carry in themselves
 // (WindowTag): such a window gets exactly that name and color, before any
-// fingerprint is looked at. The stored entry it came from (same name, or same
-// color when it has no name) is used up, so it cannot go to a second window
+// fingerprint is looked at. The stored entry it came from (same name, with
+// the same color if there are several; or same color when it has no name) is
+// used up, so it cannot go to a second window
 // or wait until it ages out. A window the store already knows keeps what the
 // store says. `restoreStart` is when the browser started (0: unknown): an
 // entry counts as waiting since then, or since it lost its window if that
@@ -358,11 +359,15 @@ export function reconcile(store : WindowStore, live : LivePrint[], now : number,
 		const tag = tagged.get(w.id);
 		if (!tag || (!tag.name && !tag.color)) continue;
 		if (names.has(w.id) || colors.has(w.id)) continue;
-		// the entry this window left behind: prefer one whose tabs still match,
-		// then the oldest id
+		// the entry this window left behind: one with the same name (a
+		// color-only tag: a color-only entry of that color). Among several,
+		// first the one whose color is the tag's too (two closed windows can
+		// share a name), then one whose tabs still match, then the oldest id
+		const sameColor = (id : number) => Number(colors.get(id) === tag.color);
+		const sameTabs = (id : number) => Number(hashes.get(id) === w.print);
 		const gone = [...new Set([...names.keys(), ...colors.keys()])]
 			.filter((id) => !liveIds.has(id) && (tag.name ? names.get(id) === tag.name : !names.has(id) && colors.get(id) === tag.color))
-			.sort((a, b) => Number(hashes.get(b) === w.print) - Number(hashes.get(a) === w.print) || Math.abs(a) - Math.abs(b));
+			.sort((a, b) => sameColor(b) - sameColor(a) || sameTabs(b) - sameTabs(a) || Math.abs(a) - Math.abs(b));
 		if (gone.length > 0) {
 			const id = gone[0];
 			if (names.delete(id)) changed.add("names");
