@@ -9,7 +9,7 @@ Your Tabs In Their Own Window
 - "Minimize inactive windows" leaves the pop-out window alone: it is not minimized, and your browser is not minimized when you click into it
 
 Fixes And Small Changes
-- The popup can be as short as 200 pixels: set Popup Height in the options anywhere from 200 to 600. It used to stop at 400. Below 300 the top bar is left out to give your tabs more room, and the options button moves to the right end of the bottom bar (#254)
+- The popup can be as short as 200 pixels: set Popup Height in the options anywhere from 200 to 600. It used to stop at 400. Below 300 the top bar is left out to give your tabs more room, and the options button moves to the right end of the bottom bar. In the options, Popup Height now comes first and Popup Width second, so the width field stays under your mouse while the popup changes size (#254)
 - A popup set to 540px wide or narrower (or one your browser zoom or display scaling shows that narrow) opened slowly and stuttered: with a few hundred tabs it took more than twice as long to show its list, and hovering over the tiles lagged too. It now opens as quickly as a wide popup
 - With more than 999 open tabs the number on the icon was cut off. It now reads 1.6k for 1650 tabs and 12k for 12345 tabs, and the exact number shows when you hover over the icon (#250)
 - Sites in Nepal, Jamaica, Myanmar, Papua New Guinea, Eritrea and the Falkland and Cook Islands (such as shop.com.np) showed a wrong name in window names and groups; they are named after the site now

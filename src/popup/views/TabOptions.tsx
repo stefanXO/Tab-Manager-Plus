@@ -53,7 +53,7 @@ const HELP = {
 	openInOwnTab: "What a click on the Tab Manager Plus icon opens: the popup, its own tab, or its own small window. Default : popup",
 	hide: "Automatically minimizes inactive browser windows. Default : off",
 	monitors: "Lets the window card's map show every monitor, not just the one this popup is on. Recommended : on",
-	popupSize: "The size of the popup, at most 800x600 (a browser limit). Default : 800x600",
+	popupSize: "The size of the popup, from 450x200 up to 800x600 (a browser limit). Default : 800x600",
 	incognito: IS_FIREFOX
 		? "How to allow Tab Manager Plus in private windows, to see your private tabs too"
 		: "Opens the browser's extension settings, where you can allow Tab Manager Plus in incognito windows",
@@ -213,16 +213,7 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 						can resize and keep next to your browser. The first time it opens at the size set here; after that it remembers its own size and place.
 					</div>
 					<OptionsRow>
-						<NumberOption
-							id="enable_tabWidth"
-							help={this.help("tabWidth")}
-							icon="popup-width"
-							label="Popup Width"
-							value={p.tabWidth}
-							onChange={this.changeTabWidth}
-							min="450" max="800" step="25"
-							labelFirst
-						/>
+						{/* height first: a width change resizes the popup, which keeps its right edge under the toolbar icon, so the width field on the right stays under the mouse */}
 						<NumberOption
 							id="enable_tabHeight"
 							help={this.help("tabHeight")}
@@ -231,6 +222,16 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 							value={p.tabHeight}
 							onChange={this.changeTabHeight}
 							min="200" max="600" step="25"
+							labelFirst
+						/>
+						<NumberOption
+							id="enable_tabWidth"
+							help={this.help("tabWidth")}
+							icon="popup-width"
+							label="Popup Width"
+							value={p.tabWidth}
+							onChange={this.changeTabWidth}
+							min="450" max="800" step="25"
 							labelFirst
 						/>
 					</OptionsRow>

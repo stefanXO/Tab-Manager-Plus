@@ -126,7 +126,8 @@ describe("documentation.html", () => {
 		assert.match(html, /for 8 seconds/);
 		assert.match(read("src/popup/recent.ts"), /RECENT_WINDOWS = \[15 \* MIN, HOUR, 3 \* HOUR, 12 \* HOUR, DAY/);
 		assert.match(read("src/popup/recent.ts"), /RECENT_LEVELS = 3/);
-		assert.match(read("src/popup/views/TabOptions.tsx"), /max="800"[^\n]*\n[\s\S]*?max="600"/);
+		assert.match(read("src/popup/views/TabOptions.tsx"), /id="enable_tabWidth"[\s\S]*?max="800"/);
+		assert.match(read("src/popup/views/TabOptions.tsx"), /id="enable_tabHeight"[\s\S]*?max="600"/);
 		assert.match(read("src/service_worker/ui/context_menus.ts"), /Open in own tab/);
 		assert.match(read("src/service_worker/ui/context_menus.ts"), /Open sidebar/);
 		// "no tab groups yet": true while the code never touches them

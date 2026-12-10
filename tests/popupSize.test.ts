@@ -30,6 +30,10 @@ test("the options, the settings file and the popup share one height range", () =
 	// the options' number field (TabOptions.tsx)
 	const options = readFileSync(new URL("../src/popup/views/TabOptions.tsx", import.meta.url), "utf8");
 	assert.match(options, /id="enable_tabHeight"[\s\S]*?min="200" max="600"/);
+	// height on the left, width on the right: changing the width resizes the
+	// popup, whose right edge stays under the toolbar icon, so the width field
+	// on the right stays under the mouse
+	assert.ok(options.indexOf('id="enable_tabHeight"') < options.indexOf('id="enable_tabWidth"'));
 });
 
 // a short popup leaves the header out: it took a quarter of a 200 px popup
