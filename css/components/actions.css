@@ -23,10 +23,18 @@
 	/* not the cell's own 1px: it would grow the row */
 	padding: 0 var(--bar-edge) 0 0;
 }
-/* the header's four, right to left: options, theme, rate, donate. Without
-   donate and rate (supportLinks) theme stays where it is. The popup has a
-   fifth, pop-out, second from the right (.has-popout on the header): theme,
-   rate and donate move one place to the left */
+/* the header's five, right to left: options, theme, rate, donate, window
+   order. Without donate and rate (supportLinks) theme stays where it is and
+   the window order button moves up to it. The popup has a sixth, pop-out,
+   second from the right (.has-popout on the header): theme, rate, donate and
+   window order move one place to the left. --top-buttons counts them: the
+   window order button is the last one, and its menu opens under it
+   (sortmenu.css) */
+.window.top { --top-buttons: 5; }
+.no-supportLinks .window.top { --top-buttons: 3; }
+.window.top.has-popout { --top-buttons: 6; }
+.no-supportLinks .window.top.has-popout { --top-buttons: 4; }
+.sort.icon, .compact .sort.icon,
 .popout.icon, .compact .popout.icon,
 .options.icon, .compact .options.icon,
 .theme.icon, .compact .theme.icon,
@@ -51,6 +59,9 @@
 }
 .popout.icon, .compact .popout.icon {
 	right: calc(var(--bar-edge) + var(--bar-button) + var(--bar-gap));
+}
+.sort.icon, .compact .sort.icon {
+	right: calc(var(--bar-edge) + (var(--top-buttons) - 1) * (var(--bar-button) + var(--bar-gap)));
 }
 .has-popout .theme.icon, .compact .has-popout .theme.icon {
 	right: calc(var(--bar-edge) + 2 * (var(--bar-button) + var(--bar-gap)));
@@ -116,7 +127,7 @@
 .close:hover {
 	background-color: var(--action-close-hover);
 }
-.rate, .theme, .options, .popout {
+.rate, .theme, .options, .popout, .sort {
 	float: right;
 }
 /* the one image that is not drawn by the icon set: PayPal's mark */

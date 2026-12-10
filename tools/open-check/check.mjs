@@ -207,6 +207,10 @@ function analyzeProbe(p, settleMs) {
 	const firstSec = gaps.filter(([t]) => t >= from && t < from + 1000).map(([, g]) => g)
 	const byName = {}
 	for (const k of calls) byName[k] = (byName[k] || 0) + 1
+	// storage reads by the keys they asked for, and every call with its time
+	const readsByKey = {}
+	const log = p.callLog.filter(([t]) => t <= settleMs)
+	for (const [, k, asked] of log) if (asked !== undefined) readsByKey[k.split('.')[1] + ': ' + asked] = (readsByKey[k.split('.')[1] + ': ' + asked] || 0) + 1
 	return {
 		commits: commits.length,
 		firstCommitMs: commits.length ? commits[0][0] : NaN,
@@ -223,7 +227,9 @@ function analyzeProbe(p, settleMs) {
 		slowFramesFirstSec: firstSec.filter((g) => g > 50).length,
 		worstFrameMs: firstSec.length ? Math.max(...firstSec) : NaN,
 		fpMs: p.paints['first-paint'] ?? NaN,
-		byName,
+		byName, readsByKey,
+		callLog: log.map(([t, k, asked]) => [Math.round(t), asked === undefined ? k : k + ' ' + asked]),
+		events: (p.events || []).filter(([t]) => t <= settleMs).map(([t, k, what]) => [Math.round(t), what ? k + ' ' + what : k]),
 	}
 }
 
@@ -412,6 +418,9 @@ try {
 	const calls = [...new Set(results.flatMap((r) => Object.keys(r.runs[r.runs.length - 1].byName)))].sort()
 	console.log('\nAPI calls, last open:')
 	for (const k of calls) console.log('  ' + k.padEnd(28) + results.map((r) => String(r.runs[r.runs.length - 1].byName[k] || 0).padEnd(w)).join(''))
+	const asked = [...new Set(results.flatMap((r) => Object.keys(r.runs[r.runs.length - 1].readsByKey)))].sort()
+	console.log('\nstorage reads by the keys asked for, last open:')
+	for (const k of asked) console.log('  ' + k.padEnd(28) + results.map((r) => String(r.runs[r.runs.length - 1].readsByKey[k] || 0).padEnd(w)).join(''))
 
 	if (opt.budget) {
 		const budget = JSON.parse(readFileSync(opt.budget, 'utf8'))

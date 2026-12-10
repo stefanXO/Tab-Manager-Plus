@@ -90,6 +90,31 @@
 	animation: moveRight 0s ease-in-out;
 }
 
+/* A drop-down (views/options/SelectOption.tsx): where a switch would be, as
+   tall as a header button and in its colours, the title on its line. */
+.option-select {
+	vertical-align: middle;
+	box-sizing: border-box;
+	height: 2rem;
+	margin: 0 0.75rem 0.625rem 0;
+	padding: 0 0.5rem;
+	border: 1px solid var(--tile-border);
+	border-radius: 3px;
+	background-color: var(--tile-bg);
+	color: var(--text);
+	font: inherit;
+	font-size: 0.8rem;
+	cursor: pointer;
+}
+.option-select + .textlabel {
+	display: inline-block;
+	vertical-align: middle;
+	margin-bottom: 0.625rem;
+}
+.option-select:focus-visible {
+	outline: 2px solid var(--focus-ring);
+	outline-offset: 1px;
+}
 /* A choice of a few values (ChoiceOption, the Theme): a segmented row as tall
    as the switch, on its track, the chosen value drawn as its knob. Each radio
    is invisible but focusable, like the switch's checkbox. */

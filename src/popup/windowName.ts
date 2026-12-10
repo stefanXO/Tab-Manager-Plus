@@ -865,3 +865,15 @@ export function compactName(name: string): string {
 export function tabsKey(tabs: NameTab[]): string {
 	return tabs.map((t) => t.pendingUrl || t.url || "").join("\n");
 }
+
+// What a window card starts with (views/Window.tsx), so its first render is
+// the final one: the window's own title or the name the user gave it, else
+// the automatic name. `tabsKey` stays unset while a tab is loading (it has
+// no final address yet), so the automatic name is made again once it settled.
+export function firstName(title: string | undefined, given: string | undefined, tabs: (NameTab & { status?: string })[]): { name: string, auto_name: string, tabsKey: string } {
+	const name = title || given || "";
+	if (name) return { name, auto_name: "", tabsKey: "" };
+	const key = tabsKey(tabs);
+	if (!key) return { name: "", auto_name: "", tabsKey: "" };
+	return { name: "", auto_name: windowName(tabs), tabsKey: tabs.some((tab) => tab.status === "loading") ? "" : key };
+}

@@ -18,6 +18,7 @@
 import { maybePluralize } from "../helpers/utils.ts";
 import { POPUP_MIN_HEIGHT, POPUP_MAX_HEIGHT } from "../helpers/popup_size.ts";
 import type { Settings } from "../helpers/settings.ts";
+import { WINDOW_ORDERS } from "../helpers/windowOrder.ts";
 import { EXPORT_FORMAT, EVERYTHING_KIND, SESSIONS_KIND } from "./sessionsFile.ts";
 
 export const SETTINGS_KIND = "settings";
@@ -71,6 +72,9 @@ export const SETTING_RULES : { [K in keyof Settings] : SettingRule } = {
 	tabCard: { label: "Tab info on hover" },
 	windowCard: { label: "Window info on hover" },
 	hideOwnWindow: { label: "Hide Tab Manager Plus's own window" },
+	sortOrder: { label: "Window order", choices: WINDOW_ORDERS },
+	sortReverse: { label: "Reverse the window order" },
+	separateMinimized: { label: "Separate minimized windows" },
 };
 
 const NEEDS_PERMISSION = "needs permission, turn it on in the options";

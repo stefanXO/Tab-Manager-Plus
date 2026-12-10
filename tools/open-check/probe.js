@@ -13,11 +13,12 @@
 	const P = window.__openProbe = {
 		commits: [],      // [ms, tiles in the page]
 		calls: {},        // "tabs.query" -> count
-		callLog: [],      // [ms, name] in order
+		callLog: [],      // [ms, name, what was asked for (storage reads only)] in order
 		frames: [],       // rAF timestamps
 		resizes: [],      // [ms, innerWidth, innerHeight]
 		longtasks: [],    // [start ms, duration ms]
 		paints: {},       // first-paint, first-contentful-paint
+		events: [],       // [ms, name, first argument] of the tab, window and storage events the page got
 	};
 
 	// React DOM reports every commit to this hook when it finds one at load
@@ -38,6 +39,13 @@
 
 	// extension API calls, counted by name
 	const api = globalThis.chrome;
+	// the keys of a storage.get, as one short text: "windowNames", "a,b",
+	// "theme +27" (many keys: the first and how many more), "*" (everything)
+	function asked(keys) {
+		if (keys === null || keys === undefined) return "*";
+		const list = typeof keys === "string" ? [keys] : Array.isArray(keys) ? keys : Object.keys(keys);
+		return list.length > 3 ? list[0] + " +" + (list.length - 1) : list.join(",");
+	}
 	function wrap(obj, prefix, names) {
 		if (!obj) return;
 		for (const name of names || Object.keys(obj)) {
@@ -48,7 +56,8 @@
 			try {
 				obj[name] = function (...args) {
 					P.calls[key] = (P.calls[key] || 0) + 1;
-					P.callLog.push([now(), key]);
+					// a storage read also says which keys it asked for
+					P.callLog.push(name === "get" && prefix.startsWith("storage.") ? [now(), key, asked(args[0])] : [now(), key]);
 					return f.apply(this, args);
 				};
 			} catch { /* read-only: not counted */ }
@@ -59,6 +68,23 @@
 		if (api.storage) for (const a of ["local", "sync", "session"]) wrap(api.storage[a], "storage." + a, area);
 		for (const ns of ["tabs", "windows", "runtime", "sessions", "action", "browserAction", "permissions", "contextMenus", "bookmarks", "tabGroups"]) wrap(api[ns], ns);
 		if (api.system) wrap(api.system.display, "system.display");
+	}
+
+	// the events a list refresh follows, as they reach this page
+	if (api) {
+		const listen = (ns, names) => {
+			for (const name of names) {
+				try {
+					api[ns][name].addListener((first) => {
+						const what = ns === "storage" ? Object.keys(first || {}).join(",") : typeof first === "object" ? "" : String(first);
+						P.events.push([now(), ns + "." + name, what]);
+					});
+				} catch { /* not in this browser */ }
+			}
+		};
+		listen("tabs", ["onCreated", "onUpdated", "onMoved", "onRemoved", "onReplaced", "onDetached", "onAttached", "onActivated"]);
+		listen("windows", ["onFocusChanged", "onCreated", "onRemoved"]);
+		listen("storage", ["onChanged"]);
 	}
 
 	// frames: every rAF for the first 4 seconds

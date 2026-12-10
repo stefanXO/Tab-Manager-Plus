@@ -8,6 +8,13 @@ Your Tabs In Their Own Window
 - New option "Hide Tab Manager Plus's own window", on by default: a window that holds nothing but Tab Manager Plus (the pop-out window, or its own tab alone in a window) is left out of the list, of the tab count and of the number on the icon
 - "Minimize inactive windows" leaves the pop-out window alone: it is not minimized, and your browser is not minimized when you click into it
 
+Your Windows In The Order You Want
+![The Window order button at the top opens a menu: Name lists the windows from A to Z, Name again turns the order around, and with Order opened the windows stay where they are](features/7.1.0/window-order.webm)
+- New Window order button at the top, left of the other buttons: list your windows by Last active (as before), Order opened, Name, Colour, Tab count or Position on screen. Only "Last active" moves a window when you switch to it: pick any other order, for example "Order opened", and your windows stay where they are while you work (#160, #266, #136, #253; thanks to shodanx2 for a first version)
+- Pick the active order again to turn it around, for example the newest window first or the window with the fewest tabs first. While the menu is open, the keys 1 to 6 pick an order and Esc closes it
+- "Separate minimized windows" in the same menu: on, as before, minimized windows are listed at the end under their own heading; off, they stay in their place among the other windows
+- The same three settings are in the options under Window settings (Window order, Reverse the window order, Separate minimized windows), and they are part of the settings backup
+
 Fixes And Small Changes
 - The popup can be as short as 200 pixels: set Popup Height in the options anywhere from 200 to 600. It used to stop at 400. Below 300 the top bar is left out to give your tabs more room, and the options button moves to the right end of the bottom bar. In the options, Popup Height now comes first and Popup Width second, so the width field stays under your mouse while the popup changes size (#254)
 - A popup set to 540px wide or narrower (or one your browser zoom or display scaling shows that narrow) opened slowly and stuttered: with a few hundred tabs it took more than twice as long to show its list, and hovering over the tiles lagged too. It now opens as quickly as a wide popup

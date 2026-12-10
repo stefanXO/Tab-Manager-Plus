@@ -44,6 +44,7 @@
 @import "components/session.css" layer(components);
 @import "components/colors.css" layer(components);
 @import "components/search.css" layer(components);
+@import "components/sortmenu.css" layer(components);
 @import "components/stats.css" layer(components);
 @import "components/drag.css" layer(components);
 @import "components/options.css" layer(components);

@@ -1,0 +1,134 @@
+/* The header's "Window order" menu (src/popup/views/SortMenu.tsx): opens
+   under its button, the leftmost of the header's buttons, its right edge on
+   the button's right edge; where the header is too narrow for that (the menu
+   would leave it on the left) it moves right, as far as the header's edge. */
+.sort-menu {
+	position: absolute;
+	top: calc(var(--bar-height) - 2px);
+	--sort-menu-width: 17rem;
+	right: max(var(--bar-edge), min(calc(var(--bar-edge) + (var(--top-buttons) - 1) * (var(--bar-button) + var(--bar-gap))), calc(100% - var(--sort-menu-width) - var(--bar-edge))));
+	width: var(--sort-menu-width);
+	max-width: calc(100% - 2 * var(--bar-edge));
+	max-height: calc(100vh - var(--bar-height) - var(--bar-edge));
+	overflow-y: auto;
+	box-sizing: border-box;
+	padding: 0.25rem 0;
+	border: 1px solid var(--popover-border);
+	border-radius: 8px;
+	box-shadow: var(--shadow-popover);
+	background: var(--surface);
+	color: var(--popover-text);
+	font-size: 0.8rem;
+	line-height: 1.2;
+	text-align: left;
+	user-select: none;
+	outline: none;
+}
+.sort-menu-head {
+	padding: 0.3rem 0.75rem 0.35rem;
+	font-size: 0.65rem;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--text-subtle);
+}
+.sort-menu-row {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+	padding: 0.32rem 0.6rem;
+	cursor: pointer;
+	outline: none;
+}
+.sort-menu-row:hover,
+.sort-menu-row:focus {
+	background: var(--row-hover);
+}
+.sort-menu-row:focus-visible {
+	box-shadow: inset 0 0 0 2px var(--focus-ring);
+}
+.sort-menu-row.active .sort-menu-label {
+	font-weight: 600;
+}
+/* the active order's dot */
+.sort-menu-mark {
+	flex: none;
+	width: 0.8rem;
+	height: 0.8rem;
+}
+.sort-menu-row.active .sort-menu-mark {
+	background: radial-gradient(circle, var(--key-cursor) 0 0.2rem, transparent 0.22rem);
+}
+/* an order's name and, for the active one, its direction: side by side
+   while both fit on the line, else the direction goes under the name */
+.sort-menu-text {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	column-gap: 0.45rem;
+}
+.sort-menu-check .sort-menu-label {
+	flex: 1;
+	min-width: 0;
+}
+.sort-menu-direction {
+	font-size: 0.7rem;
+	white-space: nowrap;
+	color: var(--key-cursor);
+}
+/* a narrow popup: always under the name, and smaller */
+:where(.upto-313) .sort-menu-direction {
+	flex-basis: 100%;
+	font-size: 0.62rem;
+}
+.sort-menu kbd {
+	flex: none;
+	min-width: 0.7rem;
+	padding: 0.1rem 0.25rem;
+	border: 1px solid var(--popover-border);
+	border-bottom-width: 2px;
+	border-radius: 3px;
+	font: 0.6rem/1 ui-monospace, Menlo, Consolas, monospace;
+	text-align: center;
+	color: var(--text-subtle);
+}
+/* the minimized section's check box */
+.sort-menu-box {
+	flex: none;
+	box-sizing: border-box;
+	width: 0.8rem;
+	height: 0.8rem;
+	border: 1px solid var(--text-subtle);
+	border-radius: 3px;
+}
+.sort-menu-check.checked .sort-menu-box {
+	border-color: var(--key-cursor);
+	background: var(--key-cursor);
+	position: relative;
+}
+.sort-menu-check.checked .sort-menu-box::after {
+	content: "";
+	position: absolute;
+	left: 0.22rem;
+	top: 0.04rem;
+	width: 0.2rem;
+	height: 0.42rem;
+	border: solid var(--surface);
+	border-width: 0 2px 2px 0;
+	transform: rotate(45deg);
+}
+.sort-menu-line {
+	margin: 0.25rem 0;
+	border-top: 1px solid var(--row-divider);
+}
+.sort-menu-hint {
+	padding: 0.2rem 0.75rem 0.3rem;
+	font-size: 0.65rem;
+	color: var(--text-subtle);
+}
+/* the button while its menu is open */
+.icon.sort[aria-expanded="true"] {
+	background-color: var(--action-hover);
+}

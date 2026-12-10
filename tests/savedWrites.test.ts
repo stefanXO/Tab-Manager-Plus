@@ -250,3 +250,48 @@ describe("SavedWrites: reads around writes", () => {
 		assert.deepEqual(Object.keys(store.stored!), ["z"]);
 	});
 });
+
+describe("SavedWrites: the saved windows that came with the popup's boot read", () => {
+	test("are the copy to start from: a change needs no read", async () => {
+		const { storage, store, shown } = setup();
+		store.seed({ a: { name: "A" } });
+		assert.deepEqual(Object.keys(store.stored!), ["a"]);
+		const change = store.mutate(add("b", "B"));
+		await settle();
+		storage.writes[0].ok();
+		await change;
+		assert.equal(storage.reads(), 0);
+		assert.deepEqual(Object.keys(storage.data), ["a", "b"]);
+		assert.deepEqual(Object.keys(shown[0]), ["a", "b"]);
+	});
+
+	test("a change made elsewhere afterwards is read and replaces them", async () => {
+		const { storage, store, loaded } = setup();
+		store.seed({ a: { name: "A" } });
+		storage.data = { z: { name: "Z" } };
+		await store.sync();
+		assert.deepEqual(Object.keys(store.stored!), ["z"]);
+		assert.equal(loaded.length, 1);
+	});
+
+	test("do not replace what a read already brought, or one that is on its way", async () => {
+		const { storage, store } = setup({ n: { name: "Newer" } });
+		const reading = store.sync();
+		store.seed({ a: { name: "A" } });
+		assert.equal(store.stored, null);
+		await reading;
+		store.seed({ a: { name: "A" } });
+		assert.deepEqual(Object.keys(store.stored!), ["n"]);
+		void storage;
+	});
+
+	test("do not replace a change made before they arrived", async () => {
+		const { storage, store } = setup();
+		const change = store.mutate(add("b", "B"));
+		await settle();
+		store.seed({ old: { name: "Old" } });
+		storage.writes[0].ok();
+		await change;
+		assert.deepEqual(Object.keys(store.stored!), ["a", "b"]);
+	});
+});

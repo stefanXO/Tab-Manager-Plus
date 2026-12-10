@@ -364,6 +364,38 @@ clips.options = {
 	},
 };
 
+// ---------------------------------------------------------------- window-order (7.1.0)
+// The header's Window order button: the menu opens, Name lists the windows A to Z (Life, Research, Work), Name again
+// turns it around, Last active puts everything back, and the button closes the menu: the end state is the start state.
+const SORT = ".icon.windowaction.sort";
+// the menu's rows by place: 1 Last active .. 6 Position on screen (its heading is the menu's first child)
+const sortRow = (n) => `.sort-menu > [role="menuitemradio"]:nth-child(${n + 1})`;
+clips["window-order"] = {
+	seed: { layout: "horizontal", theme: "light" },
+	cards: false,
+	loopFade: 0,
+	async run(rec) {
+		const { page } = rec;
+		await rec.wait(0.3);
+		await rec.fade(1, 0.2);
+		await clickAt(rec, SORT, { move: 0.5 });                     // the menu opens
+		await rec.wait(0.7);
+		await clickAt(rec, sortRow(3), { move: 0.35, fx: 0.3 });     // Name: A to Z
+		await rec.wait(0.9);
+		await rec.click(); await settle(page);                       // Name again: Z to A
+		await rec.wait(0.9);
+		await clickAt(rec, sortRow(2), { move: 0.3, fx: 0.3 });      // Order opened: the windows hold still
+		await rec.wait(0.8);
+		await clickAt(rec, sortRow(1), { move: 0.3, fx: 0.3 });      // Last active: as it was
+		await rec.wait(0.6);
+		await clickAt(rec, SORT, { move: 0.4 });                     // the menu closes
+		await rec.wait(0.3);
+		await rec.moveTo(REST, 0.4);
+		await rec.fade(0, 0.2);
+		await rec.wait(0.1);
+	},
+};
+
 const only = process.argv.slice(2);
 const names = only.length ? only : Object.keys(clips);
 const { server, origin } = await serve();
