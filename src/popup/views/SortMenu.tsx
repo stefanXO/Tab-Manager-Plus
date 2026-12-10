@@ -103,8 +103,10 @@ export function SortMenu({ order, reverse, separateMinimized, onPick, onSeparate
 						onClick={() => onPick(o)}
 					>
 						<span className="sort-menu-mark" aria-hidden="true" />
-						<span className="sort-menu-label">{WINDOW_ORDER_LABELS[o]}</span>
-						{active && <span className="sort-menu-direction">{WINDOW_ORDER_DIRECTIONS[o][reverse ? 1 : 0]}</span>}
+						<span className="sort-menu-text">
+							<span className="sort-menu-label">{WINDOW_ORDER_LABELS[o]}</span>
+							{active && <span className="sort-menu-direction">{WINDOW_ORDER_DIRECTIONS[o][reverse ? 1 : 0]}</span>}
+						</span>
 						<kbd aria-hidden="true">{i + 1}</kbd>
 					</div>
 				);

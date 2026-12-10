@@ -422,6 +422,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		browser.tabs.onActivated.removeListener(this.runSlowUpdate);
 
 		browser.windows.onFocusChanged.removeListener(this.runUpdate);
+		this.boundsEvent()?.removeListener(this.onBoundsChanged);
 		browser.windows.onCreated.removeListener(this.runUpdate);
 		browser.windows.onRemoved.removeListener(this.runUpdate);
 
@@ -1168,6 +1169,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		browser.tabs.onActivated.addListener(this.runSlowUpdate);
 
 		browser.windows.onFocusChanged.addListener(this.runUpdate);
+		// Chrome tells when a window was moved or resized (Firefox has no such event)
+		this.boundsEvent()?.addListener(this.onBoundsChanged);
 		browser.windows.onCreated.addListener(this.runUpdate);
 		browser.windows.onRemoved.addListener(this.runUpdate);
 
@@ -1881,6 +1884,15 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			this.board.error(refusedText("save the setting", err));
 		}
 	}
+	// A window was moved or resized: listed by "Position on screen" it may
+	// have a new place. The event comes many times during one drag, so the
+	// list waits for it to end; no other order reads the bounds.
+	private boundsEvent() : { addListener(fn : () => void) : void, removeListener(fn : () => void) : void } | undefined {
+		return (browser.windows as unknown as { onBoundsChanged? : { addListener(fn : () => void) : void, removeListener(fn : () => void) : void } }).onBoundsChanged;
+	}
+	private readonly onBoundsChanged = () => {
+		if (this.state.sortOrder === "position") this.runSlowUpdate();
+	}
 	// The header's window order button and its menu (./SortMenu.tsx): the same
 	// settings as the options' "Window order" rows, through the same writes
 	// (a refused save puts the stored value back and says so)
@@ -1902,8 +1914,13 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	}
 	pickSortOrder = async (order : WindowOrder) => {
 		const next = pickWindowOrder({ order: this.state.sortOrder, reverse: this.state.sortReverse }, order);
-		if (next.reverse !== this.state.sortReverse) await this.saveSort("sortReverse", next.reverse);
-		if (next.order !== this.state.sortOrder) await this.saveSort("sortOrder", next.order);
+		// Both writes start before either is waited for: a second pick that
+		// comes while the first one saves sees what the first one showed, and
+		// the first one has nothing left to write after it.
+		const writes : Promise<void>[] = [];
+		if (next.reverse !== this.state.sortReverse) writes.push(this.saveSort("sortReverse", next.reverse));
+		if (next.order !== this.state.sortOrder) writes.push(this.saveSort("sortOrder", next.order));
+		await Promise.all(writes);
 	}
 	setSeparateMinimized = (on : boolean) => this.saveSort("separateMinimized", on);
 	// `windows` in the "Window order" the settings `s` ask for
@@ -1986,9 +2003,11 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// window you work in, the one "Close current Tab" and the arrow keys mean.
 		const browserWindows = windows.filter((w) => !isOwnWindow(w, page));
 		const focusedWindow = browserWindows.find((w) => w.focused);
+		// by the worker's record, whatever "Window order" the list is in
+		const recent = focusedWindow ? [] : sortWindows(browserWindows, idList(this.live.get(S.windowAge)));
 		return {
 			windows: windows,
-			lastOpenWindow: focusedWindow ? focusedWindow.id : (browserWindows.length > 0 ? browserWindows[0].id : (windows.length > 0 ? windows[0].id : -1)),
+			lastOpenWindow: focusedWindow ? focusedWindow.id : (recent.length > 0 ? recent[0].id : (windows.length > 0 ? windows[0].id : -1)),
 			tabCount: tabCount
 		};
 	}

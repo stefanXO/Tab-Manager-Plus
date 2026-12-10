@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync, statSync, mkdirSync, existsSync } from "no
 import { join } from "node:path";
 import { work, final, ffmpeg, ffprobe, here } from "./lib.mjs";
 
-const POSTER = { look: 4.1, search: 1.45, saved: 10.05, info: 4.35, options: 5.6, keys: 5.95, popout: 11.5, "popout-firefox": 11.5 };   // seconds into the finished clip (at clips.mjs PACE 1.5)
+const POSTER = { look: 4.1, search: 1.45, saved: 10.05, info: 4.35, options: 5.6, keys: 5.95, popout: 11.5, "popout-firefox": 11.5, "window-order": 4.0 };   // seconds into the finished clip (at clips.mjs PACE 1.5)
 const SOFT = { popout: 900 * 1024, "popout-firefox": 900 * 1024 };      // clips that may go past LIMIT (not past this)
 const LIMIT = 600 * 1024;                     // per webm (400 KB before the 1.5x slower pace)
 const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(POSTER);

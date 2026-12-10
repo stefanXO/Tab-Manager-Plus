@@ -1,13 +1,14 @@
 /* The header's "Window order" menu (src/popup/views/SortMenu.tsx): opens
    under its button, the leftmost of the header's buttons, its right edge on
-   the button's right edge; in a header narrower than the menu it stays
-   inside the left edge. */
+   the button's right edge; where the header is too narrow for that (the menu
+   would leave it on the left) it moves right, as far as the header's edge. */
 .sort-menu {
 	position: absolute;
 	top: calc(var(--bar-height) - 2px);
-	right: calc(var(--bar-edge) + (var(--top-buttons) - 1) * (var(--bar-button) + var(--bar-gap)));
-	width: 17rem;
-	max-width: calc(100vw - 2 * var(--bar-edge));
+	--sort-menu-width: 17rem;
+	right: max(var(--bar-edge), min(calc(var(--bar-edge) + (var(--top-buttons) - 1) * (var(--bar-button) + var(--bar-gap))), calc(100% - var(--sort-menu-width) - var(--bar-edge))));
+	width: var(--sort-menu-width);
+	max-width: calc(100% - 2 * var(--bar-edge));
 	max-height: calc(100vh - var(--bar-height) - var(--bar-edge));
 	overflow-y: auto;
 	box-sizing: border-box;
@@ -22,10 +23,6 @@
 	text-align: left;
 	user-select: none;
 	outline: none;
-}
-/* a header too narrow for the menu at its button: from the right edge */
-:where(.upto-313) .sort-menu {
-	right: var(--bar-edge);
 }
 .sort-menu-head {
 	padding: 0.3rem 0.75rem 0.35rem;
@@ -61,14 +58,30 @@
 .sort-menu-row.active .sort-menu-mark {
 	background: radial-gradient(circle, var(--key-cursor) 0 0.2rem, transparent 0.22rem);
 }
-.sort-menu-label {
+/* an order's name and, for the active one, its direction: side by side
+   while both fit on the line, else the direction goes under the name */
+.sort-menu-text {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	column-gap: 0.45rem;
+}
+.sort-menu-check .sort-menu-label {
 	flex: 1;
 	min-width: 0;
 }
 .sort-menu-direction {
-	flex: none;
 	font-size: 0.7rem;
+	white-space: nowrap;
 	color: var(--key-cursor);
+}
+/* a narrow popup: always under the name, and smaller */
+:where(.upto-313) .sort-menu-direction {
+	flex-basis: 100%;
+	font-size: 0.62rem;
 }
 .sort-menu kbd {
 	flex: none;

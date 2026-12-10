@@ -140,14 +140,20 @@
 }
 
 /* The popup's header has six buttons (the pop-out button is the sixth), each
-   --bar-button wide: they need about 225px. Narrower than 200px (Chrome shows
-   an 800px popup 160px wide at 500% zoom) the leftmost would be cut off at
-   the left edge. Donate makes way there and the window order button takes
-   its place; Rate, the theme, pop-out and the options stay. (A header with
-   five buttons fits.) */
-:where(.upto-199) .window.top.has-popout .donate.icon {
+   --bar-button wide: they need about 210px, five about 176px, four about
+   142px. A popup shown narrower than that (Chrome shows an 800px popup 200px
+   wide at 400% zoom, 160px at 500%) would cut the leftmost button off at the
+   left edge. Up to 313px Donate makes way; up to 199px Rate too. Window
+   order, the theme, pop-out and the options stay. With Donate and Rate
+   turned off in the options the four that are left always fit. (#root: the
+   count has to win over actions.css, where it is set per case.) */
+:where(.upto-313) .window.top.has-popout .donate.icon,
+:where(.upto-199) .window.top.has-popout .rate.icon {
 	display: none;
 }
-:where(.upto-199) .window.top.has-popout {
+:where(.upto-313) #root:not(.no-supportLinks) .window.top.has-popout {
 	--top-buttons: 5;
+}
+:where(.upto-199) #root:not(.no-supportLinks) .window.top.has-popout {
+	--top-buttons: 4;
 }
