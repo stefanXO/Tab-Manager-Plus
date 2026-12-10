@@ -1214,7 +1214,13 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			} else {
 				this.savedWrites.seed(tidyStored<ISavedSession>(saved));
 				const copy = this.savedWrites.stored;
-				if (copy && !this.unmounted) this.showSessions(copy);
+				if (copy && !this.unmounted) {
+					this.showSessions(copy);
+					// in the state before the search typed while booting
+					// (below) looks through them: a setState made here is
+					// not there yet on the next line
+					await new Promise<void>((resolve) => this.setState({}, resolve));
+				}
 			}
 		} else {
 			await this.sessionSync();

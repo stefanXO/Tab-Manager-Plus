@@ -866,12 +866,23 @@ export function tabsKey(tabs: NameTab[]): string {
 	return tabs.map((t) => t.pendingUrl || t.url || "").join("\n");
 }
 
+// The name a window card shows when it does not make one up from the tabs:
+// the name the user gave the window, else the window's own title. Chrome
+// windows have no title; Firefox gives every window one (the active tab's,
+// behind the name as the title preface). One rule for the first render, a
+// refresh of the tabs and a name or color that changed: with the title first
+// in two of the three, a named Firefox window read "Work - Inbox" when the
+// popup opened and "Work" after the next name or color change.
+export function givenName(title: string | undefined, given: string | undefined): string {
+	return given || title || "";
+}
+
 // What a window card starts with (views/Window.tsx), so its first render is
-// the final one: the window's own title or the name the user gave it, else
-// the automatic name. `tabsKey` stays unset while a tab is loading (it has
-// no final address yet), so the automatic name is made again once it settled.
+// the final one: givenName, else the automatic name. `tabsKey` stays unset
+// while a tab is loading (it has no final address yet), so the automatic
+// name is made again once it settled.
 export function firstName(title: string | undefined, given: string | undefined, tabs: (NameTab & { status?: string })[]): { name: string, auto_name: string, tabsKey: string } {
-	const name = title || given || "";
+	const name = givenName(title, given);
 	if (name) return { name, auto_name: "", tabsKey: "" };
 	const key = tabsKey(tabs);
 	if (!key) return { name: "", auto_name: "", tabsKey: "" };

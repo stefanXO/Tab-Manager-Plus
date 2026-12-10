@@ -8,7 +8,7 @@ import {maybePluralize, timeAgo} from "@helpers/utils";
 import * as browser from 'webextension-polyfill';
 import {IWindow, IWindowState, ISavedSession} from '@types';
 import {ManagerContext, ITabManagerActions} from '../context';
-import {windowName, compactName, tabsKey, firstName} from '../windowName';
+import {windowName, compactName, tabsKey, firstName, givenName} from '../windowName';
 import {sendAndWait} from '../messaging';
 import {refusedText} from '../notices';
 import {buildSavedWindow, newSessionId} from '@helpers/sessions';
@@ -95,9 +95,9 @@ export class Window extends React.Component<IWindow, IWindowState> {
 	// colour and name as the manager has them from storage
 	checkSettings = () => {
 		const color = this.props.color || "default";
-		const name = this.props.name || "";
+		const name = givenName(this.props.window.title, this.props.name);
 		if (color !== this.state.color) this.setState({ color: color });
-		// an empty name means "no custom name": fall back to the auto title.
+		// an empty name means "no custom name" (and no window title): fall back to the auto title.
 		// Then the manager renders once more: an open hover card took this
 		// window's name (shownName) in the render that brought the new
 		// prop, before it was copied into the state here.
@@ -111,12 +111,7 @@ export class Window extends React.Component<IWindow, IWindowState> {
 		let tabs = this.props.tabs;
 		this.setState({ hidden: this.hidesAll() });
 
-		let name : string;
-		if (!!this.props.window.title) {
-			name = this.props.window.title;
-		} else {
-			name = this.props.name || "";
-		}
+		const name = givenName(this.props.window.title, this.props.name);
 
 		if (!!name) {
 			if (name !== this.state.name) {

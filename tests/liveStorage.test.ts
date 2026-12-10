@@ -13,7 +13,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { LiveStorage, idMap, idList } from "../src/popup/liveStorage.ts";
-import { firstName } from "../src/popup/windowName.ts";
+import { firstName, givenName } from "../src/popup/windowName.ts";
 
 const KEYS = ["windowAge", "windowLastActive", "windowNames", "windowColors", "sessions"] as const;
 type Key = typeof KEYS[number];
@@ -235,8 +235,30 @@ describe("a window card's first render is its final one", () => {
 		assert.deepEqual(firstName(undefined, "Work", tabs), { name: "Work", auto_name: "", tabsKey: "" });
 	});
 
-	test("the window's own title goes first", () => {
-		assert.equal(firstName("Title", "Work", tabs).name, "Title");
+	// Firefox gives every window a title; the card of a named window read
+	// "Work - Inbox" at opening and "Work" after the next name or color
+	// change, as the title went first in the first render only
+	test("the name the user gave goes before the window's own title (Firefox), in every step alike", () => {
+		assert.equal(firstName("Work - Inbox", "Work", tabs).name, "Work");
+		assert.equal(givenName("Work - Inbox", "Work"), "Work");
+	});
+
+	test("a window without a name shows its title when it has one (Firefox), also after a color change", () => {
+		assert.deepEqual(firstName("Inbox", "", tabs), { name: "Inbox", auto_name: "", tabsKey: "" });
+		assert.equal(givenName("Inbox", ""), "Inbox");
+		assert.equal(givenName("Inbox", undefined), "Inbox");
+	});
+
+	test("no name and no title (Chrome): none, the automatic name is used", () => {
+		assert.equal(givenName(undefined, ""), "");
+		assert.equal(givenName("", undefined), "");
+	});
+
+	test("the card applies one rule in its first render, a tab refresh and a name or color change", () => {
+		const text = readFileSync(new URL("../src/popup/views/Window.tsx", import.meta.url), "utf8");
+		assert.equal((text.match(/givenName\(this\.props\.window\.title, this\.props\.name\)/g) || []).length, 2, "checkSettings and update()");
+		assert.ok(/firstName\(props\.window\.title, props\.name, props\.tabs\)/.test(text), "the constructor");
+		assert.ok(!/name = this\.props\.window\.title;/.test(text) && !/const name = this\.props\.name \|\| "";/.test(text), "no second rule");
 	});
 
 	test("no name: the automatic one, from the tabs", () => {
@@ -277,6 +299,18 @@ describe("opening the popup does not read per window", () => {
 		const from = text.indexOf("\tcheckSettings = () => {");
 		const body = text.slice(from, text.indexOf("\n\t}\n", from));
 		assert.ok(from > 0 && /setState\(\{ name: name \}, \(\) => \{[^}]*this\.context\.rerender\(\);/s.test(body), "rerender after the name is in the state");
+	});
+
+	// A search typed while the popup boots is handed over at the end of
+	// mounting and looks through the saved windows in the state. They came
+	// with the boot read and are put in the state right before: that
+	// setState has to be in (awaited) first, or the search finds none of them.
+	test("the saved windows are in the state before the search typed while booting runs", () => {
+		const text = src("views/TabManager.tsx");
+		const shown = text.indexOf("this.showSessions(copy);");
+		const keys = text.indexOf("window.takeEarlyKeys ?");
+		assert.ok(shown > 0 && keys > shown, "order");
+		assert.ok(/await new Promise<void>\(\(resolve\) => this\.setState\(\{\}, resolve\)\);/.test(text.slice(shown, keys)), "the commit is awaited");
 	});
 
 	test("a refresh of the list asks for the windows and reads no storage", () => {
