@@ -1,5 +1,5 @@
 // node tools/clips/render.mjs [--list] [--no-build] [clip names...]
-// Builds the popup from the working folder, records the clips, encodes out/final/ (no names = all eight).
+// Builds the popup from the working folder, records the clips, encodes out/final/ (no names = all nine).
 // Needs Chrome (CHROME_PATH overrides), ffmpeg (on PATH, or FFMPEG=<path>) and puppeteer-core from the repo's node_modules.
 import { execFileSync } from "node:child_process";
 import { join, dirname } from "node:path";
@@ -14,6 +14,7 @@ const CLIPS = {
 	options: "Donate / Rate switch, Export / Import Settings, keyboard shortcuts list",
 	keys: "the keyboard cursor: arrows, Space, Shift+arrows, Ctrl+arrows in a search, Enter switches, Tab, Esc",
 	popout: "7.1.0: browser corner on a desktop, the pop-out button, the popup becomes a window of its own that is dragged out and resized far past the popup, tab click keeps it open",
+	"window-order": "7.1.0: the header's Window order button, its menu: Name (A to Z), Name again (Z to A), Order opened, Last active",
 	"popout-firefox": "the same clip with a Firefox look: pill tabs, panel popup, slim address row in the pop-out window (Firefox build of the popup)",
 };
 const args = process.argv.slice(2);

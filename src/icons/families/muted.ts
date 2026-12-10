@@ -406,6 +406,12 @@ export const family : IconFamily = {
 			...win(1.5, 3.5, 13, 9, 2.5, "steel"),
 			line("M3.6 9.3H12.4M5.3 7.6L3.6 9.3L5.3 11M10.7 7.6L12.4 9.3L10.7 11", "blue-soft-dark", 1.3),
 		] },
+		"sort": { parts: [
+			// the window order: rows from long to short, and the arrow they are listed along
+			line("M1.5 3.5H9M1.5 8H7M1.5 12.5H5", "blue-soft", 2),
+			line("M12 2.6V13M9.6 10.7L12 13.1L14.4 10.7", "ink", 2.4),
+			line("M12 2.6V13M9.6 10.7L12 13.1L14.4 10.7", "blue-soft", 1.2),
+		] },
 		"popup-height": { parts: [
 			...win(3.5, 1.5, 9, 13, 2.5, "steel"),
 			line("M8 5.8V12.6M6.3 7.5L8 5.8L9.7 7.5M6.3 10.9L8 12.6L9.7 10.9", "blue-soft-dark", 1.3),
