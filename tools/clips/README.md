@@ -1,6 +1,6 @@
 # 7.0.0 update page clips (2026-10-08)
 
-Eight short silent looping clips of the real Tab Manager Plus popup: six for the 7.0.0 changelog (`features/7.0.0/`), two (`popout`, `popout-firefox`) for 7.1.0 (`features/7.1.0/`).
+Nine short silent looping clips of the real Tab Manager Plus popup: six for the 7.0.0 changelog (`features/7.0.0/`), three (`popout`, `popout-firefox`, `window-order`) for 7.1.0 (`features/7.1.0/`).
 The popup is bundled from the **working folder** (`src/`, `css/`, `popup.html`, uncommitted work included) against a
 fake browser, driven in its own headless Chrome (never the maintainer's browser, no port 9222, no real profile) with real
 mouse, keyboard and CDP drag events, and a drawn cursor with the v4 click ripple. Nothing in the repo outside this folder is read
@@ -35,6 +35,7 @@ the 600 KB webm budget needed it), no audio, light theme unless noted. In `out/f
 | `keys` | 14.9 | the keyboard cursor, no mouse, Block view: Right x2 (the ring walks), Space ("Selected 1 tab"), Right x2, Space (2 selected), Shift+Right x2 (4 selected), Esc; `git` typed, Ctrl+Right x2 (the ring walks the matches, the text stays), Esc; Left (wraps to the last Research tab), Enter (switches to it: Research becomes the current window, its outline moves); Tab x2 (the header, then the focus ring on the Work window's star), Esc. Each key shown as a key cap bottom right |
 | `popout` | 13.7 | 7.1.0, on a composed stage: the top right corner of a neutral browser window on a desktop, the real popup (List view, scale 0.8) under our toolbar icon; hover on the pop-out button (help card), click; the popup closes and a window of its own (title bar, shadow) opens in its place; its title bar is dragged along a curve out over the desktop; its bottom left corner is pulled out to a window far larger than the popup (the page reflows live, more of the list shows); a click on a Work tab keeps the window open, the ACTIVE badge moves and the browser's tab strip behind follows; dissolves back |
 | `popout-firefox` | 13.7 | the same story with a Firefox look (`stage.html?browser=firefox`, the Firefox build of the popup in `app/ff/`): pill tabs, back / forward / reload, a centred address field, puzzle button, our icon, the menu button; the popup as a rounded panel; the pop-out window with Firefox's slim address row ("Extension (Tab Manager Plus)" and a greyed moz-extension address) |
+| `window-order` | 10.9 | 7.1.0, Rows view: the header's Window order button opens its menu; Name (the cards go to Life, Research, Work), Name again (Z to A), Order opened, Last active; the button closes the menu. Ends in the state it starts in |
 
 ## Pace
 

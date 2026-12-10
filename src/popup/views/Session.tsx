@@ -26,6 +26,7 @@ import {savedLabel, savedHover} from "../savedUpdated";
 import {tabShow} from "../selectedShown";
 import {actionHelp} from "../actionHelp";
 import {ACTION_BUTTON} from "../buttonKeys";
+import {cardClickEventActs} from "../cardClick";
 
 interface ISessionState {
 	// this card is being dragged (it fades)
@@ -191,7 +192,7 @@ export class Session extends React.Component<ISession, ISessionState> {
 						(this.state.dropMarker ? " drop-" + this.state.dropMarker : "") +
 						(this.state.dropTarget ? " drop-target" : "")
 					}
-					onClick={this.windowClick}
+					onClick={this.cardClick}
 					draggable={true}
 					onMouseDown={this.mouseDown}
 					onDragStart={this.dragStart}
@@ -335,6 +336,16 @@ export class Session extends React.Component<ISession, ISessionState> {
 	}
 	windowTabClick = async (e : React.MouseEvent<HTMLDivElement>) => {
 		e.stopPropagation();
+	}
+	// A click on the card itself (the Restore icon goes to windowClick): one that
+	// slipped off a saved tab, or any while tabs are being selected, restores
+	// nothing and leaves the popup open (../cardClick.ts), as on an open window
+	cardClick = async (e : React.MouseEvent<HTMLDivElement>) => {
+		if (!cardClickEventActs(e, this.props.selection.size)) {
+			e.stopPropagation();
+			return;
+		}
+		await this.restoreSession(e, null);
 	}
 	windowClick = async (e : React.MouseEvent<HTMLDivElement>) => {
 		await this.restoreSession(e, null);

@@ -7,7 +7,7 @@ import {isPopoutSearch, isPopoutUrl, pickPopout, popupAsked} from "@helpers/popo
 import {watchPopoutBounds} from "./popoutBounds";
 import {applyTheme, readTheme} from "@helpers/theme";
 import {trackWidthClasses} from "@helpers/widthClasses";
-import {fetchBootData} from "./boot";
+import {fetchBootData, startLive} from "./boot";
 import * as browser from 'webextension-polyfill';
 import {TabManager} from '@views';
 import * as React from 'react';
@@ -92,6 +92,9 @@ function sizePage() {
 	document.body.style.width = "100%";
 }
 
+// the storage values the popup follows, listening from before the boot read (./boot.ts)
+const live = startLive();
+
 // set while a boot runs or once it succeeded; a failed boot clears it and retries
 let booting = false;
 let attempts = 0;
@@ -110,10 +113,11 @@ async function loadApp() {
 
 		// 2. everything the first render needs, in parallel: the own-tab check
 		//    (a Tab Manager tab already open means the popup closes instead),
-		//    settings, windows, their order and last-active times
+		//    settings, windows, their order, last-active times, names and
+		//    colors, and the saved windows
 		const [own, boot] = await Promise.all([
 			window.inPopup ? switchToOwnTab() : Promise.resolve(false),
-			migrated.then(() => fetchBootData(window.extensionVersion))
+			migrated.then(() => fetchBootData(window.extensionVersion, live))
 		]);
 		if (own) {
 			window.close();

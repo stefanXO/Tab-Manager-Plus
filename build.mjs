@@ -32,11 +32,12 @@
 // npm scripts: build (prod), build:dev, watch, watch:dev, and :firefox variants.
 
 import * as esbuild from 'esbuild'
-import { readFileSync, writeFileSync, rmSync, mkdirSync, cpSync, existsSync, statSync, watch as watchPath } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, cpSync, existsSync, statSync, watch as watchPath } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { firefoxManifest } from './scripts/manifest.mjs'
 import { cssOptions } from './scripts/css.mjs'
 import { workerOptions, appOptions, stampWorkerOutputs } from './scripts/bundle.mjs'
+import { emptyOutputDir, removeFromOutputDir } from './scripts/outputDir.mjs'
 
 const args = new Set(process.argv.slice(2))
 const watch = args.has('--watch')
@@ -145,11 +146,20 @@ if (devtools && browser === 'firefox') console.log('--devtools only applies to C
 if (devtools && !dev) console.log('--devtools only applies to a development build, ignoring it')
 
 // esbuild never deletes old output, and a stale manifest or image would ship
-// with the next package, so the folder starts empty every time
-rmSync(outDir, { recursive: true, force: true })
-mkdirSync(outDir, { recursive: true })
-copyStatic()
+// with the next package, so the folder starts empty every time. The folder
+// itself stays: on Windows another program often holds it open (a file sync
+// client, or the browser the unpacked extension is loaded in), and removing
+// it then fails with EPERM. Its contents go, with retries for a file that is
+// still held for a moment, and only after scripts/outputDir.mjs has made sure
+// the folder is this repository's build/<browser>.
+try {
+	emptyOutputDir(browser, outDir)
+} catch (error) {
+	fail(error.message)
+}
+// the manifest first: it is what the next clean knows the folder by
 writeManifest()
+copyStatic()
 
 if (watch) {
 	// the worker's context rewrites the worker on every build; when its version
@@ -210,7 +220,7 @@ if (watch) {
 					copy(path)
 					console.log(`copied ${path} -> ${join(outDir, path)}`)
 				} else {
-					rmSync(join(outDir, path), { recursive: true, force: true })
+					removeFromOutputDir(browser, outDir, path)
 					console.log(`removed ${join(outDir, path)}`)
 				}
 			} catch (error) {

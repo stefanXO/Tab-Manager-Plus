@@ -3,23 +3,18 @@
 import type * as browser from 'webextension-polyfill';
 // .ts on purpose: Node runs these pure helpers directly in the tests
 import {stringHashcode} from "./utils.ts";
+import {orderWindows} from "./windowOrder.ts";
+import type {WindowSort} from "./windowOrder.ts";
 
-// Sorts windows the way the popup lists them: most recently active first
-// (the worker's windowAge order), minimized ones last. A window the order
-// does not know yet (indexOf -1) sorts first on purpose: it was just created,
+// Sorts windows the way the popup lists them. Without `by`: most recently
+// active first (the worker's windowAge order), minimized ones last. A window
+// the order does not know yet sorts first on purpose: it was just created,
 // which makes it the most recent one; the worker adds it to windowAge a
-// moment later. Shared by the boot fetch and every later refresh, so both
-// agree on the order.
-export function sortWindows(windows : browser.Windows.Window[], windowAge : number[]) : browser.Windows.Window[] {
-	return windows.slice().sort(function (a, b) {
-		const aSort = windowAge.indexOf(a.id);
-		const bSort = windowAge.indexOf(b.id);
-		if (a.state === "minimized" && b.state !== "minimized") return 1;
-		if (b.state === "minimized" && a.state !== "minimized") return -1;
-		if (aSort < bSort) return -1;
-		if (aSort > bSort) return 1;
-		return 0;
-	});
+// moment later. `by` is the "Window order" setting (./windowOrder.ts), with
+// the windows' names and colors for the orders that go by them. Shared by
+// the boot fetch and every later refresh, so both agree on the order.
+export function sortWindows(windows : browser.Windows.Window[], windowAge : number[], by? : Partial<Omit<WindowSort, "windowAge">>) : browser.Windows.Window[] {
+	return orderWindows(windows, { order: "age", reverse: false, minimizedLast: true, ...by, windowAge });
 }
 
 // The 32-bit hash that versions before 7.1.0 stored as a window's identity:

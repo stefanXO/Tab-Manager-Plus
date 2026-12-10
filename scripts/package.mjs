@@ -20,11 +20,12 @@
 // The .crx is signed with the key from $CRX_KEY, else key.pem, else key.pem.bak.
 // No key is ever generated: a new key would give the extension a new id.
 
-import { copyFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { copyFileSync, createReadStream, createWriteStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { execFileSync } from "node:child_process";
 import yazl from "yazl";
 import crx3 from "crx3";
+import { emptyOutputDir } from "./outputDir.mjs";
 
 const NAME = "tab-manager-plus";
 const OUT = "release";
@@ -85,8 +86,13 @@ async function main() {
 		process.exit(1);
 	}
 
-	rmSync(OUT, { recursive: true, force: true });
-	mkdirSync(OUT);
+	// old packages go; scripts/outputDir.mjs refuses a release/ that is not this repository's or holds anything else
+	try {
+		emptyOutputDir("release", OUT);
+	} catch (error) {
+		console.error(error.message);
+		process.exit(1);
+	}
 	const base = join(OUT, `${NAME}-${version}`);
 
 	await writeZip(build("firefox"), `${base}.firefox.zip`);

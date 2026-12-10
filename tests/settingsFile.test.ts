@@ -19,12 +19,21 @@ const DEFAULTS = {
 	layout: "blocks", tabLimit: 0, tabWidth: 800, tabHeight: 600, animations: true, windowTitles: true,
 	tabactions: true, badge: true, openInOwnTab: false, compact: false, theme: "system", sessionsFeature: true,
 	hideWindows: false, supportLinks: true, showMonitors: "unset", "filter-tabs": false, tabCard: true, windowCard: true, hideOwnWindow: true, openInOwnWindow: false,
+	sortOrder: "age", sortReverse: false, separateMinimized: true,
 };
 const meta = { extension: "7.0.0", exported: new Date(Date.UTC(2030, 0, 2, 3, 4, 5)) };
 const env = (over : Partial<SettingsEnv> = {}) : SettingsEnv => ({ defaults: DEFAULTS, current: { ...DEFAULTS }, firefox: false, systemDisplay: true, ...over });
 const file = (settings : unknown) => ({ format: "tab-manager-plus-export", version: 1, kind: "settings", settings });
 
 describe("the rules and SETTING_DEFAULTS", () => {
+	test("window order: one of the six orders, its two switches true or false", () => {
+		for (const order of ["age", "opened", "name", "color", "tabs", "position"]) assert.equal(settingProblem("sortOrder", order, DEFAULTS), undefined);
+		// the 5.3.0 prototype's orders that were not kept, and the #266 patch's names
+		for (const bad of ["fixed", "size", "id", "lastAccessed", ""]) assert.match(settingProblem("sortOrder", bad, DEFAULTS)!, /^not one of age, /);
+		assert.equal(settingProblem("sortReverse", true, DEFAULTS), undefined);
+		assert.equal(settingProblem("separateMinimized", false, DEFAULTS), undefined);
+		assert.match(settingProblem("sortReverse", "yes", DEFAULTS)!, /true or false/);
+	});
 	test("one rule per default, with a label", () => {
 		assert.deepEqual(Object.keys(SETTING_RULES).sort(), Object.keys(DEFAULTS).sort());
 		for (const rule of Object.values(SETTING_RULES)) assert.ok(rule.label);

@@ -22,7 +22,11 @@ shows the median of the others). Per open, over its first 3 seconds:
 | from | metric |
 |---|---|
 | browser-wide trace | first contentful paint; layouts, **full layouts** (ones that redo 90%+ of the page), style recalcs, their time; long tasks; main-thread busy time; the service worker's busy time |
-| probe | React commits (render passes); time to the full list; extension API calls by name (storage reads and writes, messages, tabs/windows queries); resize events; frames and slow frames in the first second |
+| probe | React commits (render passes); time to the full list; extension API calls by name (storage reads and writes, messages, tabs/windows queries); storage reads by the keys they ask for; resize events; frames and slow frames in the first second |
+
+`--json` also holds, for every open, each call with its time (`callLog`) and the tab, window and
+storage events that reached the page (`events`): what read which key when, and whether an event or
+the popup itself made the list ask for the windows again.
 
 Times depend on the machine; the gate uses counts only, which are the same on a fast and a slow
 machine for the same build and fixture. `budget.json` holds the caps and the measured values.
@@ -64,3 +68,30 @@ List view):
 | long tasks | 6 | 1 |
 | frames in the first second | 27 | 58 |
 | worst frame | 217 ms | 33 ms |
+
+## Reads per open
+
+Every window card used to read its name and color from storage when it mounted (three reads per
+window), and the list was refreshed three more times while the popup opened, each time with the
+windows query and two more reads. Now the boot reads everything the first frame shows in one go
+and follows `storage.onChanged` from there (`src/popup/liveStorage.ts`), and the cards get their
+name and color as props. `storageReads` and `tabsWindowsCalls` in `budget.json` catch a comeback;
+`tests/liveStorage.test.ts` keeps storage reads out of the cards.
+
+Numbers of 2026-12-10 (MacBook Pro M4 Max, Chrome 158.0.8127.108 headless, median of 8 warm opens,
+`--profile` on a real profile: 34 windows, 218 tabs, 23 saved windows with 315 tabs, List view,
+popup 550 px wide; other test sessions were running on the machine, load average 3.5 to 4):
+
+| per open | before | after |
+|---|---|---|
+| storage reads | 117 | 3 |
+| `windows.getAll` | 4 | 1 |
+| extension API calls | 135 | 15 |
+| render passes | 9 | 7 |
+| full list shown | 186 ms | 166 ms |
+| first contentful paint | 133 ms | 135 ms |
+| main thread busy | 592 ms | 614 ms |
+
+The counts are the gain. The times are the same within what one run differs from the next on that
+machine (the full list came at 165 to 203 ms on the unchanged build across five runs of the
+harness): the reads were answered while the popup was busy rendering anyway.

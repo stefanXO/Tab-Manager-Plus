@@ -56,6 +56,13 @@ export class SavedWrites<T> {
 		return this.copy;
 	}
 
+	// What storage held when the popup read everything it opens with at once
+	// (boot.ts): the copy to start from, so opening needs no read of its own.
+	// Only before the first read or write here.
+	seed(values : Stored<T>) {
+		if (this.copy === null && this.reads === 0 && this.writes === 0) this.copy = values;
+	}
+
 	// whether a write started here is on its way
 	get writing() : boolean {
 		return this.busy > 0;

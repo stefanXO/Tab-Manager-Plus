@@ -71,7 +71,7 @@ describe("documentation.html", () => {
 	test("every key cap is a key the popup uses", () => {
 		// the caps the page may draw; the arrows and the comma by their names
 		const NAMES : Record<string, string> = { "←": "Left", "→": "Right", "↑": "Up", "↓": "Down", ",": "Comma" };
-		const ALLOWED = ["Alt", "Shift", "Ctrl", "M", ",", "Enter", "Esc", "Del", "Backspace", "Space", "Tab", "Z", "⌘", "⌫", "←", "→", "↑", "↓"];
+		const ALLOWED = ["Alt", "Shift", "Ctrl", "M", ",", "Enter", "Esc", "Del", "Backspace", "Space", "Tab", "Z", "1", "6", "⌘", "⌫", "←", "→", "↑", "↓"];
 		const caps = [...html.matchAll(/<kbd>([^<]*)<\/kbd>/g)].map((m) => decode(m[1]));
 		assert.ok(caps.length > 10);
 		for (const cap of caps) assert.ok(ALLOWED.includes(cap), `unknown key cap: ${cap}`);

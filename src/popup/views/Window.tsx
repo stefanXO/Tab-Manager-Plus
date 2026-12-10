@@ -1,6 +1,5 @@
 "use strict";
 
-import {getLocalStorageMap} from "@helpers/storage";
 import {Tab} from "@views";
 import * as S from "@strings";
 import {LAYOUT, isBlockLayout} from "@helpers/settings";
@@ -9,7 +8,7 @@ import {maybePluralize, timeAgo} from "@helpers/utils";
 import * as browser from 'webextension-polyfill';
 import {IWindow, IWindowState, ISavedSession} from '@types';
 import {ManagerContext, ITabManagerActions} from '../context';
-import {windowName, compactName, tabsKey} from '../windowName';
+import {windowName, compactName, tabsKey, firstName} from '../windowName';
 import {sendAndWait} from '../messaging';
 import {refusedText} from '../notices';
 import {buildSavedWindow, newSessionId} from '@helpers/sessions';
@@ -22,6 +21,7 @@ import {tabShow, isHiddenTab, hidesWholeWindow} from '../selectedShown';
 import {tabDropBefore} from '../tabDropSide';
 import {actionHelp} from '../actionHelp';
 import {ACTION_BUTTON} from '../buttonKeys';
+import {cardClickEventActs} from '../cardClick';
 
 export class Window extends React.Component<IWindow, IWindowState> {
 	static contextType = ManagerContext;
@@ -31,19 +31,20 @@ export class Window extends React.Component<IWindow, IWindowState> {
 	constructor(props : IWindow) {
 		super(props);
 
+		// complete from the first render: the name and color come with the
+		// props, so the card does not change once it is on screen
 		this.state = {
-			color: "default",
-			name: "",
-			auto_name: "",
-			tabsKey: "",
-			hidden: false,
+			color: props.color || "default",
+			// name, auto_name, tabsKey: as update() leaves them
+			...firstName(props.window.title, props.name, props.tabs),
+			hidden: hidesWholeWindow(props.tabs.map((tab) => tab.id), props.hiddenTabs, props.filterTabs, props.selection),
 			dropTarget: false,
 			tabrefs: new Map<number, React.RefObject<Tab>>()
 		};
 
 	}
 
-	async componentDidMount() {
+	componentDidMount() {
 		// a drop or the end of a drag anywhere in the page ends the highlight;
 		// capturing, as a drop on a tab is stopped there (Tab.drop). DRAG_DONE
 		// covers a dragged tile that left the page before the drag ended.
@@ -51,8 +52,6 @@ export class Window extends React.Component<IWindow, IWindowState> {
 		document.addEventListener("dragend", this.dropTargetOff, true);
 		document.addEventListener(DRAG_DONE, this.dropTargetOff);
 		this.tabsSignature = this.signature(this.props.tabs);
-		await this.checkSettings();
-		await this.update();
 	}
 
 	componentWillUnmount() {
@@ -87,21 +86,25 @@ export class Window extends React.Component<IWindow, IWindowState> {
 			this.tabsSignature = sig;
 			await this.update();
 		}
+		// named or colored: here, in another Tab Manager Plus page, or by the
+		// worker (a restored window gets its name back only after the window
+		// and its tabs exist)
+		if (prevProps.name !== this.props.name || prevProps.color !== this.props.color) this.checkSettings();
 	}
 
-	// colour and name from storage; also the answer to refresh_windows, which
-	// the worker sends after it named or coloured a window (a restored session
-	// gets its name only after the window and its tabs exist)
-	checkSettings = async () => {
-		const [colors, names] = await Promise.all([
-			getLocalStorageMap<number, string>(S.windowColors),
-			getLocalStorageMap<number, string>(S.windowNames)
-		]);
-		const color = colors.get(this.props.window.id) || "default";
-		const name = names.get(this.props.window.id) || "";
+	// colour and name as the manager has them from storage
+	checkSettings = () => {
+		const color = this.props.color || "default";
+		const name = this.props.name || "";
 		if (color !== this.state.color) this.setState({ color: color });
-		// an empty name means "no custom name": fall back to the auto title
-		if (name !== this.state.name) this.setState({ name: name }, () => { if (!name) this.update(); });
+		// an empty name means "no custom name": fall back to the auto title.
+		// Then the manager renders once more: an open hover card took this
+		// window's name (shownName) in the render that brought the new
+		// prop, before it was copied into the state here.
+		if (name !== this.state.name) this.setState({ name: name }, () => {
+			if (!name) this.update();
+			this.context.rerender();
+		});
 	}
 
 	async update() {
@@ -112,8 +115,7 @@ export class Window extends React.Component<IWindow, IWindowState> {
 		if (!!this.props.window.title) {
 			name = this.props.window.title;
 		} else {
-			let names : Map<number, string> = await getLocalStorageMap<number, string>(S.windowNames);
-			name = names.get(this.props.window.id) || "";
+			name = this.props.name || "";
 		}
 
 		if (!!name) {
@@ -460,6 +462,9 @@ export class Window extends React.Component<IWindow, IWindowState> {
 	}
 	windowClick = async (e) => {
 		this.stopProp(e);
+		// a click that slipped off a tab, or any click on the card while tabs are
+		// being selected, does not focus the window and close the popup (../cardClick.ts)
+		if (!cardClickEventActs(e, this.props.selection.size)) return false;
 
 		let windowId = this.props.window.id;
 
