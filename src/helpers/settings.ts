@@ -89,7 +89,20 @@ const LEGACY_DARK = "dark";
 // version). Writing every key from a snapshot would overwrite whatever the
 // worker changed in the meantime: window names, colors, the window order.
 export async function readSettings(version : string) : Promise<Settings> {
-	const { [LEGACY_DARK]: legacyDark, version: storedVersion, ...stored } = await browser.storage.local.get([...Object.keys(SETTING_DEFAULTS), LEGACY_DARK, "version"]);
+	return settingsFromStored(version, await browser.storage.local.get(SETTING_READ_KEYS));
+}
+
+// the keys readSettings asks storage for
+export const SETTING_READ_KEYS : string[] = [...Object.keys(SETTING_DEFAULTS), LEGACY_DARK, "version"];
+
+// readSettings from the answer of a read the caller made: `all` holds
+// SETTING_READ_KEYS as stored, and whatever else was read along (the popup's
+// boot read asks for everything at once, popup/boot.ts).
+export async function settingsFromStored(version : string, all : Record<string, unknown>) : Promise<Settings> {
+	const legacyDark = all[LEGACY_DARK];
+	const storedVersion = all.version;
+	const stored : Record<string, any> = {};
+	for (const key of Object.keys(SETTING_DEFAULTS)) if (key in all) stored[key] = all[key];
 	const missing : Record<string, unknown> = { version: version };
 	// the first run after 6.x: its written sessionsFeature false is switched
 	// on when no saved window is stored (./sessionsUpgrade.ts)

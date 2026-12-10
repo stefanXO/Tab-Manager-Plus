@@ -33,6 +33,10 @@ export interface ITabManagerState {
 
 	windows: browser.Windows.Window[],
 	lastActive: Map<number, number>,
+	// the names and colors the user gave open windows, by window id: as
+	// storage has them (popup/liveStorage.ts), replaced, never changed in place
+	windowNames: Map<number, string>,
+	windowColors: Map<number, string>,
 	sessions: ISavedSession[],
 	selection: Set<number>,
 	hiddenTabs: Set<number>,

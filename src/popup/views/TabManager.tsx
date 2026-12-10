@@ -1,5 +1,7 @@
 import {getLocalStorage, setLocalStorage, getLocalStorageMap} from "@helpers/storage";
-import {readSettings, writeBootCache, SETTING_DEFAULTS, Settings, Layout, LAYOUT, getSetting, saveSetting} from "@helpers/settings";
+import {LiveStorage, LiveMark, idMap, idList} from "../liveStorage";
+import {LIVE_KEYS, LiveKey} from "../boot";
+import {readSettings, writeBootCache, SETTING_DEFAULTS, Settings, Layout, LAYOUT, saveSetting} from "@helpers/settings";
 import {sortWindows} from "@helpers/windows";
 import {groupSelection, buildSavedWindow, newSessionId, savedText} from "@helpers/sessions";
 import {parseQuery, matchTab, matchTyped, selectsAllOpen, shownCount, searchable, queryReach} from "../search";
@@ -191,20 +193,41 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 
 		switch (request.command) {
 			case S.refresh_windows:
-				const window_ids : number[] = request.window_ids;
-				for (const window_id of window_ids) {
-					const _window = this.state.windowrefs.get(window_id)?.current;
-					if (!_window) continue;
-					_window.checkSettings();
-				}
+				// the worker named or colored windows (also: gave them their
+				// names back after a browser restart). Its write reaches
+				// `live` through storage.onChanged; this read is the same
+				// answer asked for, should that event not have come.
+				this.readLive([S.windowNames, S.windowColors]).catch((e) => console.error(e));
 				break;
 		}
 	}
-	// the worker records window focus order (windowAge) after the same focus event
-	// the popup reacts to; when its write lands, re-sort so the order is never stale
+	// The storage values the list is drawn from (../boot.ts LIVE_KEYS), read
+	// once and followed from there (../liveStorage.ts): the window order, the
+	// last-active times, the names and colors, the saved windows.
+	private readonly live : LiveStorage<LiveKey>;
+	// taken when the constructor read `live` into the state
+	private liveMark : LiveMark<LiveKey>;
+	private unwatchLive : (() => void) | null = null;
+	private readonly onLive = (keys : LiveKey[]) => {
+		if (this.unmounted) return;
+		// a window was named or colored, in this page or another one, or by
+		// the worker: every card gets its own as a prop
+		if (keys.includes(S.windowNames)) this.setState({ windowNames: idMap<string>(this.live.get(S.windowNames)) });
+		if (keys.includes(S.windowColors)) this.setState({ windowColors: idMap<string>(this.live.get(S.windowColors)) });
+		if (keys.includes(S.windowLastActive)) this.setState({ lastActive: idMap<number>(this.live.get(S.windowLastActive)) });
+		// the worker records window focus order (windowAge) after the same focus event
+		// the popup reacts to; when its write lands, re-sort so the order is never stale
+		if (keys.includes(S.windowAge)) this.runUpdate();
+		// the saved windows changed: here, or in another popup, the sidebar, the options page
+		if (keys.includes(S.sessions)) this.sessionSync().catch((e) => console.error(e));
+	}
+	// reads `keys` again; a key that an event changes meanwhile keeps the event's value
+	private async readLive(keys : readonly LiveKey[]) {
+		const mark = this.live.mark();
+		this.live.take(await browser.storage.local.get([...keys]), mark, keys);
+	}
 	private readonly onStorageChanged = (changes : Record<string, browser.Storage.StorageChange>, area : string) => {
 		if (area !== "local") return;
-		if (S.windowAge in changes) this.runUpdate();
 		// another popup, sidebar or the options page changed a setting: follow it
 		// (showMonitors is not the manager's: the stats card and the options
 		// screen read it themselves)
@@ -244,6 +267,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 
 		let resetTimeout = -1;
 
+		// with boot data it holds what storage has; without, it is read in componentDidMount
+		this.live = boot ? boot.live : new LiveStorage<LiveKey>(LIVE_KEYS);
+		this.liveMark = this.live.mark();
+
 		this.state = {
 			layout: layout,
 			animations: animations,
@@ -265,7 +292,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			supportLinks: supportLinks,
 			lastOpenWindow: -1,
 			windows: [],
-			lastActive: boot ? boot.lastActive : new Map(),
+			lastActive: idMap<number>(this.live.get(S.windowLastActive)),
+			windowNames: idMap<string>(this.live.get(S.windowNames)),
+			windowColors: idMap<string>(this.live.get(S.windowColors)),
 			sessions: [],
 			selection: new Set(),
 			lastSelect: 0,
@@ -298,7 +327,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			dirty: false
 		};
 
-		if (boot) Object.assign(this.state, this.windowState(sortWindows(boot.windows, boot.windowAge)));
+		if (boot) Object.assign(this.state, this.windowState(sortWindows(boot.windows, idList(this.live.get(S.windowAge)))));
 
 		this.rootRef = React.createRef();
 		this.windowContainerRef = React.createRef();
@@ -391,7 +420,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 
 		browser.runtime.onMessage.removeListener(this.onRuntimeMessage);
 
-		browser.storage.onChanged.removeListener(this.sessionSync);
+		this.unwatchLive?.();
+		browser.storage.onChanged.removeListener(this.live.onChanged);
 		browser.storage.onChanged.removeListener(this.onStorageChanged);
 
 		window.removeEventListener("pagehide", this.flushPending);
@@ -713,6 +743,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 								compact={this.state.compact}
 								lastOpenWindow={this.state.lastOpenWindow}
 								lastActive={this.state.lastActive.get(window.id)}
+								name={this.state.windowNames.get(window.id) || ""}
+								color={this.state.windowColors.get(window.id) || "default"}
 								order={order}
 								ref={windowRef}
 							/>
@@ -751,6 +783,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 								compact={this.state.compact}
 								lastOpenWindow={this.state.lastOpenWindow}
 								lastActive={this.state.lastActive.get(window.id)}
+								name={this.state.windowNames.get(window.id) || ""}
+								color={this.state.windowColors.get(window.id) || "default"}
 								order={order}
 								ref={windowRef}
 							/>
@@ -1051,14 +1085,22 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 
 	async componentDidMount()
 	{
-		this.update();
+		const boot = this.props.boot;
+		// with boot data the windows are the ones just asked for: they are
+		// asked for again only if something changed since (below)
+		if (!boot) {
+			browser.storage.onChanged.addListener(this.live.onChanged);
+			this.update();
+		}
+		this.unwatchLive = this.live.watch(this.onLive);
 		this.syncMasonry();
 		this.armFreshTimer();
 		// with boot data the settings are already in place (and cached)
-		if (this.props.boot) {
-			writeBootCache(this.props.boot.settings);
+		if (boot) {
+			writeBootCache(boot.settings);
 		} else {
 			await this.loadStorage();
+			await this.readLive([S.windowAge, S.windowLastActive, S.windowNames, S.windowColors]);
 		}
 
 		// Chrome: without system.display the setting cannot work, so it is
@@ -1095,7 +1137,6 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			onStale: () => { this.board.error(staleWorkerText(IS_FIREFOX)); }
 		});
 
-		browser.storage.onChanged.addListener(this.sessionSync);
 		browser.storage.onChanged.addListener(this.onStorageChanged);
 
 		window.addEventListener("pagehide", this.flushPending);
@@ -1111,7 +1152,27 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// our own drags type nothing into the search box (dragOverBegin)
 		document.addEventListener("drop", this.refuseTextDrop, true);
 
-		await this.sessionSync();
+		if (boot) {
+			// What changed between the boot read and these listeners. Storage:
+			// `live` listened all along and has it. Tabs and windows: the
+			// boot data noted that something happened.
+			const late = this.live.changedSince(this.liveMark).filter((key) => key !== S.sessions);
+			if (late.length) this.onLive(late);
+			if (boot.changed()) this.runUpdate();
+			// The saved windows: their read started with the boot read. They
+			// are shown from it, unless they changed since it started or
+			// the read was refused: then they are read again.
+			const saved = await boot.saved;
+			if (saved === null || this.live.changedSince(boot.mark).includes(S.sessions)) {
+				await this.sessionSync();
+			} else {
+				this.savedWrites.seed(tidyStored<ISavedSession>(saved));
+				const copy = this.savedWrites.stored;
+				if (copy && !this.unmounted) this.showSessions(copy);
+			}
+		} else {
+			await this.sessionSync();
+		}
 
 		// keys typed while the popup was booting (see src/popup/early.ts)
 		const typed = window.takeEarlyKeys ? window.takeEarlyKeys() : "";
@@ -1125,7 +1186,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		}
 		this.focusRoot();
 
-		setTimeout(async function() {
+		setTimeout(() => {
 			var scrollArea = document.getElementsByClassName("window-container")[0];
 			var activeWindow = document.getElementsByClassName("activeWindow");
 			if (!!activeWindow && activeWindow.length > 0) {
@@ -1133,8 +1194,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 				if (!!activeTab && activeTab.length > 0) {
 					if (!!scrollArea && scrollArea.scrollTop > 0) {
 					} else {
-						var animations = await getSetting("animations");
-						activeTab[0].scrollIntoView({ behavior: animations ? "smooth" : "instant", block: "center", inline: "nearest" });
+						activeTab[0].scrollIntoView({ behavior: this.state.animations ? "smooth" : "instant", block: "center", inline: "nearest" });
 					}
 				}
 			}
@@ -1700,10 +1760,12 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			if (listTakesFocus(hadFocus, document.activeElement, document.body)) this.rootRef.current?.focus();
 		});
 	}
+	// No dirty here: this runs at the end of every opening, and asked for
+	// the windows a second time right after the boot data brought them.
+	// What changed in between is known (componentDidMount, boot.changed).
 	focusRoot() {
 		this.setState({
-			focusUpdates: (this.state.focusUpdates + 1),
-			dirty: true
+			focusUpdates: (this.state.focusUpdates + 1)
 		});
 		setTimeout(() => {
 			if (document.activeElement === document.body) {
@@ -1777,13 +1839,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		}
 	}
 	update = async () => {
-		const [windows, sort_windows, lastActive] = await Promise.all([
-			browser.windows.getAll({ populate: true }),
-			getLocalStorage(S.windowAge, []) as Promise<number[]>,
-			// when each window was last active, recorded by the worker on focus changes
-			getLocalStorageMap<number, number>(S.windowLastActive)
-		]);
-		const patch = this.windowState(sortWindows(windows, sort_windows instanceof Array ? sort_windows : []));
+		// the order (windowAge) and when each window was last active are the
+		// worker's records, followed in `live`: only the windows are asked for
+		const windows = await browser.windows.getAll({ populate: true });
+		const patch = this.windowState(sortWindows(windows, idList(this.live.get(S.windowAge))));
 		for (let id of this.state.selection.keys()) {
 			// saved tabs are never in tabsbyid (sessionSync drops the ones that are gone)
 			if (!isSavedTabKey(id) && !this.state.tabsbyid.has(id)) {
@@ -1813,7 +1872,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			}
 		}
 		if (pruned) this.setState({ hiddenCount: this.state.hiddenTabs.size });
-		this.setState({ ...patch, lastActive: lastActive });
+		this.setState(patch);
 	}
 	// Fills the id maps from a sorted window list and returns the state that
 	// describes it. Used by update() and, through the constructor, for the

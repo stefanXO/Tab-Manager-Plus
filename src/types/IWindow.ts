@@ -5,6 +5,10 @@ import * as browser from "webextension-polyfill";
 export interface IWindow {
 	window?: browser.Windows.Window,
 	windowTitles: boolean,
+	// the name and color the user gave the window ("" and "default": none),
+	// from the manager, which follows storage (popup/liveStorage.ts)
+	name?: string,
+	color?: string,
 	// compact mode: the automatic name ends in "+ 3" instead of "& 3 more"
 	compact?: boolean,
 	tabs: browser.Tabs.Tab[],
