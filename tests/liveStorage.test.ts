@@ -268,6 +268,17 @@ describe("opening the popup does not read per window", () => {
 		}
 	});
 
+	// An open hover card asks the window card for its name (shownName) in
+	// the manager's render that brings the new prop, one step before the card
+	// copies it into its state: without a second render the hover card kept
+	// the old name after a write that no refresh message followed.
+	test("a card that took a new name has the manager render once more, for an open hover card", () => {
+		const text = src("views/Window.tsx");
+		const from = text.indexOf("\tcheckSettings = () => {");
+		const body = text.slice(from, text.indexOf("\n\t}\n", from));
+		assert.ok(from > 0 && /setState\(\{ name: name \}, \(\) => \{[^}]*this\.context\.rerender\(\);/s.test(body), "rerender after the name is in the state");
+	});
+
 	test("a refresh of the list asks for the windows and reads no storage", () => {
 		const text = src("views/TabManager.tsx");
 		const from = text.indexOf("\tupdate = async () => {");
