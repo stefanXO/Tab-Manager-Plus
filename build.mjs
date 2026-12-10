@@ -32,11 +32,12 @@
 // npm scripts: build (prod), build:dev, watch, watch:dev, and :firefox variants.
 
 import * as esbuild from 'esbuild'
-import { readFileSync, writeFileSync, rmSync, mkdirSync, readdirSync, cpSync, existsSync, statSync, watch as watchPath } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, cpSync, existsSync, statSync, watch as watchPath } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { firefoxManifest } from './scripts/manifest.mjs'
 import { cssOptions } from './scripts/css.mjs'
 import { workerOptions, appOptions, stampWorkerOutputs } from './scripts/bundle.mjs'
+import { emptyOutputDir, removeFromOutputDir } from './scripts/outputDir.mjs'
 
 const args = new Set(process.argv.slice(2))
 const watch = args.has('--watch')
@@ -149,11 +150,16 @@ if (devtools && !dev) console.log('--devtools only applies to a development buil
 // itself stays: on Windows another program often holds it open (a file sync
 // client, or the browser the unpacked extension is loaded in), and removing
 // it then fails with EPERM. Its contents go, with retries for a file that is
-// still held for a moment.
-mkdirSync(outDir, { recursive: true })
-for (const name of readdirSync(outDir)) rmSync(join(outDir, name), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
-copyStatic()
+// still held for a moment, and only after scripts/outputDir.mjs has made sure
+// the folder is this repository's build/<browser>.
+try {
+	emptyOutputDir(browser, outDir)
+} catch (error) {
+	fail(error.message)
+}
+// the manifest first: it is what the next clean knows the folder by
 writeManifest()
+copyStatic()
 
 if (watch) {
 	// the worker's context rewrites the worker on every build; when its version
@@ -214,7 +220,7 @@ if (watch) {
 					copy(path)
 					console.log(`copied ${path} -> ${join(outDir, path)}`)
 				} else {
-					rmSync(join(outDir, path), { recursive: true, force: true })
+					removeFromOutputDir(outDir, path)
 					console.log(`removed ${join(outDir, path)}`)
 				}
 			} catch (error) {
