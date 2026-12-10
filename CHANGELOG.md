@@ -11,7 +11,7 @@ Your Tabs In Their Own Window
 Your Windows In The Order You Want
 ![The Window order button at the top opens a menu: Name lists the windows from A to Z, Name again turns the order around, and with Order opened the windows stay where they are](features/7.1.0/window-order.webm)
 - New Window order button at the top, left of the other buttons: list your windows by Last active (as before), Order opened, Name, Colour, Tab count or Position on screen. Only "Last active" moves a window when you switch to it: pick any other order, for example "Order opened", and your windows stay where they are while you work (#160, #266, #136, #253; thanks to shodanx2 for a first version)
-- Pick the active order again to turn it around, for example the newest window first or the smallest window first. While the menu is open, the keys 1 to 6 pick an order and Esc closes it
+- Pick the active order again to turn it around, for example the newest window first or the window with the fewest tabs first. While the menu is open, the keys 1 to 6 pick an order and Esc closes it
 - "Separate minimized windows" in the same menu: on, as before, minimized windows are listed at the end under their own heading; off, they stay in their place among the other windows
 - The same three settings are in the options under Window settings (Window order, Reverse the window order, Separate minimized windows), and they are part of the settings backup
 
