@@ -22,7 +22,8 @@ import type {IconName} from "@icons/types";
 import {openMode, openModeSettings} from "@helpers/popout";
 import type {OpenMode} from "@helpers/popout";
 import * as S from "@strings";
-import {ActionOption, ChoiceOption, NumberOption, OptionsBox, OptionsRow, SwitchOption} from "./options";
+import {ActionOption, ChoiceOption, NumberOption, OptionsBox, OptionsRow, SelectOption, SwitchOption} from "./options";
+import {WINDOW_ORDERS, WINDOW_ORDER_LABELS, WINDOW_ORDER_DIRECTIONS, WindowOrder} from "@helpers/windowOrder";
 import {Description, OptionIcon, OptionTitle} from "./options/shared";
 
 // Firefox cannot open about:addons (nor chrome:// pages) from an extension.
@@ -43,6 +44,9 @@ const HELP = {
 	tabCard: "Shows a card with a tab's title, address and details while the mouse is over it. Default : on",
 	windowCard: "Shows a card with a window's tabs, sites and place on the screen while the mouse is over it. Default : on",
 	hideOwnWindow: "Leaves a window out of the list when Tab Manager Plus is the only tab in it. Default : on",
+	sortOrder: "The order the open windows are listed in. Only Last active moves a window when you switch to it. Default : Last active",
+	sortReverse: "Lists the open windows in the chosen order's other direction. Default : off",
+	separateMinimized: "Lists minimized windows after the others, under their own heading. Default : on",
 	supportLinks: "Shows the Donate and Rate buttons at the top of the popup. Default : on",
 	sessions: "Allows you to save/restore windows into sessions. ( Tab History will be lost ) Default : on",
 	exportSessions: "Allows you to export your saved windows to an external sessions file",
@@ -70,8 +74,8 @@ type HelpKey = keyof typeof HELP;
 
 // The settings the options screen changes through store(); the on/off ones
 // through toggle().
-type SwitchSetting = "animations" | "windowTitles" | "supportLinks" | "compact" | "tabactions" | "badge" | "openInOwnTab" | "sessionsFeature" | "hideWindows" | "tabCard" | "windowCard" | "hideOwnWindow" | "openInOwnWindow";
-type OptionSetting = SwitchSetting | "theme" | "tabLimit" | "tabWidth" | "tabHeight";
+type SwitchSetting = "animations" | "windowTitles" | "supportLinks" | "compact" | "tabactions" | "badge" | "openInOwnTab" | "sessionsFeature" | "hideWindows" | "tabCard" | "windowCard" | "hideOwnWindow" | "openInOwnWindow" | "sortReverse" | "separateMinimized";
+type OptionSetting = SwitchSetting | "theme" | "sortOrder" | "tabLimit" | "tabWidth" | "tabHeight";
 
 // each choice's icon: the system theme, a sun, a moon (the last two are
 // optional in an icon family: without them the choice is just its label)
@@ -80,6 +84,7 @@ const OPEN_CHOICES : readonly { value : OpenMode, label : string }[] = [
 	{ value: "tab", label: "Own tab" },
 	{ value: "window", label: "Own window" }
 ];
+const WINDOW_ORDER_CHOICES : readonly { value : WindowOrder, label : string }[] = WINDOW_ORDERS.map((value) => ({ value, label: WINDOW_ORDER_LABELS[value] }));
 const THEME_CHOICES : readonly { value : Theme, label : string, icon : IconName }[] = [
 	{ value: "system", label: "System", icon: "theme" },
 	{ value: "light", label: "Light", icon: "theme-light" },
@@ -416,6 +421,35 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 					/>
 				</OptionsBox>
 				<OptionsBox title="Window settings">
+					<SelectOption
+						id="sort_order"
+						help={this.help("sortOrder")}
+						icon="sort"
+						label="Window order"
+						value={p.sortOrder}
+						choices={WINDOW_ORDER_CHOICES}
+						onChange={this.changeSortOrder}
+						description={"The order the open windows are listed in. \"Last active\" moves the window you used last to the front; every other order keeps the windows where they are while you switch between them. Listed " + WINDOW_ORDER_DIRECTIONS[p.sortOrder][p.sortReverse ? 1 : 0] + " now. The same setting as the Window order button at the top of the list of tabs."}
+						notes={["By default: Last active"]}
+					/>
+					<SwitchOption
+						id="sort_reverse"
+						help={this.help("sortReverse")}
+						label="Reverse the window order"
+						checked={p.sortReverse}
+						onChange={() => this.toggle("sortReverse", "sortReverse")}
+						description={"Lists the windows " + WINDOW_ORDER_DIRECTIONS[p.sortOrder][1] + " instead of " + WINDOW_ORDER_DIRECTIONS[p.sortOrder][0] + "."}
+						notes={["By default: disabled"]}
+					/>
+					<SwitchOption
+						id="separate_minimized"
+						help={this.help("separateMinimized")}
+						label="Separate minimized windows"
+						checked={p.separateMinimized}
+						onChange={() => this.toggle("separateMinimized", "separateMinimized")}
+						description={"Minimized windows are listed after all the others, under the heading \"Minimized windows\". Turned off, they stay in their place in the window order."}
+						notes={["By default: enabled"]}
+					/>
 					<SwitchOption
 						id="hide_own_window"
 						help={this.help("hideOwnWindow")}
@@ -657,6 +691,10 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 		if (!await this.store("tabHeight", value)) return;
 		if (window.inPopup) sizePopup(this.props.tabWidth, value);
 		this.showHelp("tabHeight");
+	}
+	changeSortOrder = async (order : WindowOrder) => {
+		await this.store("sortOrder", order);
+		this.showHelp("sortOrder");
 	}
 	changeTheme = async (theme : Theme) => {
 		applyTheme(theme);

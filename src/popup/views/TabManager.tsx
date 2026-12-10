@@ -3,6 +3,8 @@ import {LiveStorage, LiveMark, idMap, idList} from "../liveStorage";
 import {LIVE_KEYS, LiveKey} from "../boot";
 import {readSettings, writeBootCache, SETTING_DEFAULTS, Settings, Layout, LAYOUT, saveSetting} from "@helpers/settings";
 import {sortWindows} from "@helpers/windows";
+import {pickWindowOrder, WindowOrder, WINDOW_ORDER_LABELS, WINDOW_ORDER_DIRECTIONS} from "@helpers/windowOrder";
+import {SortMenu} from "./SortMenu";
 import {groupSelection, buildSavedWindow, newSessionId, savedText} from "@helpers/sessions";
 import {parseQuery, matchTab, matchTyped, selectsAllOpen, shownCount, searchable, queryReach} from "../search";
 import {SAVED_SEARCH_TIP, searchHelpIntro, searchHelpRows, searchTips} from "../searchHelp";
@@ -218,6 +220,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// the worker records window focus order (windowAge) after the same focus event
 		// the popup reacts to; when its write lands, re-sort so the order is never stale
 		if (keys.includes(S.windowAge)) this.runUpdate();
+		// listed by name or by color: a window named or colored takes its new place
+		else if ((this.state.sortOrder === "name" && keys.includes(S.windowNames)) || (this.state.sortOrder === "color" && keys.includes(S.windowColors))) this.runUpdate();
 		// the saved windows changed: here, or in another popup, the sidebar, the options page
 		if (keys.includes(S.sessions)) this.sessionSync().catch((e) => console.error(e));
 	}
@@ -286,6 +290,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			windowCard: s.windowCard,
 			hideOwnWindow: s.hideOwnWindow,
 			openInOwnWindow: s.openInOwnWindow,
+			sortOrder: s.sortOrder,
+			sortReverse: s.sortReverse,
+			separateMinimized: s.separateMinimized,
 			badge: badge,
 			hideWindows: hideWindows,
 			sessionsFeature: sessionsFeature,
@@ -327,7 +334,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			dirty: false
 		};
 
-		if (boot) Object.assign(this.state, this.windowState(sortWindows(boot.windows, idList(this.live.get(S.windowAge)))));
+		if (boot) Object.assign(this.state, this.windowState(this.sorted(boot.windows, s)));
 
 		this.rootRef = React.createRef();
 		this.windowContainerRef = React.createRef();
@@ -458,14 +465,17 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			animations: st.animations, windowTitles: st.windowTitles, tabactions: st.tabactions, badge: st.badge,
 			openInOwnTab: st.openInOwnTab, compact: st.compact, theme: st.theme, sessionsFeature: st.sessionsFeature,
 			hideWindows: st.hideWindows, supportLinks: st.supportLinks, "filter-tabs": st.filterTabs,
-			tabCard: st.tabCard, windowCard: st.windowCard, hideOwnWindow: st.hideOwnWindow, openInOwnWindow: st.openInOwnWindow
+			tabCard: st.tabCard, windowCard: st.windowCard, hideOwnWindow: st.hideOwnWindow, openInOwnWindow: st.openInOwnWindow,
+			sortOrder: st.sortOrder, sortReverse: st.sortReverse, separateMinimized: st.separateMinimized
 		};
 	}
 
 	applySettings(s : ManagerSettings) {
 		// the list is built without Tab Manager Plus's own window, or with it
-		// (windowState): only that setting needs the windows read again
-		const relist = s.hideOwnWindow !== this.state.hideOwnWindow;
+		// (windowState), and in the window order (sorted): only those settings
+		// need the windows read again
+		const relist = s.hideOwnWindow !== this.state.hideOwnWindow || s.sortOrder !== this.state.sortOrder
+			|| s.sortReverse !== this.state.sortReverse || s.separateMinimized !== this.state.separateMinimized;
 		applyTheme(s.theme);
 		if (window.inPopup) sizePopup(s.tabWidth, s.tabHeight);
 		writeBootCache(s);
@@ -484,6 +494,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			windowCard: s.windowCard,
 			hideOwnWindow: s.hideOwnWindow,
 			openInOwnWindow: s.openInOwnWindow,
+			sortOrder: s.sortOrder,
+			sortReverse: s.sortReverse,
+			separateMinimized: s.separateMinimized,
 			badge: s.badge,
 			hideWindows: s.hideWindows,
 			sessionsFeature: s.sessionsFeature,
@@ -494,8 +507,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 
 	setSetting<K extends keyof ISettings>(key : K, value : ISettings[K]) {
 		this.setState({ [key]: value } as Pick<ITabManagerState, K>, () => {
-			// the list is built without Tab Manager Plus's own window, or with it (windowState)
-			if (key === "hideOwnWindow") this.update();
+			// the list is built without Tab Manager Plus's own window, or with it
+			// (windowState), and in the window order (sorted)
+			if (key === "hideOwnWindow" || key === "sortOrder" || key === "sortReverse" || key === "separateMinimized") this.update();
 			// keep the synchronous boot cache current for the next open
 			writeBootCache({ tabWidth: this.state.tabWidth, tabHeight: this.state.tabHeight, theme: this.state.theme, layout: this.state.layout, compact: this.state.compact });
 		});
@@ -658,6 +672,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		for (let i = this.state.windows.length - 1; i >= 0; i--) {
 			if (this.state.windows[i].state === "minimized") haveMin = true;
 		}
+		// "Separate minimized windows" off: they are listed with the others,
+		// each in its place in the window order, and the divider goes
+		const separate = this.state.separateMinimized;
+		if (!separate) haveMin = false;
 
 		// a deleted saved window (or tab) is hidden while its Undo countdown runs
 		const sessions = this.visibleSessions();
@@ -716,7 +734,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 				    entrance animation plays again for the new arrangement */}
 				{this.cachedContainer(() => onMainScreen(this.state) && <div key={"container-" + this.state.layout} className={"window-container " + this.state.layout} ref={this.windowContainerRef} tabIndex={2}>
 					{this.state.windows.map((window : browser.Windows.Window, order : number) => {
-						if (window.state === "minimized") return;
+						if (separate && window.state === "minimized") return;
 
 						let windowRef = this.state.windowrefs.get(window.id) || React.createRef<Window>();
 						if (!this.state.windowrefs.has(window.id)) {
@@ -756,7 +774,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						</div>
 					</div>
 					{this.state.windows.map((window : browser.Windows.Window, order : number) => {
-						if (window.state !== "minimized") return;
+						if (!separate || window.state !== "minimized") return;
 
 						let windowRef = this.state.windowrefs.get(window.id) || React.createRef<Window>();
 						if (!this.state.windowrefs.has(window.id)) {
@@ -835,6 +853,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						openInOwnWindow={this.state.openInOwnWindow}
 						badge={this.state.badge}
 						hideWindows={this.state.hideWindows}
+						sortOrder={this.state.sortOrder}
+						sortReverse={this.state.sortReverse}
+						separateMinimized={this.state.separateMinimized}
 						sessionsFeature={this.state.sessionsFeature}
 						supportLinks={this.state.supportLinks}
 						sessions={sessions}
@@ -846,7 +867,29 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 				</div>}
 				{!shortPopup && <div className={"window top" + (window.inPopup ? " has-popout" : "")} ref={this.topHoverRef}>
 					{/* right to left: options, pop-out (in the popup only), theme, rate,
-					    donate (actions.css); the supportLinks setting hides only donate and rate */}
+					    donate, window order (actions.css); the supportLinks setting hides
+					    only donate and rate. The window order button and its menu are
+					    for the list of windows: not on the options screen */}
+					{onMainScreen(this.state) && <div
+						className="icon windowaction sort"
+						role="button"
+						{...ACTION_BUTTON}
+						aria-label="Window order"
+						aria-haspopup="menu"
+						aria-expanded={!!this.state.sortMenuOpen}
+						aria-controls="sort-menu"
+						{...actionHelp("Window order\nNow: " + WINDOW_ORDER_LABELS[this.state.sortOrder] + ", " + WINDOW_ORDER_DIRECTIONS[this.state.sortOrder][this.state.sortReverse ? 1 : 0])}
+						ref={this.sortButtonRef}
+						onClick={this.toggleSortMenu}
+					/>}
+					{this.state.sortMenuOpen && onMainScreen(this.state) && <SortMenu
+						order={this.state.sortOrder}
+						reverse={this.state.sortReverse}
+						separateMinimized={this.state.separateMinimized}
+						onPick={this.pickSortOrder}
+						onSeparateMinimized={this.setSeparateMinimized}
+						onClose={this.closeSortMenu}
+					/>}
 					{this.state.supportLinks && <div
 						className="icon windowaction donate"
 						role="button"
@@ -1838,11 +1881,48 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			this.board.error(refusedText("save the setting", err));
 		}
 	}
+	// The header's window order button and its menu (./SortMenu.tsx): the same
+	// settings as the options' "Window order" rows, through the same writes
+	// (a refused save puts the stored value back and says so)
+	private readonly sortButtonRef = React.createRef<HTMLDivElement>();
+	toggleSortMenu = () => this.setState((prev) => ({ sortMenuOpen: !prev.sortMenuOpen }));
+	closeSortMenu = (refocus : boolean) => {
+		if (!this.state.sortMenuOpen) return;
+		this.setState({ sortMenuOpen: false });
+		if (refocus) this.sortButtonRef.current?.focus();
+	}
+	private async saveSort<K extends "sortOrder" | "sortReverse" | "separateMinimized">(key : K, value : Settings[K]) {
+		const show = (v : unknown) => this.setSetting(key, v as ISettings[K]);
+		try {
+			await optionWrites.write(key, value, this.state[key], show, (v) => saveSetting(key, v as Settings[K]));
+		} catch (err) {
+			console.error(err);
+			this.board.error(refusedText("save the setting", err));
+		}
+	}
+	pickSortOrder = async (order : WindowOrder) => {
+		const next = pickWindowOrder({ order: this.state.sortOrder, reverse: this.state.sortReverse }, order);
+		if (next.reverse !== this.state.sortReverse) await this.saveSort("sortReverse", next.reverse);
+		if (next.order !== this.state.sortOrder) await this.saveSort("sortOrder", next.order);
+	}
+	setSeparateMinimized = (on : boolean) => this.saveSort("separateMinimized", on);
+	// `windows` in the "Window order" the settings `s` ask for
+	// (helpers/windowOrder.ts). The worker's record of the focus order and
+	// the windows' names and colors come from `live`: no storage read.
+	private sorted(windows : browser.Windows.Window[], s : Pick<Settings, "sortOrder" | "sortReverse" | "separateMinimized">) : browser.Windows.Window[] {
+		return sortWindows(windows, idList(this.live.get(S.windowAge)), {
+			order: s.sortOrder,
+			reverse: s.sortReverse,
+			minimizedLast: s.separateMinimized,
+			names: s.sortOrder === "name" ? idMap<string>(this.live.get(S.windowNames)) : undefined,
+			colors: s.sortOrder === "color" ? idMap<string>(this.live.get(S.windowColors)) : undefined
+		});
+	}
 	update = async () => {
 		// the order (windowAge) and when each window was last active are the
 		// worker's records, followed in `live`: only the windows are asked for
 		const windows = await browser.windows.getAll({ populate: true });
-		const patch = this.windowState(sortWindows(windows, idList(this.live.get(S.windowAge))));
+		const patch = this.windowState(this.sorted(windows, this.state));
 		for (let id of this.state.selection.keys()) {
 			// saved tabs are never in tabsbyid (sessionSync drops the ones that are gone)
 			if (!isSavedTabKey(id) && !this.state.tabsbyid.has(id)) {
@@ -2398,6 +2478,13 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// escape key
 		// (with a stats card open, StatsLayer takes Escape before this sees it)
 		if (e.keyCode === 27) {
+			if (this.state.sortMenuOpen) {
+				// the window order menu is open (and the focus left it): close that, not the popup
+				e.nativeEvent.preventDefault();
+				e.nativeEvent.stopPropagation();
+				this.closeSortMenu(false);
+				return;
+			}
 			if (this.state.searchHelpOpen) {
 				// the search help card is open: close that, not the popup
 				e.nativeEvent.preventDefault();

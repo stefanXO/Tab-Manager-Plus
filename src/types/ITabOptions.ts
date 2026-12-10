@@ -1,5 +1,6 @@
 import {ISavedSession} from "./ISavedSession";
 import {Theme} from "../helpers/theme";
+import {WindowOrder} from "../helpers/windowOrder";
 
 export interface ITabOptions {
 	animations: boolean,
@@ -21,6 +22,9 @@ export interface ITabOptions {
 	openWindowCount: number,
 	openTabCount: number,
 	openInOwnWindow: boolean,
+	sortOrder: WindowOrder,
+	sortReverse: boolean,
+	separateMinimized: boolean,
 	windowTitles: boolean,
 	sessions: ISavedSession[],
 	// the open windows and tabs, for the debug export's note

@@ -3,6 +3,7 @@
 import * as browser from 'webextension-polyfill';
 import {readShowMonitors, resolveShowMonitors, ShowMonitors} from "./monitors";
 import {readTheme, Theme} from "./theme";
+import {readWindowOrder, WindowOrder} from "./windowOrder";
 import {mayHoldOldSessionsDefault, upgradeSessionsFeature} from "./sessionsUpgrade";
 import {storedNumber, repairedNumbers} from "../popup/numberField";
 import {POPUP_MIN_HEIGHT, POPUP_MAX_HEIGHT} from "./popup_size";
@@ -52,6 +53,12 @@ export interface Settings {
 	hideOwnWindow : boolean;
 	// the toolbar icon opens the pop-out window (./popout.ts openMode)
 	openInOwnWindow : boolean;
+	// how the open windows are listed (./windowOrder.ts): the order, its other
+	// direction, and whether minimized windows get a section of their own
+	// after the others
+	sortOrder : WindowOrder;
+	sortReverse : boolean;
+	separateMinimized : boolean;
 }
 
 // A self-built extension may change these in defaults.local.json: build.mjs lays them over
@@ -78,7 +85,10 @@ export const SETTING_DEFAULTS : Settings = {
 	tabCard: true,
 	windowCard: true,
 	hideOwnWindow: true,
-	openInOwnWindow: false
+	openInOwnWindow: false,
+	sortOrder: "age",
+	sortReverse: false,
+	separateMinimized: true
 };
 
 // 6.x kept the theme as a boolean `dark`; it is only read, for the move to
@@ -123,6 +133,7 @@ export async function settingsFromStored(version : string, all : Record<string, 
 	await browser.storage.local.set(missing);
 	const settings = { ...SETTING_DEFAULTS, ...stored, ...missing } as Settings;
 	settings.theme = readTheme(settings.theme);
+	settings.sortOrder = readWindowOrder(settings.sortOrder);
 	// a number field emptied in 6.x stored NaN, which comes back as null; 5.x
 	// stored them as text ("650")
 	for (const key of numbers) settings[key] = storedNumber(settings[key], SETTING_DEFAULTS[key]);

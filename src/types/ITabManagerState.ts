@@ -1,5 +1,6 @@
 import {Layout} from "../helpers/settings";
 import {Theme} from "../helpers/theme";
+import {WindowOrder} from "../helpers/windowOrder";
 import {SearchQuery} from "../popup/search";
 ﻿import * as browser from "webextension-polyfill";
 import { ISavedSession} from "@types";
@@ -29,6 +30,12 @@ export interface ITabManagerState {
 	windowCard: boolean,
 	hideOwnWindow: boolean,
 	openInOwnWindow: boolean,
+	// how the open windows are listed (helpers/windowOrder.ts)
+	sortOrder: WindowOrder,
+	sortReverse: boolean,
+	separateMinimized: boolean,
+	// the header's "Window order" menu is open
+	sortMenuOpen?: boolean,
 	windowTitles: boolean,
 
 	windows: browser.Windows.Window[],
