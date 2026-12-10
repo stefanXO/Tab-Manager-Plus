@@ -1861,7 +1861,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 				.then((r) => { if (r && r.error) throw new Error(r.error); });
 		} catch (e) {
 			// the browser refused the window: say so, the popup stays
-			this.board.error(refusedText("open Tab Manager Plus in its own window", e));
+			this.board.error(refusedText("pop Tab Manager Plus out to a window", e));
 			return;
 		}
 		window.close();

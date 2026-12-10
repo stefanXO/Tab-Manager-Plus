@@ -61,7 +61,7 @@ export const SETTING_RULES : { [K in keyof Settings] : SettingRule } = {
 	tabactions: { label: "Show action buttons" },
 	badge: { label: "Count Tabs" },
 	openInOwnTab: { label: "Icon opens own tab" },
-	openInOwnWindow: { label: "Icon opens own window" },
+	openInOwnWindow: { label: "Icon opens pop-out window" },
 	compact: { label: "Compact mode" },
 	theme: { label: "Theme", choices: ["system", "light", "dark"] },
 	sessionsFeature: { label: "Save Windows for Later" },
@@ -196,7 +196,7 @@ export function planSettingsImport(parsed : unknown, env : SettingsEnv) : Settin
 		else plan.values[key] = value;
 	}
 	// A file from before 7.1 says what the icon opens with openInOwnTab alone.
-	// Own window (openInOwnWindow) wins over it (helpers/popout.ts openMode),
+	// Pop-out window (openInOwnWindow) wins over it (helpers/popout.ts openMode),
 	// so with that on here the file's choice would not take: it goes off.
 	if ("openInOwnTab" in settings && !("openInOwnWindow" in settings) && !plan.skipped.some((s) => s.key === "openInOwnTab")
 		&& at(env.current, "openInOwnWindow") === true) plan.values.openInOwnWindow = false;
