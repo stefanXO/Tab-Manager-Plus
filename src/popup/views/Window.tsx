@@ -22,6 +22,7 @@ import {tabShow, isHiddenTab, hidesWholeWindow} from '../selectedShown';
 import {tabDropBefore} from '../tabDropSide';
 import {actionHelp} from '../actionHelp';
 import {ACTION_BUTTON} from '../buttonKeys';
+import {cardClickEventActs} from '../cardClick';
 
 export class Window extends React.Component<IWindow, IWindowState> {
 	static contextType = ManagerContext;
@@ -460,6 +461,9 @@ export class Window extends React.Component<IWindow, IWindowState> {
 	}
 	windowClick = async (e) => {
 		this.stopProp(e);
+		// a click that slipped off a tab, or any click on the card while tabs are
+		// being selected, does not focus the window and close the popup (../cardClick.ts)
+		if (!cardClickEventActs(e, this.props.selection.size)) return false;
 
 		let windowId = this.props.window.id;
 
