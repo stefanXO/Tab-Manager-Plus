@@ -3,9 +3,10 @@
 // Pixel-compares every PNG the two directories have in common, writes a diff PNG
 // for each mismatch into <candidate>/diff/, prints a table and exits 1 if any
 // image differs by more than --tolerance pixels (default 0).
-import {mkdirSync, readdirSync, rmSync, writeFileSync} from 'node:fs'
+import {existsSync, mkdirSync, readdirSync, writeFileSync} from 'node:fs'
 import {basename, join, resolve} from 'node:path'
 import {PNG, diffPngs, engine, readPng} from './pngdiff.mjs'
+import {emptyToolDir} from '../../scripts/outputDir.mjs'
 
 const argv = process.argv.slice(2)
 const positional = []
@@ -29,7 +30,10 @@ const candFiles = new Set(pngs(CAND))
 if (!baseFiles.length) { console.error('no PNGs in baseline: ' + BASE); process.exit(2) }
 
 const diffDir = join(CAND, 'diff')
-rmSync(diffDir, {recursive: true, force: true})
+// the diffs of an earlier run go, and only those (scripts/outputDir.mjs)
+if (existsSync(diffDir)) {
+	try { emptyToolDir('diff', diffDir) } catch (error) { console.error(error.message); process.exit(2) }
+}
 
 const rows = []
 const missing = []

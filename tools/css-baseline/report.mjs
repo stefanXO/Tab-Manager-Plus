@@ -9,9 +9,10 @@
 // the unchanged ones into a "0 px" list. Names found in only one directory are
 // listed as added / removed. Always exits 0: it reports, it does not judge
 // (compare.mjs is the pass/fail gate).
-import {mkdirSync, readdirSync, rmSync, writeFileSync} from 'node:fs'
+import {mkdirSync, readdirSync, writeFileSync} from 'node:fs'
 import {basename, join, resolve} from 'node:path'
 import {PNG, blank, diffPngs, engine, padTo, readPng} from './pngdiff.mjs'
+import {emptyToolDir} from '../../scripts/outputDir.mjs'
 
 const argv = process.argv.slice(2)
 if (argv.length < 3) {
@@ -49,7 +50,8 @@ function parse(file) {
 	return {state, layout, theme, size, scale: scale || 'dpr1', group: state + ' @ ' + (scale || 'dpr1')}
 }
 
-rmSync(OUT, {recursive: true, force: true})
+// emptied only when it holds nothing but an earlier report (scripts/outputDir.mjs)
+try { emptyToolDir('report', OUT) } catch (error) { console.error(error.message); process.exit(2) }
 mkdirSync(join(OUT, 'strips'), {recursive: true})
 
 const rows = []

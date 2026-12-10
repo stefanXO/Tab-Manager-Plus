@@ -44,12 +44,13 @@
 //
 // Output file names: <state>-<layout>-<theme>-<width>.png, and for the scale
 // axis <state>-<layout>-<theme>-<width>@<scale>.png (e.g. @z125, @os150).
-import {mkdirSync, rmSync} from 'node:fs'
+import {mkdirSync} from 'node:fs'
 import {availableParallelism} from 'node:os'
 import {dirname, join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {buildApp} from './build-app.mjs'
 import {serve} from './serve.mjs'
+import {emptyToolDir} from '../../scripts/outputDir.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -1123,7 +1124,10 @@ const app = await buildApp({chrome})
 	await esbuild.build({absWorkingDir: repo, entryPoints: {'popup/documentation': 'src/popup/documentation.ts'}, outdir: join(app, 'dist'), bundle: true, target: 'chrome110', minify: true, define: {IS_FIREFOX: String(!chrome), IS_CHROME: String(chrome)}, logLevel: 'warning'})
 }
 
-if (!keep) rmSync(OUT, {recursive: true, force: true})
+// emptied only when it holds nothing but earlier shots (scripts/outputDir.mjs)
+if (!keep) {
+	try { emptyToolDir('shots', OUT) } catch (error) { console.error(error.message); process.exit(2) }
+}
 mkdirSync(OUT, {recursive: true})
 
 const {server, origin} = await serve()

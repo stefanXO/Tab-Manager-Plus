@@ -10,11 +10,12 @@
 //   privacy.html, license.html   from PRIVACY.md and LICENSE.md
 //   404.html, .nojekyll, site.css, site-ext.js, css/ images/ fonts/ features/
 // No dependencies. The repo originals are never changed.
-import {readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, existsSync, statSync, readdirSync} from 'node:fs'
+import {readFileSync, writeFileSync, mkdirSync, cpSync, existsSync, statSync, readdirSync} from 'node:fs'
 import {execSync} from 'node:child_process'
 import {dirname, join, resolve, relative} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {buildRoadmap, currentSha} from './roadmap.mjs'
+import {emptyToolDir} from '../../scripts/outputDir.mjs'
 
 const SITE_URL = process.env.SITE_URL || 'https://stefanxo.github.io/Tab-Manager-Plus/'
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -59,11 +60,10 @@ if (process.argv.includes('--rebuild') || stale) {
 	execSync('npm run build', {cwd: ROOT, stdio: 'inherit'})
 } else console.log('reusing build/chrome')
 
-// the output folder is wiped: refuse the repository itself, anything above it, or a drive root
-const rel = relative(OUT, ROOT)
-if (!rel.startsWith('..') || OUT === dirname(OUT)) { console.error(`refusing to wipe ${OUT}: it contains the repository`); process.exit(2) }
-rmSync(OUT, {recursive: true, force: true})
-mkdirSync(OUT, {recursive: true})
+// the output folder is emptied, and only when it is empty or an earlier site (scripts/outputDir.mjs);
+// .nojekyll is what a site is known by, so it is written before anything else
+try { emptyToolDir('site', OUT) } catch (error) { console.error(error.message); process.exit(2) }
+write('.nojekyll', '')
 for (const dir of ['css', 'images', 'fonts', 'features']) cpSync(join(EXT, dir), join(OUT, dir), {recursive: true})
 
 // ---------------------------------------------------------------- 2. shared parts
@@ -254,7 +254,6 @@ const stripped = [
 // ---------------------------------------------------------------- 5. own pages
 write('site.css', SITE_CSS)
 write('site-ext.js', SITE_EXT_JS)
-write('.nojekyll', '')
 
 // pitch from the readme: the ##### line under the title and the first plain paragraph
 const readme = read('readme.md')
