@@ -3,8 +3,8 @@
 Add-on: https://addons.mozilla.org/en-US/firefox/addon/tab-manager-plus-for-firefox/
 Developer hub: https://addons.mozilla.org/developers/ (Manage listing).
 
-AMO is updated after Chrome. 7.0.0 is Chrome-first. The Firefox build exists:
-`npm run build:firefox` (overlay `manifest.firefox.json` on `manifest.json`).
+AMO and Chrome get each version on the same day (7.0.0 shipped on both; 7.1.0 ships on both on 2026-12-10).
+The Firefox build: `npm run build:firefox` (overlay `manifest.firefox.json` on `manifest.json`).
 Submit the new version, then paste these texts. Nothing here is posted automatically.
 
 Text is written at about 8th-grade level (Flesch-Kincaid grade of `description.txt`: 3.3 by vowel-group count).
@@ -21,7 +21,7 @@ Fields that stay as they are (live values in `current-amo-listing.md`):
 
 - Homepage: https://stefanxo.com
 - Support site: https://github.com/stefanXO/Tab-Manager-Plus/ ; support email as listed
-- Categories: Appearance, Tabs. Tags: none yet; suggested: tabs, tab manager, duplicates, search, windows, sessions (AMO takes up to 20)
-- Screenshots: 4 now (1280x800). AMO accepts PNG/JPG/GIF; recommended at least 700x525, any size shown scaled. Reuse `../images/screenshot-<n>-1280x800.png` after checking they show Firefox UI if you want. The icon comes from the package
+- Categories: Tabs, Appearance. Tags: dark mode, search (set 2026-10-10; AMO takes up to 20)
+- Screenshots: 5 at 2400x1500, with captions (uploaded 2026-10-10). AMO accepts PNG/JPG/GIF; recommended at least 700x525, any size shown scaled. The icon comes from the package
 - Privacy policy: https://github.com/stefanXO/Tab-Manager-Plus/blob/master/PRIVACY.md
 - License: as listed

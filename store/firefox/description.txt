@@ -50,6 +50,8 @@ Open Tab Manager Plus and start typing right away. Speed is our main priority, s
 ➤ Hold the mouse over a tab or window to see more details about it.
 ➤ Choose a light theme or a dark theme, or let it follow your operating system automatically.
 ➤ Use it in the Firefox sidebar, in the popup, or in a tab of its own.
+➤ Pop it out into a small window of its own, which stays open while you switch tabs.
+➤ List your windows by last active, order opened, name, color, tab count or position on screen, or keep them in place.
 ➤ Minimize inactive windows: one window stays active, and all the others are minimized.
 ➤ It works in private windows if you allow it, and the options show you how to do that.
 ➤ When you save a window, its about:blank tabs are included as well.
@@ -58,12 +60,35 @@ Open Tab Manager Plus and start typing right away. Speed is our main priority, s
 
 ★  Updates
 
+➤ 7.1.0 ( 10th December 2026 )
+Your tabs in their own window
+- A new pop-out button at the top opens Tab Manager Plus in a small window of its own. It stays open while you switch tabs, and it remembers its size and place.
+- You can also pop it out from the menu of the toolbar icon (right click), or pick "Pop-out window" under "The icon opens" in the options.
+- The pop-out window is left out of your list of windows and the tab count, and "Minimize inactive windows" leaves it alone.
+
+Your windows in the order you want
+- A new Window order button lists your windows by last active, order opened, name, color, tab count or position on screen.
+- Every order except "Last active" keeps your windows in place while you work. Pick the same order again to turn it around.
+
+Window names
+- Window names and colors come back more reliably after a restart, even when a window's tabs changed a little.
+- To keep them exactly, click "Keep names and colors exactly after a restart" once in the window name box. Firefox then asks for "Access recently closed tabs", which is used only to store the name and color in the window itself.
+- A window's name shows in the title bar again after a restart.
+- The card of a window you named now shows just the name you gave it.
+
+Fixes
+- While you drag tabs, the window they will land in is outlined.
+- The popup fits at any zoom, and it can be as short as 200 pixels.
+- A click that just misses a tab no longer closes the popup.
+- With more than 999 tabs, the icon shows 1.6k or 12k.
+- Sleeping tabs show their favicon in grey again.
+- Space in the empty search box selects every open tab again.
+
 ➤ 7.0.0 ( 9th October 2026 )
 A brand new look!
 - Every layout is new: Block view is a grid, List view shows one tab per line, and Rows view shows one window per row.
 - The dark theme has been completely rebuilt, and you can now choose System, Light or Dark. System is the default, because it automatically follows your computer.
 - A theme button at the top changes the theme with one click, so you do not need to open the options.
-- The add-on comes with redesigned icons and a new collection of colors for your windows.
 - Small badges indicate whether a tab is playing audio, muted, sleeping or pinned.
 - In List view, small bars show how recently you used each tab, so old tabs are easy to spot.
 - The popup opens faster, and typing right after you open it no longer loses the first letters.
@@ -71,23 +96,18 @@ A brand new look!
 Search and duplicates
 - Highlight Duplicates selects only the extra copies and keeps the tab you used last, so you can close the rest safely.
 - Search for a phrase with quotes, like "pull request", or for a pattern with a /regular expression/.
-- A question mark at the right end of the search box opens a list of every available search option.
 - A new clock button highlights the tabs you have used most recently. Each additional click reaches a little further back in time.
 
 Windows
 - Window names are smarter now, because they use the real names of sites, like GitHub and Gmail.
 - Window names and colors stay in place after you restart Firefox, even when their tabs have changed.
-- The current window is always listed first, so you can immediately find your position.
 - The "switch to previous tab" shortcut works again after being broken in earlier versions.
 
 Saved windows
 - Saved windows are now turned on by default, and you can still turn them off in the options.
 - You can save just the selected tabs as a new saved window with a single button.
-- Click the name or color of a saved window to change it, the same way as for open windows.
 - When you open a saved window again, it comes back with its original size and position.
 - You can delete saved tabs and windows, and an Undo button stays available for 8 seconds afterwards.
-- Drag tabs into saved windows, and drag saved tabs back out into your open windows.
-- After an import, a message tells you how many windows were restored and how many were skipped.
 - Saved windows no longer have to fit within the browser's 10 MB limit, so you can keep many more of them.
 
 Tab and window info
@@ -98,8 +118,6 @@ Tab and window info
 Options
 - The options now list every shortcut key, so you can see at once which keys do what.
 - New installations get new default keys: Alt+Shift+M opens Tab Manager Plus, and Alt+Shift+Comma goes to the previous tab. On a Mac, the default keys use Ctrl+Shift instead of Alt+Shift.
-- If you do not want them, you can hide the Donate and Rate buttons at the top of the popup.
-- You can export your tabs and settings to a file, which helps us when you attach it to a bug report.
 
 Firefox
 - "Minimize inactive windows" now works in Firefox, so one window stays active while all the others are minimized.
@@ -109,20 +127,9 @@ Firefox
 - LibreWolf, Zen and Waterfox are now recognized as Firefox, so the add-on behaves the same way in them.
 
 ➤ 6.0.0 ( 1st October 2024 ) open single tabs from saved windows, more reliable closing, moving and restoring
-➤ 5.2.4 ( 3rd October 2024 ) backups of large saved sessions, favicons update after loading, sidebar no longer opens on install
-➤ 5.2.3 ( 1st October 2024 ) restore saved sessions from the popup
-➤ 5.2.1 – 5.2.2 ( 22nd September 2024 ) crash fix for tabs without a hostname or title, permission check fix
-➤ 5.2.0 ( 22nd June 2020 ) smarter search with AND / OR, Shift-right click ranges, sidebar panel, bigger popup, blocks by default
-➤ 5.1.4 – 5.1.6 ( April 2020 ) moving multiple tabs fixed, window names set the Firefox window title, dark input fields, selectable text again
-➤ 5.1.3 ( 4th November 2019 ) popup width adjustable again
-➤ 5.1.2 ( 4th November 2019 ) friendlier context menu, speed
-➤ 5.1.1 ( 1st November 2019 ) duplicates button back
-➤ 5.1.0 ( 31st October 2019 ) sound and sleeping tabs, discard tabs, arrow keys
-➤ 5.0.8 ( 28th October 2019 ) backup and restore saved windows, popup or own tab by default
-➤ 5.0.7 ( 28th October 2019 ) dark mode
-➤ 5.0.4 – 5.0.6 ( October 2019 ) save and restore windows (beta), one permission less, older browsers
-➤ 5.0.3 ( 15th August 2019 ) open in its own tab from the context menu
-➤ 5.0.0 – 5.0.2 ( 5th August 2019 ) launched for Firefox!
+➤ 5.2.0 – 5.2.4 ( 2020 – 2024 ) smarter search with AND / OR, Shift-right click ranges, sidebar panel, crash fixes, backups of large saved sessions
+➤ 5.1.0 – 5.1.6 ( 2019 – 2020 ) sound and sleeping tabs, discard tabs, arrow keys, window names set the Firefox window title, dark input fields
+➤ 5.0.0 – 5.0.8 ( 2019 ) launched for Firefox! Save and restore windows, backup, dark mode, open in its own tab
 ➤ 4.9.0 – 4.9.9 ( 2018 – 2019 ) window colors, auto-hide inactive windows, top sites as window names
 
 Tab Manager Plus is open source, so anyone can read and verify its code.

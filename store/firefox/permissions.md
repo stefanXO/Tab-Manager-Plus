@@ -21,7 +21,7 @@ toolbar popup, so the extension is desktop only.
 ## Build from source (for the reviewer)
 
 The uploaded package is bundled with esbuild (not minified by hand). The source code
-package `tab-manager-plus-7.0.0.source.zip` is the git tree it was built from (tag 7.0.0 plus build-script and text changes). To rebuild:
+package `tab-manager-plus-7.1.0.source.zip` is the git tree of tag 7.1.0, which it was built from. To rebuild:
 
 1. Node.js 22.18 or newer (tested with 24.21), npm 10 or newer, any OS.
 2. `npm ci`
