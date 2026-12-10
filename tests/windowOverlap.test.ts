@@ -7,7 +7,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { windowSketch, overlapScore, boundsScore, overlapBar, OVERLAP_STEPS, nextOverlapRetry, matchOrphans, reconcile, livePrints, windowFingerprint } from "../src/helpers/windows.ts";
+import { windowSketch, overlapScore, sketchOverlap, SKETCH_MAX_TABS, boundsScore, overlapBar, OVERLAP_STEPS, nextOverlapRetry, matchOrphans, reconcile, livePrints, windowFingerprint } from "../src/helpers/windows.ts";
 import type { WindowStore, StoredPrint, WindowSketch, LooseMatch } from "../src/helpers/windows.ts";
 
 const u = (name : string) => "https://" + name + ".example/";
@@ -46,6 +46,51 @@ describe("windowSketch and overlapScore", () => {
 		assert.equal(boundsScore(undefined, [0, 0, 800, 600]), 0);
 		const near = boundsScore([0, 0, 800, 600], [200, 0, 800, 600]);
 		assert.ok(near > 0 && near < 1);
+	});
+});
+
+describe("sketchOverlap: windows with more tabs than a sketch keeps", () => {
+	const many = (from : number, to : number) => Array.from({ length: to - from }, (_, i) => "site" + (from + i));
+	const near = (got : number, want : number) => assert.ok(Math.abs(got - want) < 0.08, "got " + got + ", want about " + want);
+
+	test("a sketch keeps the smallest hashes only, sorted, and how many tabs there were", () => {
+		const s = sketch(many(0, 1000));
+		assert.equal(s.t.length, SKETCH_MAX_TABS);
+		assert.equal(s.n, 1000);
+		assert.equal(sketch(many(0, 400)).n, undefined);
+		assert.deepEqual(s.t, sketch(many(0, 1000).reverse()).t);
+	});
+	test("small windows: exactly overlapScore", () => {
+		assert.equal(sketchOverlap(sketch(["a", "b"]), sketch(["a", "b", "c"])), 2 / 3);
+	});
+	test("the same 1000 tabs: 1", () => {
+		assert.equal(sketchOverlap(sketch(many(0, 1000)), sketch(many(0, 1000))), 1);
+	});
+	test("1000 tabs, 100 of them replaced: about 900 of 1100", () => {
+		near(sketchOverlap(sketch(many(0, 1000)), sketch(many(100, 1100))), 900 / 1100);
+	});
+	test("a window that kept 400 of 1000 tabs scores about 0.4, not a fraction of it", () => {
+		const got = sketchOverlap(sketch(many(0, 1000)), sketch(many(0, 400)));
+		near(got, 0.4);
+		// compared like full lists the two samples share far less
+		assert.ok(overlapScore(sketch(many(0, 1000)).t, sketch(many(0, 400)).t) < got - 0.1);
+	});
+	test("a window holding just the sampled tabs of a far larger one is no full match", () => {
+		// the 400 tabs of the big window that its sketch happens to keep
+		const big = many(0, 2000);
+		const kept = new Set(sketch(big).t);
+		const sampled = big.filter((n) => kept.has(sketch([n]).t[0]));
+		assert.equal(sampled.length, SKETCH_MAX_TABS);
+		// the two stored lists are identical, compared as lists it is a full match; it really is 400 of 2000
+		assert.equal(overlapScore(sketch(big).t, sketch(sampled).t), 1);
+		assert.equal(sketch(big).n, 2000);
+		assert.equal(sketchOverlap(sketch(big), sketch(sampled)), 400 / 2000);
+	});
+	test("two different big windows: near 0", () => {
+		near(sketchOverlap(sketch(many(0, 1000)), sketch(many(5000, 6000))), 0);
+	});
+	test("a small window against a big one that contains it: its small share", () => {
+		near(sketchOverlap(sketch(many(0, 50)), sketch(many(0, 1000))), 0.05);
 	});
 });
 
@@ -230,6 +275,17 @@ describe("reconcile: the waiting queue", () => {
 		assert.equal(store.names.size, 0);
 		assert.equal(store.sketches.size, 0);
 		assert.equal(store.hashes.size, 0);
+	});
+
+	test("a name goes to the big window it belongs to, not to a small one holding the tabs its sketch kept", async () => {
+		const big = Array.from({ length: 1000 }, (_, i) => "site" + i);
+		const kept = new Set(sketch(big).t);
+		const sampled = big.filter((n) => kept.has(sketch([n]).t[0]));
+		const store : WindowStore = { names: new Map([[-1, "Research"]]), colors: new Map(), hashes: new Map<number, StoredPrint>([[-1, "x"]]), orphaned: new Map(), sketches: new Map([[-1, sketch(big)]]) };
+		// the small window has the lower id and comes first; the real one lost 30 tabs
+		const live = [await livePrints(win(11, sampled)), await livePrints(win(12, big.slice(30)))];
+		reconcile(store, live, START + 10 * MIN, false, 7 * DAY, new Set(), new Map(), START);
+		assert.deepEqual([...store.names], [[12, "Research"]]);
 	});
 
 	test("a named window that was moved gets its new place stored, with no tab changed", async () => {

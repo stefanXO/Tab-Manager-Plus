@@ -85,12 +85,17 @@ const BLANK_PAGES = new Set([
 // the name would wait forever. matchOrphans compares sketches for those.
 export interface WindowSketch {
 	t : string[];
+	// how many tabs the window has, only stored when t was cut (SKETCH_MAX_TABS)
+	n? : number;
 	// left, top, width, height
 	b? : number[];
 }
 
-// more tabs than this say nothing new about which window it is
-const SKETCH_MAX_TABS = 400;
+// A window with more tabs keeps only its SKETCH_MAX_TABS smallest hashes: a
+// fixed, evenly spread sample of its tabs (the hash of an address says nothing
+// about the page), so storage stays small for windows with thousands of tabs.
+// Two such samples must not be compared like two full lists, see sketchOverlap.
+export const SKETCH_MAX_TABS = 400;
 
 export function windowSketch(window : browser.Windows.Window) : WindowSketch {
 	const t : string[] = [];
@@ -101,6 +106,7 @@ export function windowSketch(window : browser.Windows.Window) : WindowSketch {
 	}
 	t.sort();
 	const sketch : WindowSketch = { t: t.slice(0, SKETCH_MAX_TABS) };
+	if (t.length > SKETCH_MAX_TABS) sketch.n = t.length;
 	const b = [window.left, window.top, window.width, window.height];
 	if (b.every((n) => typeof n === "number")) sketch.b = b as number[];
 	return sketch;
@@ -119,8 +125,35 @@ export function overlapScore(a : string[], b : string[]) : number {
 	return shared / (a.length + b.length - shared);
 }
 
+// overlapScore for two sketches, of which one or both may be cut to their
+// SKETCH_MAX_TABS smallest hashes. Comparing a cut list like a full one is
+// wrong in both directions: a window that kept 400 of 1000 tabs would share
+// only part of the other's sample and score far too low, and a window that
+// holds just the sampled tabs of a far larger one would score a full match.
+// So for cut sketches the score is taken over the smallest hashes of both
+// together, as many as the sample is long: of those, the share that both
+// windows hold. That estimates shared tabs over all tabs of the full
+// windows, to within a few percent at this sample size. Two windows can
+// never share more than the smaller one has, so the score is also capped by
+// their tab counts: a window made of just the sampled tabs of a far larger
+// one would otherwise look identical to it.
+export function sketchOverlap(a : WindowSketch, b : WindowSketch) : number {
+	const cut = Math.min(a.t.length >= SKETCH_MAX_TABS ? a.t.length : Infinity, b.t.length >= SKETCH_MAX_TABS ? b.t.length : Infinity);
+	if (cut === Infinity) return overlapScore(a.t, b.t);
+	if (a.t.length === 0 || b.t.length === 0) return 0;
+	let i = 0, j = 0, seen = 0, shared = 0;
+	while (seen < cut && (i < a.t.length || j < b.t.length)) {
+		if (i < a.t.length && j < b.t.length && a.t[i] === b.t[j]) { shared++; i++; j++; }
+		else if (j >= b.t.length || (i < a.t.length && a.t[i] < b.t[j])) i++;
+		else j++;
+		seen++;
+	}
+	const na = a.n || a.t.length, nb = b.n || b.t.length;
+	return Math.min(shared / seen, Math.min(na, nb) / Math.max(na, nb));
+}
+
 export function sameSketch(a : WindowSketch | undefined, b : WindowSketch | undefined) : boolean {
-	return !!a && !!b && JSON.stringify([a.t, a.b || null]) === JSON.stringify([b.t, b.b || null]);
+	return !!a && !!b && JSON.stringify([a.t, a.b || null, a.n || 0]) === JSON.stringify([b.t, b.b || null, b.n || 0]);
 }
 
 // 1 for a window in the same place with the same size, down to 0 for one far
@@ -268,9 +301,10 @@ export function matchOrphans(live : LivePrint[], stored : Map<number, StoredPrin
 			const bar = loose.bar(id);
 			for (const w of windows) {
 				if (taken.has(w.id) || w.blank || !w.sketch || w.sketch.t.length === 0) continue;
-				const score = overlapScore(sketch.t, w.sketch.t);
+				const score = sketchOverlap(sketch, w.sketch);
 				if (score < bar) continue;
-				const counts = 1 - Math.abs(sketch.t.length - w.sketch.t.length) / Math.max(sketch.t.length, w.sketch.t.length);
+				const na = sketch.n || sketch.t.length, nb = w.sketch.n || w.sketch.t.length;
+				const counts = 1 - Math.abs(na - nb) / Math.max(na, nb);
 				candidates.push({ id, windowId: w.id, rank: score + PLACE_BONUS * boundsScore(sketch.b, w.sketch.b) + COUNT_BONUS * counts });
 			}
 		}
