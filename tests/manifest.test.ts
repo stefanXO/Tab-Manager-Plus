@@ -113,8 +113,20 @@ describe("the Firefox manifest", () => {
 
 	test("drops the other keys Firefox does not know", () => {
 		assert.equal("offline_enabled" in firefox, false);
-		assert.equal("optional_permissions" in firefox, false);
 		assert.equal("content_security_policy" in firefox, false);
+	});
+
+	// "sessions" (window name and color stored in the window itself) shows a
+	// permission question in both browsers. As a required permission an update
+	// would wait for the user's approval in Firefox, and Chrome disables an
+	// extension that adds it (update test 2026-12-08). So it is only ever
+	// optional, asked for from a click, and Chrome, where it does nothing for
+	// window names, does not list it at all.
+	test("offers sessions as an optional permission only, and only in Firefox", () => {
+		assert.deepEqual(firefox.optional_permissions, ["sessions"]);
+		assert.equal(firefox.permissions.includes("sessions"), false);
+		assert.equal(realBase.permissions.includes("sessions"), false);
+		assert.equal("optional_permissions" in realBase, false);
 	});
 
 	test("has no system.display: Firefox has no such API", () => {

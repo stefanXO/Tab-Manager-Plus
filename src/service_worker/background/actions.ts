@@ -10,6 +10,7 @@ import { getLocalStorageMap, setLocalStorageMap, serialized } from "@helpers/sto
 import { setupPopup, openPopout, popoutBeingOpened } from "@ui/open";
 import { updateTabCount, discardTabs, moveTabsToWindow, closeTabs, focusOnTabAndWindow, focusOnTabAndWindowDelayed, openSavedTabs } from "@background/tabs";
 import { isPopoutUrl } from "@helpers/popout";
+import { writeWindowTags } from "@background/windowValues";
 import * as browser from 'webextension-polyfill';
 import { ICommand } from '@types';
 
@@ -171,6 +172,7 @@ export async function setWindowColor(windowId : number, color : string) {
 		}
 		await setLocalStorageMap(S.windowColors, colors);
 		await updateWindowHash(windowId);
+		await writeWindowTags([windowId], await getLocalStorageMap<number, string>(S.windowNames), colors);
 	});
 	notifyRefresh([windowId]);
 }
@@ -185,6 +187,7 @@ export async function setWindowName(windowId: number, name : string) {
 		}
 		await setLocalStorageMap(S.windowNames, names);
 		await updateWindowHash(windowId);
+		await writeWindowTags([windowId], names, await getLocalStorageMap<number, string>(S.windowColors));
 	});
 	notifyRefresh([windowId]);
 }

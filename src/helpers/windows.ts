@@ -184,6 +184,16 @@ export interface WindowStore {
 
 export type StoreKey = keyof WindowStore;
 
+// Firefox only, with the optional "sessions" permission: the name and color a
+// window carries in itself (sessions.setWindowValue). Firefox keeps these
+// with the window in its own session data, so a window the browser brings
+// back (restart, reopened from the history) still says which one it is, also
+// when its tabs changed or another window has the same tabs.
+export interface WindowTag {
+	name? : string;
+	color? : string;
+}
+
 export interface Reconciled {
 	changed : Set<StoreKey>;
 	// windows that got a name or color back, for the popup to redraw
@@ -199,12 +209,45 @@ export interface Reconciled {
 // drops those gone for over maxAge, after the matching, so an entry whose
 // window is back is never aged out in the same pass. `live` holds every live
 // window, `startWindows` those of the first pass after the browser start
-// (matchOrphans).
-export function reconcile(store : WindowStore, live : LivePrint[], now : number, removeOld : boolean, maxAge : number, startWindows : Set<number> = new Set()) : Reconciled {
+// (matchOrphans). `tagged` holds what live windows carry in themselves
+// (WindowTag): such a window gets exactly that name and color, before any
+// fingerprint is looked at. The stored entry it came from (same name, or same
+// color when it has no name) is used up, so it cannot go to a second window
+// or wait until it ages out. A window the store already knows keeps what the
+// store says.
+export function reconcile(store : WindowStore, live : LivePrint[], now : number, removeOld : boolean, maxAge : number, startWindows : Set<number> = new Set(), tagged : Map<number, WindowTag> = new Map()) : Reconciled {
 	const { names, colors, hashes, orphaned } = store;
 	const changed = new Set<StoreKey>();
 	const refresh : number[] = [];
 	const liveIds = new Set(live.map((w) => w.id));
+
+	for (const w of live.slice().sort((a, b) => a.id - b.id)) {
+		const tag = tagged.get(w.id);
+		if (!tag || (!tag.name && !tag.color)) continue;
+		if (names.has(w.id) || colors.has(w.id)) continue;
+		// the entry this window left behind: prefer one whose tabs still match,
+		// then the oldest id
+		const gone = [...new Set([...names.keys(), ...colors.keys()])]
+			.filter((id) => !liveIds.has(id) && (tag.name ? names.get(id) === tag.name : !names.has(id) && colors.get(id) === tag.color))
+			.sort((a, b) => Number(hashes.get(b) === w.print) - Number(hashes.get(a) === w.print) || Math.abs(a) - Math.abs(b));
+		if (gone.length > 0) {
+			const id = gone[0];
+			if (names.delete(id)) changed.add("names");
+			if (colors.delete(id)) changed.add("colors");
+			if (hashes.delete(id)) changed.add("hashes");
+		}
+		if (tag.name) {
+			names.set(w.id, tag.name);
+			changed.add("names");
+		}
+		if (tag.color) {
+			colors.set(w.id, tag.color);
+			changed.add("colors");
+		}
+		hashes.set(w.id, w.print);
+		changed.add("hashes");
+		refresh.push(w.id);
+	}
 
 	const orphans = new Set<number>();
 	for (const id of [...names.keys(), ...colors.keys()]) {

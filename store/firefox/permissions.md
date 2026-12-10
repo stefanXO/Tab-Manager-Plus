@@ -1,8 +1,8 @@
 # Permissions (manifest.firefox.json)
 
 Facts match `../privacy.md`. No host permissions, no remote code, no data collected
-(`data_collection_permissions.required: ["none"]`). Firefox build has no optional
-permissions (`system.display` is Chrome only: "Show all monitors" is not offered, and "Minimize inactive windows" minimizes every other window instead of those on one monitor).
+(`data_collection_permissions.required: ["none"]`). One optional permission, `sessions`
+(table below). `system.display` is Chrome only ("Show all monitors" is not offered, and "Minimize inactive windows" minimizes every other window instead of those on one monitor).
 
 | Permission | Why |
 |------------|-----|
@@ -10,6 +10,7 @@ permissions (`system.display` is Chrome only: "Show all monitors" is not offered
 | `contextMenus` | Menu on the toolbar icon with further options. |
 | `storage` | Saves settings, window names and colors in the browser. |
 | `unlimitedStorage` | Saved windows hold the title and address of every tab; many of them exceed the 10 MB `storage.local` quota. |
+| `sessions` (optional) | Not asked for at install or update. Offered by a button in the box where a window is named ("Keep names and colors exactly after a restart"). Once allowed, a window's name and color are also written into the window itself (`sessions.setWindowValue`), so a window Firefox restores gets exactly its own back. Nothing else of the API is used: recently closed tabs and windows are never read. |
 | `alarms` | Hourly cleanup that forgets names and colors of windows closed more than a day ago. The background script is event-driven and does not stay alive. |
 
 Other manifest parts: `sidebar_action` (the Firefox sidebar panel, `popup.html?panel=true`),

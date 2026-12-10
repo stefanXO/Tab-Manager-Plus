@@ -3,6 +3,7 @@
 import {livePrints, reconcile, forgetIds, restoreAfterPass, restoreStartWindows, prefacesAfterMatch} from "@helpers/windows"
 import type {RestoreState, StoredPrint, StoreKey, WindowStore} from "@helpers/windows"
 import {notifyRefresh} from "@background/actions";
+import {canUseWindowValues, readWindowTags, writeWindowTags} from "@background/windowValues";
 import {debounce, throttle} from "@helpers/utils";
 import {getLocalStorageMap, setLocalStorageMaps, getLocalStorage, setLocalStorage, serialized} from "@helpers/storage";
 import * as S from "@strings";
@@ -121,8 +122,12 @@ async function cleanUpLocked(remove_old : boolean) {
 	const before = await restoreState();
 	let state = restoreAfterPass(before, now, live.map((w) => w.id));
 	if (state !== before) await browser.storage.session.set({[RESTORE_STATE]: state}).catch(function () {});
-	const result = reconcile(store, live, now, remove_old, ORPHAN_MAX_AGE, restoreStartWindows(state, now));
-	for (const windowId of result.refresh) console.log("found by fingerprint: window " + windowId);
+	// Firefox with the sessions permission: what the windows the store does
+	// not know carry in themselves
+	const useValues = canUseWindowValues();
+	const tagged = useValues ? await readWindowTags(live.filter((w) => !store.names.has(w.id) && !store.colors.has(w.id)).map((w) => w.id)) : new Map();
+	const result = reconcile(store, live, now, remove_old, ORPHAN_MAX_AGE, restoreStartWindows(state, now), tagged);
+	for (const windowId of result.refresh) console.log("found " + (tagged.has(windowId) ? "by its own value" : "by fingerprint") + ": window " + windowId);
 	// write only what changed (every write overwrites the whole map), in one go
 	const writes : [string, Map<unknown, unknown>][] = [];
 	STORE_FIELDS.forEach((field, i) => {
@@ -137,6 +142,8 @@ async function cleanUpLocked(remove_old : boolean) {
 		await browser.storage.session.set({[RESTORE_STATE]: {...state, until: 0}}).catch(function () {});
 	}
 	if (result.refresh.length > 0) notifyRefresh(result.refresh);
+	// a window found by its tabs carries its name from now on
+	if (useValues) await writeWindowTags(result.refresh.filter((id) => !tagged.has(id)), store.names, store.colors);
 	// Firefox: the name in the window title is gone with the old window, put
 	// it back on the windows that just got their name back
 	if (IS_FIREFOX) {

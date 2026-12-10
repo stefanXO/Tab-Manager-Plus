@@ -57,6 +57,31 @@
 	margin-right: auto;
 }
 
+/* Firefox: the offer to keep names with the window (WindowOptions.tsx) */
+.window-keep {
+	max-width: 400px;
+	margin: 12px auto 0;
+	text-align: center;
+}
+.window-keep-button {
+	padding: 6px 12px;
+	border: 1px solid var(--tile-border);
+	border-radius: 6px;
+	background: var(--button-bg);
+	color: var(--text);
+	font: inherit;
+	cursor: pointer;
+}
+.window-keep-button:hover {
+	background: var(--button-bg-hover);
+}
+.window-keep p {
+	margin: 8px 0 0;
+	color: var(--text-muted);
+	font-size: 0.9em;
+	line-height: 1.35;
+}
+
 /* colour slots: each class picks its slot, one rule paints them all.
    --win-edge is only drawn by the dark theme. */
 .color1 { --win: var(--win-1); --win-hover: var(--win-1-hover); --win-edge: var(--win-1-edge); }

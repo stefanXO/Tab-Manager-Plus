@@ -7,7 +7,9 @@
 	"key": null,
 	"minimum_chrome_version": null,
 	"offline_enabled": null,
-	"optional_permissions": null,
+	"optional_permissions": [
+		"sessions"
+	],
 	"content_security_policy": null,
 
 	"permissions": [
