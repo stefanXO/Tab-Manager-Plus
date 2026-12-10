@@ -3,6 +3,7 @@
 import * as React from "react";
 import * as browser from "webextension-polyfill";
 import {getLocalStorageMap} from "@helpers/storage";
+import {titlePreface} from "@helpers/windows";
 import * as S from "@strings";
 import {ICommand, IWindowOptions, IWindowOptionsState} from "@types";
 import {ManagerContext, ITabManagerActions} from "../context";
@@ -104,7 +105,7 @@ export class WindowOptions extends React.Component<IWindowOptions, IWindowOption
 		// Firefox shows the name in the window title
 		if (IS_FIREFOX) {
 			await browser.windows.update(this.props.windowId, {
-				titlePreface: name ? name + " - " : ""
+				titlePreface: titlePreface(name)
 			});
 		}
 	}
