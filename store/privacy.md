@@ -1,6 +1,6 @@
 # Privacy practices
 
-> Version 7.0.0 (2026-10-06)
+> Version 7.1.0 (2026-12-10)
 
 ## Single Purpose
 
@@ -16,7 +16,7 @@ Tab Manager Plus helps working with many tabs in Chrome at the same time. Search
 | `unlimitedStorage` | permissions | Saved sessions hold the titles and urls of every tab of a saved window. Users with many saved windows exceeded the 10 MB `storage.local` quota and lost sessions; this lifts the quota. |
 | `favicon` | permissions | We show the favicons of all tabs in the Tab Manager Plus overview. |
 | `alarms` | permissions | Runs an hourly cleanup that forgets the names and colors of windows closed more than a week ago, so a new window cannot inherit an old name. An alarm is used because the background worker does not stay alive. |
-| `sessions` | optional permission (Firefox only) | Never asked for at install or update: the user allows it with a button in the box where a window is named. Then a window's name and color are also stored in the window itself (`sessions.setWindowValue`), so each window gets exactly its own name back when Firefox restores it after a restart. The list of recently closed tabs and windows is never read. |
+| `sessions` | optional permission (Firefox only, not in `manifest.json`, no field in this dashboard) | Never asked for at install or update: the user allows it with a button in the box where a window is named. Then a window's name and color are also stored in the window itself (`sessions.setWindowValue`), so each window gets exactly its own name back when Firefox restores it after a restart. The list of recently closed tabs and windows is never read. |
 | `system.display` | permissions (Chrome only) | Reads the screen layout, on this computer only, for: (a) restoring a saved window on the screen it was saved on and fitting it to that screen; (b) placing the pop-out window on the screen of the browser window it was opened from; (c) the "Show all monitors" option, which shows a map of all monitors in the window's stats card and which monitor the window is on; (d) "Minimize inactive windows", which minimizes the other windows on the monitor of the window that got focus. Chrome lists no install warning for this permission. The Firefox version does not request it. |
 
 **Are you using remote code?** No, I am not using remote code.

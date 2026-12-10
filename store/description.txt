@@ -37,10 +37,36 @@ A simple and super-fast Google Extension to help you get the best overview over 
 ➤ Drag saved tabs into open or other saved windows, open tabs into saved windows, and reorder them
 ➤ "Enter" opens selected saved tabs in a new window
 ➤ Hold the mouse on a tab or window for details: last used, tab counts, sites, monitor, and where a saved window will restore
+➤ Pop out Tab Manager Plus into a small window of its own that stays open while you switch tabs
+➤ List your windows by last active, order opened, name, color, tab count or position on screen, or keep them where they are
 ➤ Light and dark theme, or follow your system
 ➤ Supports incognito mode, if you enable it
 
 ★  Updates
+
+➤ 7.1.0 ( 10th December 2026 )
+Your Tabs In Their Own Window
+- New pop-out button at the top: Tab Manager Plus opens in a small window of its own that stays open while you switch tabs. It remembers its size and where you put it
+- "Pop out to a window" is also in the icon's right-click menu, and the option "The icon opens" can be Popup, Own tab or Pop-out window
+- "Hide Tab Manager Plus's own window", on by default, leaves the pop-out window out of the list, the tab count and the number on the icon, and "Minimize inactive windows" leaves it alone
+
+Your Windows In The Order You Want
+- New Window order button: list your windows by Last active (as before), Order opened, Name, Color, Tab count or Position on screen. Every order but Last active keeps your windows where they are while you work (#160, #266, #136, #253; thanks to shodanx2 for a first version)
+- Pick the active order again to reverse it, and "Separate minimized windows" lists minimized windows at the end or in their place. The same settings are in the options and in the settings backup
+
+Fixes And Small Changes
+- While you drag tabs, the window they will land in is outlined, open and saved windows alike (#97)
+- Window names and colors come back after a browser restart even when a window's tabs changed a little, and a name waits a week for its window instead of a day (#159)
+- The popup fits at any browser zoom and on screens with high display scaling (#297), and Popup Height can go down to 200 pixels (#254)
+- A popup 540px wide or narrower opens as quickly as a wide one
+- A click that just misses a tab no longer closes the popup and loses your selection (#152)
+- With more than 999 tabs the icon shows 1.6k or 12k, the exact number on hover (#250)
+- Sleeping tabs show their favicon in grey again, as in 6.x (#311), and tabs in incognito windows show their favicon again (#308)
+- Space in the empty search box selects every open tab again (#295)
+- New switches: "Tab info on hover" and "Window info on hover" (#296, #306)
+- "Show all monitors" is on by default, and Chrome no longer asks for a separate permission for it
+- Limit Tabs Per Window no longer pulls restored windows apart, and counts the window the new tab opens in
+- New installs start in List view; existing layouts stay as they are
 
 ➤ 7.0.0 ( 9th October 2026 )
 A Brand New Look!
@@ -65,7 +91,7 @@ Searching And Duplicates
 - When plain words are not enough, search with a pattern: /\(\d+\)/ finds tabs with an unread count, /localhost:\d+/ local dev servers and /\.pdf$/ open PDFs (#247, #156)
 - The ? in the search box lists all search options, and List view shows the matching part of a title in bold
 - Hide non-matching tabs never hides a selected tab, and a new search keeps the tabs you selected yourself
-- The new clock button selects the tabs you used last: the shortest span with more than one tab (15 minutes, an hour, 3 hours, 12 hours, a day, 2 days ...). Two more clicks reach further back and light up its three steps, a fourth turns it off, and an eye shows when non-matching tabs are hidden
+- The new clock button selects the tabs you used last: the shortest span with more than one tab (15 minutes, an hour, 3 hours ...), and more clicks reach further back
 
 Keyboard
 - The arrow keys move a cursor instead of the selection, and the tab under the cursor gets a ring, so you always know where you are
@@ -78,7 +104,7 @@ Windows
 - The window order no longer resets on its own, and the current window is always listed first and marked, also in a popup window
 - Clicking the icon while Tab Manager Plus is open in a tab takes you to that tab
 - The "switch to previous tab" shortcut works again (#37, #108, #238)
-- Dragging several tabs shows them as a stack and a drop that isn't allowed shows a "not allowed" cursor. Drops land exactly at the marker, also for several tabs moved inside their window
+- Drops land exactly at the marker, also for several tabs moved inside their window
 
 Saved Windows (Sessions), rebuilt
 - Saved windows are on by default and no longer beta. They look different from open windows: a dashed edge, a saved icon and faded favicons that get their color back under the mouse
@@ -86,11 +112,11 @@ Saved Windows (Sessions), rebuilt
 - Restored windows keep their size and position, fitted to the screen (#205, #207, #208). A window saved maximized comes back maximized on its own monitor if it is connected, and in own-tab mode the popup scrolls to it
 - A saved window's card shows when it was saved, its size, and where a restore will land on your monitors, while an open tab's card lists the saved windows that hold it
 - Delete saved tabs with the trash button or Ctrl+Delete (Cmd+Delete on a Mac), and saved windows with their delete button. Undo works for 8 seconds, Ctrl+Z (Cmd+Z) undoes the newest change first, and up to three Undo notices stack (#180)
-- Errors show in a red notice with the reason, for example when the browser has no room left, a file can't be read, or a drop isn't allowed
+- Errors show in a red notice with the reason
 - Drag saved tabs into open or saved windows, and drag open tabs onto a saved window to add copies (#192). You can reorder saved tabs and windows, and Enter opens selected saved tabs in a new window
 - Search finds saved tabs too and selects them when no open tab matches, s:tax looks only in saved tabs and -s:tax only in open tabs, and Ctrl+click or right-click selects a saved tab
-- Import says how many saved windows it restored or skipped and why, and it skips ones you already have (#39). It reads both export files (tab-manager-plus-sessions and -everything), older backups, and files from other apps, with a note
-- Saved windows no longer have to fit in the browser's 10 MB limit, showing one no longer changes it (which could break exports), and turning them on shows them right away. They are no longer lost when the update from version 5 is cut short, e.g. by closing the popup
+- Import says how many saved windows it restored or skipped and why, and it skips ones you already have (#39)
+- Saved windows no longer have to fit in the browser's 10 MB limit, and they are no longer lost when the update from version 5 is cut short
 
 Tab And Window Info
 - Hover a tab to see when you last used it and its state: asleep, muted and why, playing, pinned. The card also shows its position, which tab opened it, copies in other windows and its zoom
@@ -100,40 +126,17 @@ Tab And Window Info
 
 Options
 - The options list each keyboard shortcut with its current key, or "Not set", and one option hides the Donate and Rate buttons
-- New installs get new default keys, because the browser took the old ones. Alt+Shift+M opens Tab Manager Plus and Alt+Shift+, switches to the previous tab (Ctrl+Shift+M and Ctrl+Shift+, on a Mac), while existing installs keep theirs
-- The switches are easy to read in the dark theme and grow with the browser's zoom. Hover an option to see its help in the header, and Popup size, Incognito, Shortcut and What's new now have help too
-- Enter no longer opens a new window while the options or the color screen are open. A number field no longer breaks when you clear it to type a new one
-- The changelog page follows the dark theme, and the tip in the header no longer changes while the popup is loading
+- New installs get new default keys: Alt+Shift+M opens Tab Manager Plus and Alt+Shift+, switches to the previous tab (Ctrl+Shift on a Mac), while existing installs keep theirs
 - Export tabs for debugging saves your windows, tabs and settings, so you can attach the file to a bug report
 
 Smaller fixes
-- Settings, window names and colors no longer revert when the popup opens while you change them (#126, #131). Names and colors changed in the background update in the popup
+- Settings, window names and colors no longer revert when the popup opens while you change them (#126, #131)
 - Closing, discarding or moving selected tabs works even when one of them was already closed
-- Hover texts are back when you move from a tab to its window, sessions have one too, and tab counts and plurals are right (#121, #183)
-- The drop marker fits every layout and shows in the dark theme, and the color picker lists colors in order (#97)
-- A window hidden by Hide non-matching tabs shows again when the search ends
-- The window name and color screen covers the whole popup, its close button shows a pointer, and Escape closes only that screen
-- The header icons stay in a narrow popup and the sidebar, so the options are always in reach. With one tab selected, the new window button now says that it switches to that tab
+- Hover texts, tab counts and plurals are right again, and the drop marker fits every layout (#121, #183, #97)
 
-➤ 6.0.0 ( 1st October 2024 )
-- Open single tabs from saved sessions, and (experimental) window names and colors survive a browser restart. Closing, moving or discarding many tabs no longer stops early when the popup closes
-- Saved windows restore fully, even if saved off-screen or bigger than the monitor. Window titles update after tabs load, use the hostname, show IPs properly and group by IP range
-- Fixes: Vertical layout width and separators, dragged tabs drop next to the closest tab, a window color no longer hides other windows, mixed incognito and normal tabs move into two windows, no scroll animation when animations are off
-
-➤ 5.2.1 – 5.3.0 ( 22nd September 2024 ) crash fix, manifest v3
-➤ 5.2.0 ( 22nd June 2020 ) smarter search, Shift-right click ranges, bigger popup, blocks by default
-➤ 5.1.4 – 5.1.6 ( 17th June 2020 ) moving multiple tabs fixed, dark input fields, fewer options restored in sessions
-➤ 5.1.3 ( 7th November 2019 ) popup width
-➤ 5.1.2 ( 4th November 2019 ) context menu, speed
-➤ 5.1.1 ( 1st November 2019 ) duplicates button back
-➤ 5.1.0 ( 31st October 2019 ) sleeping tabs, arrow keys
-➤ 5.0.8 ( 29th October 2019 ) backup
-➤ 5.0.7 ( 28th October 2019 ) dark mode
-➤ 5.0.6 ( 25th October 2019 ) older browsers
-➤ 5.0.4 – 5.0.5 ( 23rd October 2019 ) save windows, one permission less
-➤ 5.0.3 ( 15th August 2019 ) own-tab mode
-➤ 5.0.2 ( 6th August 2019 ) Chrome hotfix
-➤ 5.0.0 ( 5th August 2019 ) rate and review buttons
+➤ 6.0.0 ( 1st October 2024 ) open single tabs from saved sessions, window names and colors survive a restart (experimental), more reliable closing, moving and restoring
+➤ 5.1.0 – 5.3.0 ( 2019 – 2024 ) crash fix and manifest v3, smarter search, Shift-right click ranges, bigger popup, sleeping tabs, arrow keys, dark input fields
+➤ 5.0.0 – 5.0.8 ( 2019 ) save windows, backup, dark mode, own-tab mode, one permission less, rate and review buttons
 ➤ 4.9.0 – 4.9.9 ( 2018 – 2019 ) window colors, auto-hide, top sites as names, rendering fixes
 
 Tab Manager Plus is open source.

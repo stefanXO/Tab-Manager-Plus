@@ -1,14 +1,11 @@
-7.0.0 - A brand new look
-- All layouts are new: Block view is a grid, List view shows one tab per line, and Rows view shows one window per row.
-- There is a new dark theme, and you can pick System, Light or Dark so the add-on matches your computer.
-- The icons are new, and badges show if a tab plays sound, is muted, is asleep or is pinned.
-- Highlight Duplicates selects only the extra copies and keeps the tab you used last, so you can close the copies in one go.
-- Search is better: use t:title for titles, u:address for addresses, -word to leave tabs out, "a phrase" for exact words, or a /regular expression/.
-- Saved windows are now on by default, and you can rename them, recolor them and drag tabs in and out.
-- When you hover a tab or a window, a card shows details such as when you last used it.
-- Firefox: "Minimize inactive windows" works now, so one window stays active while all the others are minimized.
-- Firefox: the options show how to allow private windows, and "Change shortcut key" opens the Firefox shortcut settings.
-- Firefox: when you save a window, its about:blank tabs are now kept instead of being left out.
-- LibreWolf, Zen and Waterfox are now seen as Firefox, so the add-on works in them the same way.
-- New installs get new default keys: Alt+Shift+M opens the add-on, and Alt+Shift+Comma goes to the previous tab (Ctrl+Shift on a Mac).
+7.1.0 - Your tabs in their own window
+- New pop-out button: Tab Manager Plus opens in a small window of its own that stays open while you switch tabs.
+- New Window order menu: list your windows by last active, order opened, name, color, tab count or position on screen. Every order but last active keeps your windows where they are while you work.
+- While you drag tabs, the window they will land in is outlined.
+- Window names and colors come back more reliably after a restart, even when a window's tabs changed a little.
+- Firefox: you can click "Keep names and colors exactly after a restart" once in the window name box. Firefox then asks for "Access recently closed tabs", used only to keep the name and color in the window itself.
+- Firefox: a window's name shows in the title bar again after a restart.
+- The popup fits at any zoom and can be as short as 200 pixels.
+- A click that just misses a tab no longer closes the popup.
+- With more than 999 tabs the icon shows 1.6k or 12k.
 Full list: https://github.com/stefanXO/Tab-Manager-Plus/blob/master/CHANGELOG.md

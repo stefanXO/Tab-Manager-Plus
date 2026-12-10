@@ -1,6 +1,6 @@
 # Store listing
 
-> Version 7.0.0 (2026-10-09)
+> Version 7.1.0 (2026-12-10)
 
 ## Product details
 
