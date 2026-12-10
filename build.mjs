@@ -32,7 +32,7 @@
 // npm scripts: build (prod), build:dev, watch, watch:dev, and :firefox variants.
 
 import * as esbuild from 'esbuild'
-import { readFileSync, writeFileSync, rmSync, mkdirSync, cpSync, existsSync, statSync, watch as watchPath } from 'node:fs'
+import { readFileSync, writeFileSync, rmSync, mkdirSync, readdirSync, cpSync, existsSync, statSync, watch as watchPath } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { firefoxManifest } from './scripts/manifest.mjs'
 import { cssOptions } from './scripts/css.mjs'
@@ -145,9 +145,13 @@ if (devtools && browser === 'firefox') console.log('--devtools only applies to C
 if (devtools && !dev) console.log('--devtools only applies to a development build, ignoring it')
 
 // esbuild never deletes old output, and a stale manifest or image would ship
-// with the next package, so the folder starts empty every time
-rmSync(outDir, { recursive: true, force: true })
+// with the next package, so the folder starts empty every time. The folder
+// itself stays: on Windows another program often holds it open (a file sync
+// client, or the browser the unpacked extension is loaded in), and removing
+// it then fails with EPERM. Its contents go, with retries for a file that is
+// still held for a moment.
 mkdirSync(outDir, { recursive: true })
+for (const name of readdirSync(outDir)) rmSync(join(outDir, name), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
 copyStatic()
 writeManifest()
 
