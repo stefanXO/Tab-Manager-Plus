@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, parse, resolve } from "node:path";
-import { REPO_ROOT, contentProblem, emptyOutputDir, outputDirProblem, removeFromOutputDir } from "../scripts/outputDir.mjs";
+import { REPO_ROOT, contentProblem, emptyOutputDir, emptyToolDir, outputDirProblem, removeFromOutputDir, toolDirProblem } from "../scripts/outputDir.mjs";
 
 describe("outputDirProblem", () => {
 	const root = resolve("/somewhere/repo");
@@ -75,6 +75,32 @@ describe("contentProblem", () => {
 		assert.match(contentProblem("chrome", entries("manifest.json", "package.json", "src/")), /holds package\.json, like a source folder/);
 		assert.match(contentProblem("chrome", entries(".git/", "manifest.json")), /holds \.git, like a source folder/);
 		assert.match(contentProblem("release", entries("node_modules/")), /holds node_modules, like a source folder/);
+	});
+});
+
+describe("toolDirProblem", () => {
+	const root = resolve("/somewhere/repo");
+	const home = resolve("/home/me");
+
+	test("a folder inside or outside the repository, or inside the home folder, passes", () => {
+		for (const dir of [join(root, "_site"), join(root, "tools", "css-baseline", "baseline"), resolve("/tmp/candidate"), resolve("/somewhere/css-baseline-ref"), join(home, "shots")]) {
+			assert.equal(toolDirProblem("shots", dir, root, home), null, dir);
+		}
+	});
+	test("a kind that is not on the list is refused", () => {
+		for (const kind of ["", "..", "chrome", "anything", "__proto__", "constructor", undefined, null]) {
+			assert.match(toolDirProblem(kind, resolve("/tmp/candidate"), root, home), /is not a tool output \(site, shots, diff, report\)/, String(kind));
+		}
+	});
+	test("a drive, and a folder with the repository or the home folder in it, are refused", () => {
+		assert.match(toolDirProblem("site", parse(root).root, root, home), /is a drive/);
+		assert.match(toolDirProblem("site", root, root, home), /holds the repository/);
+		assert.match(toolDirProblem("site", dirname(root), root, home), /holds the repository/);
+		assert.match(toolDirProblem("site", home, root, home), /holds the home folder/);
+		assert.match(toolDirProblem("site", dirname(home), root, home), /holds the home folder/);
+	});
+	test("a relative path is refused", () => {
+		assert.match(toolDirProblem("site", "_site", root, home), /must be absolute paths/);
 	});
 });
 
@@ -193,6 +219,110 @@ describe("emptyOutputDir", () => {
 		fill(dirname(chrome), ["chrome"]);
 		assert.throws(() => emptyOutputDir("chrome", chrome, root));
 		assert.ok(existsSync(chrome));
+	});
+
+	describe("emptyToolDir", () => {
+		/** A new folder to hand to a tool, in a pretend repository, holding `names`. */
+		function folder(names : string[]) {
+			const made = repo();
+			const dir = join(made.root, "out");
+			fill(dir, names);
+			return { ...made, dir };
+		}
+		const SHAPES : Record<string, string[]> = {
+			site: [".nojekyll", "index.html", "css/", "images/"],
+			shots: ["popup-blocks-dark-800x600.png", "options-na-light-800x600@z125.PNG"],
+			diff: ["popup-blocks-dark-800x600.png"],
+			report: ["report.json", "index.html"],
+		};
+
+		test("creates a missing folder, also below a missing one", () => {
+			const { root } = repo();
+			const dir = join(root, "a", "b");
+			assert.equal(emptyToolDir("shots", dir, root), dir);
+			assert.deepEqual(readdirSync(dir), []);
+		});
+		test("empties a folder that holds what the tool writes", () => {
+			for (const [kind, names] of Object.entries(SHAPES)) {
+				const { root, dir } = folder(names);
+				emptyToolDir(kind, dir, root);
+				assert.deepEqual(readdirSync(dir), [], kind);
+			}
+		});
+		test("empties shots with their diff folder, and a report with its strips", () => {
+			const shots = folder(SHAPES.shots);
+			fill(join(shots.dir, "diff"), ["a.png"]);
+			emptyToolDir("shots", shots.dir, shots.root);
+			assert.deepEqual(readdirSync(shots.dir), []);
+			const report = folder(SHAPES.report);
+			fill(join(report.dir, "strips"), ["a.png", "b.png"]);
+			emptyToolDir("report", report.dir, report.root);
+			assert.deepEqual(readdirSync(report.dir), []);
+		});
+		test("a folder with anything else in it keeps its files", () => {
+			const cases : [string, string[]][] = [
+				["site", ["index.html", "css/"]],
+				["site", [".nojekyll/", "index.html"]],
+				["shots", [...SHAPES.shots, "verify-system.mjs"]],
+				["shots", [...SHAPES.shots, "dpr1/"]],
+				["shots", ["holiday.png/"]],
+				["diff", ["a.png", "notes.txt"]],
+				["report", [...SHAPES.report, "w500/"]],
+				["report", ["report.json/"]],
+				["shots", SHAPES.site],
+				["report", SHAPES.shots],
+				["site", [".nojekyll", "package.json"]],
+				["shots", ["a.png", ".git/"]],
+			];
+			for (const [kind, names] of cases) {
+				const { root, dir } = folder(names);
+				assert.throws(() => emptyToolDir(kind, dir, root), /refusing to empty .*out: it (does not look like our output|holds .*, like a source folder)/, `${kind}: ${names}`);
+				assert.equal(readdirSync(dir).length, names.length, `${kind}: ${names}`);
+			}
+		});
+		test("a diff or strips folder with anything but images in it keeps its files", () => {
+			const shots = folder(SHAPES.shots);
+			fill(join(shots.dir, "diff"), ["a.png", "thesis.docx"]);
+			assert.throws(() => emptyToolDir("shots", shots.dir, shots.root), /does not look like our output/);
+			assert.ok(existsSync(join(shots.dir, "diff", "thesis.docx")));
+			const report = folder(SHAPES.report);
+			fill(join(report.dir, "strips"), ["photos/"]);
+			assert.throws(() => emptyToolDir("report", report.dir, report.root), /does not look like our output/);
+			assert.ok(existsSync(join(report.dir, "strips", "photos", "file.txt")));
+		});
+		test("a wrong kind deletes nothing", () => {
+			const { root, dir } = folder(SHAPES.shots);
+			for (const kind of ["", "chrome", "..", dir]) assert.throws(() => emptyToolDir(kind, dir, root), /is not a tool output/, kind);
+			assert.equal(readdirSync(dir).length, 2);
+		});
+		test("the repository and a folder that holds it keep their files", () => {
+			const { root } = repo();
+			fill(root, [".nojekyll", "index.html"]);
+			assert.throws(() => emptyToolDir("site", root, root), /holds the repository/);
+			assert.throws(() => emptyToolDir("site", join(root, "x", ".."), root), /holds the repository/);
+			assert.throws(() => emptyToolDir("site", dirname(root), root), /holds the repository/);
+			assert.equal(readdirSync(root).length, 2);
+		});
+		test("a folder that is a link keeps the files of its target", () => {
+			const { root, outside } = repo();
+			fill(outside, ["a.png"]);
+			rmSync(join(outside, "deep"), { recursive: true });
+			rmSync(join(outside, "keep.txt"));
+			symlinkSync(outside, join(root, "out"), "junction");
+			assert.throws(() => emptyToolDir("shots", join(root, "out"), root), /is a link or a file, not a folder/);
+			assert.deepEqual(readdirSync(outside), ["a.png"]);
+		});
+		test("a link inside the folder is refused where images are expected, and removed in a site", () => {
+			const shots = folder(SHAPES.shots);
+			symlinkSync(shots.outside, join(shots.dir, "diff"), "junction");
+			assert.throws(() => emptyToolDir("shots", shots.dir, shots.root), /does not look like our output/);
+			const site = folder(SHAPES.site);
+			symlinkSync(site.outside, join(site.dir, "linked"), "junction");
+			symlinkSync(site.outside, join(site.dir, "images", "linked"), "junction");
+			emptyToolDir("site", site.dir, site.root);
+			assert.deepEqual(readdirSync(site.dir), []);
+			assert.ok(untouched(shots.outside) && untouched(site.outside));
+		});
 	});
 
 	describe("removeFromOutputDir", () => {
