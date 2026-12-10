@@ -1,6 +1,6 @@
 "use strict";
 
-import {livePrints, reconcile, forgetIds, restoreAfterPass, restoreStartWindows, prefacesAfterMatch, nextOverlapRetry} from "@helpers/windows"
+import {livePrints, reconcile, forgetIds, restoreAfterPass, restoreStartWindows, prefacesAfterMatch} from "@helpers/windows"
 import type {RestoreState, StoredPrint, StoreKey, WindowStore, WindowSketch} from "@helpers/windows"
 import {notifyRefresh} from "@background/actions";
 import {canUseWindowValues, readWindowTags, writeWindowTags} from "@background/windowValues";
@@ -148,19 +148,18 @@ async function cleanUpLocked(remove_old : boolean) {
 	if (state && !result.restartOrphans && state.until > 0) {
 		await browser.storage.session.set({[RESTORE_STATE]: {...state, until: 0}}).catch(function () {});
 	}
-	// names still waiting after a browser start: the next look is due when
-	// the bar of the loose match drops, also if no tab or window changes until
+	// names still waiting, after a browser start or after their window was
+	// closed in this session: the next look is due when the bar of the loose
+	// match drops for one of them, also if no tab or window changes until
 	// then. The timer covers a worker that stays awake, the alarm one that
 	// was stopped (browsers round a short alarm up, to 30 s or a minute).
-	if (state && result.restartOrphans && now < state.until) {
-		const wait = nextOverlapRetry(state.start, now);
-		if (wait !== undefined) {
-			setTimeout(retryCleanUp, wait);
-			try {
-				await browser.alarms.create(MATCH_RETRY_ALARM, {when: now + wait});
-			} catch (e) {
-				console.error(e);
-			}
+	// At most three such looks per name, the bar has three steps.
+	if (result.retryIn !== undefined) {
+		setTimeout(retryCleanUp, result.retryIn);
+		try {
+			await browser.alarms.create(MATCH_RETRY_ALARM, {when: now + result.retryIn});
+		} catch (e) {
+			console.error(e);
 		}
 	}
 	if (result.refresh.length > 0) notifyRefresh(result.refresh);

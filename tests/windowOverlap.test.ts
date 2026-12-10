@@ -255,6 +255,58 @@ describe("reconcile: the waiting queue", () => {
 	});
 });
 
+describe("reconcile: when to look again", () => {
+	const START = 1_000_000;
+	const named = (id : number, tabs : string[]) : WindowStore => ({
+		names: new Map([[id, "Work"]]), colors: new Map(), hashes: new Map<number, StoredPrint>([[id, "x"]]),
+		orphaned: new Map(), sketches: new Map([[id, sketch(tabs)]]),
+	});
+
+	test("after a restart the next look is due when the bar drops for the waiting name, counted like the bar", async () => {
+		const store = named(-1, ["a", "b"]);
+		const live = [await livePrints(win(11, ["a", "b", "c"]))];
+		// the first pass comes 2.5 s after the start and is when the name is seen waiting
+		let r = reconcile(store, live, START + 2500, false, 7 * DAY, new Set(), new Map(), START);
+		assert.equal(r.retryIn, 20 * 1000 + 500);
+		// each look it asks for runs at a lower bar, until the name is handed over
+		let now = START + 2500;
+		const bars : number[] = [];
+		while (r.retryIn !== undefined) {
+			now += r.retryIn;
+			bars.push(overlapBar(now - store.orphaned.get(-1)));
+			r = reconcile(store, live, now, false, 7 * DAY, new Set(), new Map(), START);
+		}
+		assert.deepEqual(bars, [0.75, 0.6]);
+		assert.deepEqual([...store.names], [[11, "Work"]]);
+	});
+
+	test("a window closed in this session and back with other tabs is looked at again too", async () => {
+		// no browser start in sight: a positive id, closed 5 s ago, 4 of 5 tabs the same
+		const store = named(5, ["a", "b", "c", "d"]);
+		store.orphaned.set(5, START);
+		const live = [await livePrints(win(12, ["a", "b", "c", "d", "e"]))];
+		let r = reconcile(store, live, START + 5000, false, 7 * DAY);
+		assert.deepEqual([...store.names], [[5, "Work"]]);
+		assert.equal(r.restartOrphans, false);
+		assert.equal(r.retryIn, 15 * 1000 + 500);
+		r = reconcile(store, live, START + 5000 + r.retryIn, false, 7 * DAY);
+		assert.deepEqual([...store.names], [[12, "Work"]]);
+		assert.equal(r.retryIn, undefined);
+	});
+
+	test("nothing to wait for: no waiting name, a name without a sketch, or the bar already at its lowest", async () => {
+		const live = [await livePrints(win(11, ["z"]))];
+		const none : WindowStore = { names: new Map(), colors: new Map(), hashes: new Map(), orphaned: new Map(), sketches: new Map() };
+		assert.equal(reconcile(none, live, START, false, 7 * DAY).retryIn, undefined);
+		const old = named(-1, ["a"]);
+		old.sketches.clear();
+		assert.equal(reconcile(old, live, START, false, 7 * DAY, new Set(), new Map(), START).retryIn, undefined);
+		const late = named(5, ["a", "b"]);
+		late.orphaned.set(5, START);
+		assert.equal(reconcile(late, live, START + 10 * MIN, false, 7 * DAY).retryIn, undefined);
+	});
+});
+
 describe("nextOverlapRetry", () => {
 	test("just after each moment the bar drops, then nothing", () => {
 		assert.equal(nextOverlapRetry(1000, 2000), 19 * 1000 + 500);

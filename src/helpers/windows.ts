@@ -336,6 +336,11 @@ export interface Reconciled {
 	refresh : number[];
 	// entries from a restart are still waiting for their window
 	restartOrphans : boolean;
+	// ms until the bar of the loose match next drops for a name that is still
+	// waiting (nextOverlapRetry), counted from the same moment the bar itself
+	// is; undefined when no waiting name can gain from another look. Names
+	// from a restart and names of windows closed in this session alike.
+	retryIn? : number;
 }
 
 // One cleanUp pass over the stored window entries, changing `store` in place:
@@ -358,6 +363,8 @@ export function reconcile(store : WindowStore, live : LivePrint[], now : number,
 	const { names, colors, hashes, orphaned } = store;
 	const sketches = store.sketches || (store.sketches = new Map<number, WindowSketch>());
 	const sketchOf = new Map(live.map((w) => [w.id, w.sketch]));
+	// an entry not stamped yet lost its window just now
+	const waitingSince = (id : number) => Math.max(orphaned.has(id) ? orphaned.get(id) : now, restoreStart);
 	const setSketch = function (windowId : number) {
 		const sketch = sketchOf.get(windowId);
 		if (sketch) sketches.set(windowId, sketch);
@@ -413,8 +420,7 @@ export function reconcile(store : WindowStore, live : LivePrint[], now : number,
 		const prints = new Map(live.map((w) => [w.id, w.print]));
 		const loose : LooseMatch = {
 			sketches,
-			// an entry not stamped yet lost its window just now
-			bar: (id) => overlapBar(now - Math.max(orphaned.has(id) ? orphaned.get(id) : now, restoreStart)),
+			bar: (id) => overlapBar(now - waitingSince(id)),
 		};
 		for (const [id, windowId] of matchOrphans(free, hashes, orphans, startWindows, loose)) {
 			refresh.push(windowId);
@@ -496,7 +502,15 @@ export function reconcile(store : WindowStore, live : LivePrint[], now : number,
 		}
 	}
 
-	return { changed, refresh, restartOrphans: [...orphans].some((id) => id < 0) };
+	// only a name with a sketch can be handed out by the loose match
+	let retryIn : number | undefined;
+	for (const id of orphans) {
+		if (!sketches.has(id)) continue;
+		const wait = nextOverlapRetry(waitingSince(id), now);
+		if (wait !== undefined && (retryIn === undefined || wait < retryIn)) retryIn = wait;
+	}
+
+	return { changed, refresh, restartOrphans: [...orphans].some((id) => id < 0), retryIn };
 }
 
 // Firefox shows a window's name in front of the window title, in the title
