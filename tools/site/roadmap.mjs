@@ -58,6 +58,12 @@ const overview = {}
 const p0 = []
 let section = null, sectionTitle = '', sectionAnchor = '', group = 'open'
 let detail = null, inOrig = false, detailDepth = 0
+// Versions, read from the file so a release needs no edit here:
+//   released  "## 7.0.0 — what shipped"        merged  "## 7.1.0 — what is in it" (gone once it ships)
+//   milestone "## P7 — Milestone 7.1.0"        shippedDate  overview row "**7.0.0 release (2026-10-09/10)**"
+//   doneIn    the version of the "Done in X" group (or "N fixed in X" fold) a done line sits in
+const VER = '(\\d+\\.\\d+\\.\\d+)'
+let released = null, merged = null, milestone = null, shippedDate = null, doneIn = null, p0Title = ''
 const details = {} // num -> {where, fix, orig}
 
 for (let i = 0; i < lines.length; i++) {
@@ -68,20 +74,26 @@ for (let i = 0; i < lines.length; i++) {
 		sectionTitle = h
 		sectionAnchor = slug(h)
 		const k = h.match(/^(P\d+b?)\b/)
-		section = k ? k[1] : (h.startsWith('7.0.0') ? 'R700' : h)
-		group = 'open'
+		let v
+		if ((v = h.match(new RegExp('^' + VER + ' — what shipped')))) released = v[1]
+		if ((v = h.match(new RegExp('^' + VER + ' — what is in it')))) merged = v[1]
+		if ((v = h.match(new RegExp('^P7\\b.*Milestone ' + VER)))) milestone = v[1]
+		if ((v = h.match(/^P0 — (.+)$/))) p0Title = v[1]
+		section = k ? k[1] : (released && h.startsWith(released) ? 'R700' : h)
+		group = 'open'; doneIn = null
 		detail = null; inOrig = false
 		continue
 	}
 	if ((m = line.match(/^### (.+)$/))) {
 		const h = m[1].toLowerCase()
 		group = h.startsWith('do next') ? 'next' : h.startsWith('done') ? 'done' : 'open'
+		doneIn = group === 'done' ? (h.match(new RegExp(VER)) || [])[1] || null : null
 		continue
 	}
 	// P1b uses bold lines and a fold instead of ### groups
 	if (/^\*\*Open, planned/.test(line)) { group = 'open'; continue }
 	if (/^\*\*Left as they are/.test(line)) { group = 'asis'; continue }
-	if (section === 'P1b' && /^<details><summary>\d+ fixed/.test(line)) { group = 'done'; continue }
+	if (section === 'P1b' && /^<details><summary>\d+ fixed/.test(line)) { group = 'done'; doneIn = (line.match(new RegExp('fixed in ' + VER)) || [])[1] || null; continue }
 
 	// overview table (before the first ## section)
 	if (!section) {
@@ -94,7 +106,8 @@ for (let i = 0; i < lines.length; i++) {
 			if (mm) overview[mm[1]] = {name: mm[2], anchor: mm[3], done: parseInt(c[2]) || 0, open: parseInt(c[3]) || 0, changed: c[4], items: parseInt(c[5]) || 0}
 		}
 		if (c.length >= 6 && /\*\*Total\*\*/.test(c[1])) overview.total = {done: parseInt(c[2].replace(/\*/g, '')), open: parseInt(c[3].replace(/\*/g, '')), items: parseInt(c[5].replace(/\*/g, ''))}
-		if (c.length >= 6 && /7\.0\.0 release/.test(c[1])) overview.R700 = {done: parseInt(c[2].replace(/\*/g, ''))}
+		const rel = c.length >= 6 && c[1].match(new RegExp('\\*\\*' + VER + ' release(?: \\((\\d{4}-\\d{2}-\\d{2}))?'))
+		if (rel) { overview.R700 = {done: parseInt(c[2].replace(/\*/g, ''))}; shippedDate = rel[2] || null }
 		continue
 	}
 	if (!section) {
@@ -164,10 +177,10 @@ for (let i = 0; i < lines.length; i++) {
 			const [, anchor, num, rest] = mm
 			const dot = rest.indexOf('. ')
 			const t = dot > 0 ? rest.slice(0, dot) : rest
-			items.push({key: anchor, section, group: 'done', urg: 'done', num, anchor, issues: [], raw: false, title: inline(t), titleText: plain(t), what: inline(rest), where: '', fix: '', orig: ''})
+			items.push({key: anchor, section, group: 'done', doneIn, urg: 'done', num, anchor, issues: [], raw: false, title: inline(t), titleText: plain(t), what: inline(rest), where: '', fix: '', orig: ''})
 		} else if (section === 'P1b' && (mm = line.match(/^- #(\d+) (.+)$/))) {
 			const reverted = /regression/.test(mm[2])
-			items.push({key: `r-done-${mm[1]}`, section, group: reverted ? 'reverted' : 'done', urg: 'done', num: '#' + mm[1], anchor: sectionAnchor, issues: [], raw: false, title: inline(mm[2]), titleText: plain(mm[2]), what: reverted ? inline('Found during the review and reverted before the merge: ' + mm[2]) : '', where: '', fix: '', orig: ''})
+			items.push({key: `r-done-${mm[1]}`, section, group: reverted ? 'reverted' : 'done', doneIn, urg: 'done', num: '#' + mm[1], anchor: sectionAnchor, issues: [], raw: false, title: inline(mm[2]), titleText: plain(mm[2]), what: reverted ? inline('Found during the review and reverted before the merge: ' + mm[2]) : '', where: '', fix: '', orig: ''})
 		} else {
 			failed.push({section, line: i + 1, text: line})
 			items.push({key: `raw-${i}`, raw: true, section, group: 'done', urg: 'done', num: '?', anchor: sectionAnchor, title: inline(line.slice(2)), titleText: plain(line.slice(2)), what: '', where: '', fix: '', orig: '', issues: []})
@@ -202,7 +215,13 @@ for (const it of items) {
 		: 'later'
 	it.link = GH + it.anchor
 	it.status = it.group === 'reverted' ? 'reverted' : it.group === 'done' ? 'done' : it.group === 'asis' ? 'asis' : 'open'
+	// a done line outside a versioned group was fixed for the released version
+	if (it.status === 'done' || it.status === 'reverted') it.doneIn = it.doneIn || released
 }
+// done items per version, oldest first: [["7.0.0", 50], ["7.1.0", 24]]
+const doneBy = []
+for (const it of items) if (it.status === 'done' && it.doneIn) { const e = doneBy.find((x) => x[0] === it.doneIn); if (e) e[1]++; else doneBy.push([it.doneIn, 1]) }
+doneBy.sort((a, b) => a[0].localeCompare(b[0], undefined, {numeric: true}))
 // "1 to redo" in P5: the overview counts 5.4 ("needs testing") as changed, not open
 const redo = items.find((it) => it.section === 'P5' && it.status === 'open' && /needs testing/.test(it.titleText))
 if (redo) redo.redo = true
@@ -228,12 +247,13 @@ const tRedo = count((it) => it.redo)
 report.push(`total done ${tDone} (overview ${overview.total?.done}), open ${tOpen} incl. ${tRedo} to redo -> ${tOpen - tRedo} (overview ${overview.total?.open}), left as is ${count((it) => it.status === 'asis')}, reverted ${count((it) => it.status === 'reverted')}`)
 report.push(`P0 shortlist ${p0.length} (headline ${overview.headline?.next ?? '?'}), unresolved links ${p0missing.length}`)
 report.push(`lanes: ` + ['shipped', 'next', 'milestone', 'later', 'ideas', 'asis'].map((l) => `${l} ${count((it) => it.lane === l)}`).join(', '))
+report.push(`versions: released ${released || '?'}${shippedDate ? ' (' + shippedDate + ')' : ''}, merged and not released ${merged || 'none'}, milestone ${milestone || '?'}; done by version: ${doneBy.map(([v, n]) => v + ' ' + n).join(', ') || 'none'}`)
 report.push(`rows kept as raw text: ${failed.length}` + failed.map((f) => `\n  ${f.section} line ${f.line}: ${f.text.slice(0, 100)}`).join(''))
 log(report.join('\n'))
 
 const sectionMeta = SECTIONS.map((s) => ({id: s, name: overview[s]?.name || s, anchor: overview[s]?.anchor || '', done: overview[s]?.done ?? 0, open: overview[s]?.open ?? 0, changed: overview[s]?.changed || ''}))
 const data = {
-	built: today, sha, source: srcLabel, shipped: '2026-10-09',
+	built: today, sha, source: srcLabel, shipped: shippedDate, released, merged, milestone, doneBy, shortlist: p0Title,
 	headline: {fixed: tDone, open: tOpen - tRedo, next: p0.length, milestone: count((it) => it.section === 'P7' && it.status === 'open')},
 	overview: overview.total || null,
 	sections: sectionMeta, items, report,
@@ -344,9 +364,9 @@ function client() {
 	const URG = {high: 'High', medium: 'Medium', low: 'Low', idea: 'Idea or larger effort', done: 'Done', asis: 'Left as is', reverted: 'Reverted'}
 	const URG_CHIPS = ['high', 'medium', 'low', 'idea', 'done', 'asis']
 	const LANES = [
-		{id: 'shipped', name: 'Shipped · 7.0.0', sub: 'Fixed in the 7.0.0 release.'},
-		{id: 'next', name: 'Next · 7.0.1', sub: 'The shortlist, in the order to do it.'},
-		{id: 'milestone', name: 'Milestone · 7.1.0', sub: 'Issues on the 7.1.0 milestone and release-day notes.'},
+		{id: 'shipped', name: D.merged ? `Done · ${D.released} and ${D.merged}` : `Shipped · ${D.released || 'done'}`, sub: D.merged ? `Shipped in ${D.released}, or merged for ${D.merged}, which is not released yet.` : `Fixed in the ${D.released || 'last'} release.`},
+		{id: 'next', name: 'Up next', sub: (D.shortlist || 'The shortlist') + ', in the order to do it.'},
+		{id: 'milestone', name: `Milestone · ${D.milestone || ''}`, sub: `Open on the ${D.milestone || ''} milestone and not on the shortlist.`},
 		{id: 'later', name: 'Later · open', sub: 'Bugs and cleanups with no release yet.'},
 		{id: 'ideas', name: 'Ideas / larger efforts', sub: 'New features and big changes.'},
 	]
@@ -377,12 +397,12 @@ function client() {
 	}
 
 	// ---- header
-	$('#sub').textContent = `7.0.0 shipped ${D.shipped} · built from IMPROVEMENTS.md at ${D.source} ${D.sha} on ${D.built}`
+	$('#sub').textContent = (D.released ? `${D.released} shipped${D.shipped ? ' ' + D.shipped : ''} · ` : '') + (D.merged ? `${D.merged} merged, not released yet · ` : '') + `built from IMPROVEMENTS.md at ${D.source} ${D.sha} on ${D.built}`
 	const tiles = [
-		['Fixed in 7.0.0', D.headline.fixed, 'roadmap items and review findings'],
+		['Done', D.headline.fixed, D.doneBy.map(([v, n]) => v === D.merged ? `${n} merged for ${v}` : `${n} in ${v}`).join(', ') || 'roadmap items and review findings'],
 		['Open', D.headline.open, 'bugs, ideas and cleanups left'],
-		['Up next (7.0.1)', D.headline.next, 'the shortlist for the next fix release'],
-		['7.1.0 milestone', D.headline.milestone, 'planned for the next feature release'],
+		['Up next', D.headline.next, 'the shortlist, in the order to do it'],
+		[`${D.milestone || ''} milestone`, D.headline.milestone, 'still open on the milestone'],
 	]
 	$('#tiles').innerHTML = tiles.map(([l, v, n]) => `<div class="tile"><div class="label">${l}</div><div class="value">${v}</div><div class="note">${n}</div></div>`).join('')
 
@@ -423,7 +443,7 @@ function client() {
 		const bodyId = 'b-' + where + '-' + it.key
 		const label = it.section === 'P1b' ? `P1b ${it.num}` : it.num
 		const btn = h('button', {type: 'button', 'aria-expanded': 'false', 'aria-controls': bodyId})
-		btn.innerHTML = `<span class="meta">${it.p0 && where === 'next' ? `<span class="rank" title="Shortlist position">#${it.p0}</span>` : ''}<span class="id">${label}</span><span class="tag" title="${secName[it.section] || ''}">${it.section}</span><span class="urgw">${URG[u]}${it.severity ? ' · review: ' + it.severity : ''}</span>${it.redo ? '<span class="tag">to redo</span>' : ''}</span><span class="title">${it.title}</span>`
+		btn.innerHTML = `<span class="meta">${it.p0 && where === 'next' ? `<span class="rank" title="Shortlist position">#${it.p0}</span>` : ''}<span class="id">${label}</span><span class="tag" title="${secName[it.section] || ''}">${it.section}</span><span class="urgw">${URG[u]}${it.severity ? ' · review: ' + it.severity : ''}</span>${it.doneIn && it.status === 'done' ? `<span class="tag" title="${it.doneIn === D.merged ? 'Merged, not released yet' : 'Released'}">${it.doneIn}</span>` : ''}${it.redo ? '<span class="tag">to redo</span>' : ''}</span><span class="title">${it.title}</span>`
 		c.append(btn)
 		if (it.issues.length) {
 			const iss = h('div', {class: 'issues'}, it.issues.map((x) => `<a href="${x.url}" target="_blank" rel="noopener">Issue #${x.n}</a>`).join(''))
@@ -520,7 +540,7 @@ function client() {
 			if (l.id === 'asis') box.hidden = n === 0
 		}
 		const sb = $('#shipbtn'); const ns = D.items.filter((it) => it.lane === 'shipped' && match(it)).length
-		sb.innerHTML = `<strong>${ns}</strong>${state.ship ? 'Hide the shipped items' : 'items shipped. Show them'}`
+		sb.innerHTML = `<strong>${ns}</strong>${state.ship ? 'Hide the done items' : 'items done. Show them'}`
 		sb.setAttribute('aria-expanded', String(state.ship))
 		for (const a of document.querySelectorAll('.area')) {
 			const n = D.items.filter((it) => it.section === a.dataset.s && match(it)).length
@@ -536,7 +556,7 @@ function client() {
 }
 
 const json = JSON.stringify(data).replace(/</g, '\\u003c')
-const legend = Object.entries({high: 'High: users lose data or see the wrong thing', medium: 'Medium: a visible bug with a workaround', low: 'Low: polish and rare cases', idea: 'Idea or larger effort', done: 'Done in 7.0.0', asis: 'Left as is, by decision'})
+const legend = Object.entries({high: 'High: users lose data or see the wrong thing', medium: 'Medium: a visible bug with a workaround', low: 'Low: polish and rare cases', idea: 'Idea or larger effort', done: 'Done' + (released ? ' in ' + released + (merged ? ', or merged for ' + merged : '') : ''), asis: 'Left as is, by decision'})
 	.map(([k, v]) => `<span style="--u:var(--u-${k})">${v}</span>`).join('')
 const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

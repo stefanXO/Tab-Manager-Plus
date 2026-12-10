@@ -1,12 +1,14 @@
 # Tab Manager Plus — Improvement Roadmap
 
-**7.0.0 shipped. Half of this list is done. Here is the other half.**
+**7.0.0 shipped, and most of 7.1.0 is merged. 74 of 122 items are done.**
 
-| **50** fixed | **51** open | **11** up next |
+| **74** fixed | **43** open | **5** up next |
 |:-:|:-:|:-:|
-| 32 roadmap items and 18 review findings closed in 7.0.0 | bugs, ideas and cleanups still on the list | the 7.0.1 shortlist, [P0](#p0--next-release-701-shortlist) |
+| 50 closed in 7.0.0, and 24 more merged for 7.1.0 (18 roadmap items, 6 review findings) | bugs, ideas and cleanups still on the list | the shortlist, [P0](#p0--shortlist-the-rest-of-710-then-the-next-release) |
 
-How it works: a code review on 2026-09-22 listed everything wrong with 6.0.0. On 2026-10-10, after the 7.0.0 release (Chrome Web Store 2026-10-09, Firefox Add-ons and GitHub 2026-10-10, PR #273), every item was checked again against `master` at `e246082`. Items keep their number and first wording, so old links work. Each open item says in plain words what is wrong, where it is now, and how to fix it; the original review text sits in a fold under it. Done items are one line each, folded away. Click any id, like [**1.15**](#i-1-15), to jump to its entry.
+How it works: a code review on 2026-09-22 listed everything wrong with 6.0.0. On 2026-10-10, after the 7.0.0 release (Chrome Web Store 2026-10-09, Firefox Add-ons and GitHub 2026-10-10, PR #273), every item was checked again against `master` at `e246082`. Items keep their number and first wording, so old links work. Each open item says in plain words what is wrong, where it is now, and how to fix it; the original review text sits in a fold under it. Done items are one line each, folded away. Click any id, like [**1.6**](#i-1-6), to jump to its entry.
+
+On 2026-12-10 the list was brought up to date with the pull requests merged for 7.1.0 (`master` at `0708340`). Finished items moved to **Done in 7.1.0** with their PR, and the limits those PRs name were added as new items. Open items that no PR touched keep their text and line numbers of 2026-10-10.
 
 **Colours mean urgency**
 
@@ -16,24 +18,25 @@ How it works: a code review on 2026-09-22 listed everything wrong with 6.0.0. On
 | 🟠 | Medium. A visible bug with a workaround. |
 | 🟡 | Low. Hygiene, polish, rare cases. |
 | 🔵 | An idea or a larger effort, not a bug. |
-| 🟢 | Done in 7.0.0. |
+| 🟢 | Done in 7.0.0, or merged for 7.1.0. |
 | ⚪ | Left as is, by decision. |
 
-Each section has three groups: **Do next** (on the 7.0.1 shortlist), **Open**, and **Done in 7.0.0** (folded).
+Each section has up to four groups: **Do next** (on the shortlist), **Open**, **Done in 7.1.0** and **Done in 7.0.0** (both folded).
 
 | | Section | Done | Open | Changed | Items |
 |:-:|---------|------|------|---------|-------|
 | 🟢 | **7.0.0 release (2026-10-09/10)**: 32 roadmap items done (9 of them another way than proposed), 18 of 28 review findings fixed before the merge | **50** | — | 1 | see [7.0.0 — what shipped](#700--what-shipped) |
-| 🟠 | [P0 Next release (7.0.1) shortlist](#p0--next-release-701-shortlist) | — | 11 | — | pointers only |
-| | [P1 Remaining correctness bugs](#p1--remaining-correctness-bugs-small-low-risk) | 10 | 11 | 0 | 21 |
-| | [P1b Findings of the PR #273 review](#p1b--findings-of-the-review-of-pr-273-2026-10-0910) | 18 | 5 | 4 left as is | 28 |
-| | [P2 Tooling and build](#p2--tooling--build) | 11 | 2 | 0 | 13 |
+| 🟢 | **7.1.0 (merged, not released yet)**: 18 roadmap items and 6 review findings done so far | **24** | — | — | see [7.1.0 — what is in it](#710--what-is-in-it) |
+| 🟠 | [P0 Shortlist: the rest of 7.1.0, then the next release](#p0--shortlist-the-rest-of-710-then-the-next-release) | — | 5 | — | pointers only |
+| | [P1 Remaining correctness bugs](#p1--remaining-correctness-bugs-small-low-risk) | 13 | 10 | 0 | 23 |
+| | [P1b Findings of the PR #273 review](#p1b--findings-of-the-review-of-pr-273-2026-10-0910) | 24 | 0 | 3 left as is | 28 |
+| | [P2 Tooling and build](#p2--tooling--build) | 11 | 5 | 0 | 16 |
 | | [P3 Firefox notes](#p3--firefox-build-notes-informational) | 6 | 0 | 0 | 6 |
 | | [P4 Modernization](#p4--modernization-larger-efforts) | 4 | 4 | 0 | 8 |
-| | [P5 Salvaged from 5.3.0](#p5--salvaged-from-the-abandoned-530-branch) | 1 | 7 | 1 | 9 |
-| | [P6 Found after the release](#p6--found-after-the-release-2026-10-0910) | — | 12 | — | 12 |
-| | [P7 Milestone 7.1.0](#p7--milestone-710-2026-10-10) | — | 10 | — | 10 |
-| | **Total** | **50** | **51** | 1, plus 4 left as is | **107** |
+| | [P5 Salvaged from 5.3.0](#p5--salvaged-from-the-abandoned-530-branch) | 2 | 6 | 1 | 9 |
+| | [P6 Found after the release](#p6--found-after-the-release-2026-10-0910) | 8 | 14 | — | 22 |
+| | [P7 Milestone 7.1.0](#p7--milestone-710-2026-10-10) | 6 | 4 | — | 10 |
+| | **Total** | **74** | **43** | 1, plus 3 left as is | **122** |
 
 ## 7.0.0 — what shipped
 
@@ -63,44 +66,63 @@ The worst 6.0.0 bugs were fixed in their own PRs before the 7.0.0 work:
 - **PR #271** — popup crash paths and an `onMessage` race. Merged.
 - **PR #273** — 7.0.0: saved windows, search syntax, keyboard cursor, themes, icon set, Firefox MV3 build, tests and CI. Merged 2026-10-10.
 
+## 7.1.0 — what is in it
+
+7.1.0 is not released yet; the stores still have 7.0.0. There was no 7.0.1 release: its fixes were folded into 7.1.0 (PR #322). This part lists what is merged on `master` so far, 32 pull requests from #311 to #348. Against this list they closed:
+
+- **Correctness (P1)**: 3 more, so 13 of 23. The tab limit counts the right window (1.3, PR #313), the favicon address is quoted and escaped in CSS (1.11, PR #317), and window names and colours come back to the right window after a restart (1.15, PRs #326, #338, #339, #340).
+- **Review of PR #273 (P1b)**: all 5 findings that were still open, in PRs #318, #319, #323 and #325. One finding that had been left as it was turned out to be real at browser zoom and is fixed too (#19, PR #321).
+- **Salvaged ideas (P5)**: 1 more, so 2 of 9. The window sort menu (5.1, PR #345), done another way than the 5.3.0 prototype.
+- **Found after the release (P6)**: 8 of 22. The stale freshness bars and "Show all monitors" (6.1, 6.7, PR #325), the three drag fixes (6.2, 6.3, 6.4, PR #328), the slow narrow popup (6.8, PRs #335, #336), the test checklist order (6.6), and the storage reads of a popup open (6.19, PR #343, with a follow-up fix in PR #346).
+- **Milestone 7.1.0 (P7)**: 6 of 10. The outline on the window a drag would land in (7.5, PR #333), the short badge above 999 tabs (7.9, PR #331), Firefox window names after a restart (7.10, with 1.15), a click that misses a tab no longer closes the popup (7.1, PR #344), and the Window order menu with six orders, of which five keep the windows in place (7.7, 7.8, PR #345, with follow-ups in PR #347).
+
+Also merged for 7.1.0, though not on this list: the pop-out window (PR #322, and PR #348 for one name everywhere), a popup that fits at browser zoom and high display scaling (PR #321, issue #297), Popup Height down to 200 px (PR #334, issue #254), grey favicons for sleeping tabs (PR #311), Space selects every open tab again (PR #314, issue #295), List view for new installs (PR #315), switches for the tab card and the window card (PR #316, issues #296 and #306), favicons in incognito windows (PR #317, issue #308), a tab limit that no longer pulls restored windows apart and number fields that ignore the mouse wheel (PR #313), names for sites on cloud hosting (PR #323), build-time default settings from `defaults.local.json` (PR #332, issue #285), an opening-speed check in CI (PR #335), and a first build that no longer fails with EPERM on Windows (PR #341). See `CHANGELOG.md`. Two of these have no changelog line because users do not see them: the build fix, and the storage reads of PR #343, which cut the counts but not the measured opening time.
+
+Tried and not merged: the journal for deletes that are pending when Tab Manager closes (PR #330, see [**6.5**](#i-6-5)), three redraws of the toolbar icon for 16 and 32 px (PRs #324, #327, #329), and an outside fix for the zoom layout that PR #321 replaced (PR #304).
+
+The 7.1.0 work also left known limits behind. They are new items here: [**1.22**](#i-1-22), [**1.23**](#i-1-23), [**2.14**](#i-2-14) to [**2.16**](#i-2-16), [**6.15**](#i-6-15) to [**6.18**](#i-6-18), [**6.20**](#i-6-20) to [**6.22**](#i-6-22). What is still planned before the release is in P0, right below.
+
 ---
 
-## P0 — Next release (7.0.1) shortlist
+<a id="p0--next-release-701-shortlist"></a>
+
+## P0 — Shortlist: the rest of 7.1.0, then the next release
 
 > [!WARNING]
-> **Eleven things to do first.** Click the id at the end of a line to jump to its full entry.
+> **Five things to do first.** One before 7.1.0 is released, four for the release after it. Click the id at the end of a line to jump to its full entry.
 
-1. After a restart, a window can get another window's name or color. Also raised by Copilot on #273. [**1.15**](#i-1-15)
-2. Importing a saved-windows file can replace a stored window with the same id, with no notice and no Undo. [**P1b #2**](#r-2)
-3. Sites under seven country domains are named "COM", because the public suffix list drops bare wildcard rules. [**P1b #3**](#r-3)
-4. A drag from outside the app (link, image, text) moves the current selection. [**P1b #7**](#r-7)
-5. If saving an option fails, no notice shows. [**P1b #18**](#r-18)
-6. When a notice that has focus goes away, focus falls to the page body. [**P1b #26**](#r-26)
-7. The "just used" label goes stale in own-tab and sidebar modes. [**6.1**](#i-6-1)
-8. Dropping our own drag types on the search box types text into it (Firefox harness). [**6.2**](#i-6-2)
-9. Drops across two pages onto a saved window do nothing. [**6.3**](#i-6-3)
-10. Make `system.display` a required permission and turn "Show all monitors" on by default. [**6.7**](#i-6-7)
-11. Popup `sendMessage` calls without a catch log "Receiving end does not exist". [**1.6**](#i-1-6)
+**Before 7.1.0 is released**
 
-Four review findings stay as they are unless a user runs into them: [#1](#r-1), [#10](#r-10), [#11](#r-11), [#19](#r-19). The maintainer decided this on release day.
+1. Run the hand checks the merged pull requests still ask for: incognito favicons, a drag from a web page, the drag fixes in real Firefox, the 200 px popup, the Firefox permission button, the window order menu in the Firefox sidebar. [**6.15**](#i-6-15)
+
+That is all that is open before the release: the code planned for 7.1.0 is merged. Font size and weight options ([**7.6**](#i-7-6)) are not started and are planned for the release after 7.1.0; the issue is still on the 7.1.0 milestone on GitHub.
+
+**Then, for the release after 7.1.0**
+
+2. In Firefox, a saved window deleted right before Tab Manager closes can stay stored. A first fix (PR #330) was dropped. [**6.5**](#i-6-5)
+3. Popup `sendMessage` calls without a catch log "Receiving end does not exist". [**1.6**](#i-1-6)
+4. The options break out of their box at small widths. [**7.3**](#i-7-3)
+5. Two windows with exactly the same tabs can swap names after a restart. [**1.22**](#i-1-22)
+
+Three review findings stay as they are unless a user runs into them: [#1](#r-1), [#10](#r-10), [#11](#r-11). The maintainer decided this on release day. The fourth one of that day, [#19](#r-19), is fixed in 7.1.0.
 
 ## P1 — Remaining correctness bugs (small, low-risk)
 
 > [!TIP]
-> **7.0.0:** 🟢 10 done · 11 open (of 21). The search rewrite, the shared settings module, the storage queue, listener cleanup and the restore scroll closed the ones with user-visible effects. What is left is worker hygiene (catches, logging, the hash) and small popup races.
+> **7.0.0:** 🟢 10 done · **7.1.0:** 🟢 3 more · 10 open (of 23). The search rewrite, the shared settings module, the storage queue, listener cleanup and the restore scroll closed the ones with user-visible effects. 7.1.0 adds the tab limit, the favicon address and the window names after a restart, and leaves two known limits of the new window matching (1.22, 1.23). What is left besides is worker hygiene (catches, logging, the hash) and small popup races.
 
-### Do next (7.0.1 shortlist)
+### Do next (shortlist)
 
 | | Item | What is wrong | Where | Fix |
 |:-:|---|---|---|---|
-| 🟡 | <a id="i-1-6"></a>**1.6** Popup messages can fail with no catch | When the popup is closed, `runtime.sendMessage` fails with "Receiving end does not exist". The worker side is fixed; the popup side is not. | `TabManager.tsx:1709,1724,2144` and more | add `.catch(() => {})` or a small `sendMessageSafe` helper. |
-| 🔴 | <a id="i-1-15"></a>**1.15** A restored window can get another window's name or colour | Two windows with the same set of addresses hash to the same value, so after a restart the name and colour can go to the wrong one. Copilot raised the same thing on PR #273 (2026-10-09). | `src/helpers/windows.ts:28-43` and more | store a canonical url fingerprint and reattach only when the match is unique; otherwise keep the orphan. |
+| 🟡 | <a id="i-1-6"></a>**1.6** Popup messages can fail with no catch | When the popup is closed, `runtime.sendMessage` fails with "Receiving end does not exist". The worker side is fixed; the popup side is not. | `TabManager.tsx:1889,1902,2326` and more | add `.catch(() => {})` or a small `sendMessageSafe` helper. |
+| 🟡 | <a id="i-1-22"></a>**1.22** Two windows with exactly the same tabs can swap names after a restart | A limit PR #326 left: windows with the same fingerprint are paired in a fixed order, so two identical windows can get each other's name and colour. When only one of the twins has a name, it goes to the one the browser restores first. In Firefox the optional `sessions` permission solves it (PR #339); Chrome has nothing that tells a restored window apart. The 7.1.0 changelog says so. | `matchOrphans` in `src/helpers/windows.ts:275` | to try: break the tie of exact twins by the stored place and size of the window (`windowSketches`, PR #340), as the overlap match already does. |
 
 <details><summary>Full locations and original findings for these 2 items</summary>
 
 #### 1.6 · Popup messages can fail with no catch
 
-- **Where:** 23 popup call sites. Fire-and-forget without a catch: `TabManager.tsx:1709,1724,2144`, `TabOptions.tsx:608,612,862,863`. Awaited without a catch in the same function: `TabManager.tsx:991,1160,1752,1755,2300,2302,2709,2786`, `WindowOptions.tsx:99,119`, `Session.tsx:322`
+- **Where:** fire-and-forget without a catch: `TabManager.tsx:1889,1902,2326`, `TabOptions.tsx:428,668,695,946,947`. Awaited with no catch around the call: `TabManager.tsx:1930,1933,2482,2484`, `WindowOptions.tsx:134,154`
 - **Fix:** add `.catch(() => {})` or a small `sendMessageSafe` helper.
 
 <details><summary>Original finding (2026-09-22)</summary>
@@ -109,22 +131,14 @@ Four review findings stay as they are unless a user runs into them: [#1](#r-1), 
 - **Where:** `background/actions.ts:104,119`, `background/tracking.ts:105`, `Window.tsx:605,607,718,740`, `Tab.tsx:154,159`, `TabManager.tsx` (several)
 - **Impact / suggested fix:** Append `.catch(() => {})` or a small `sendMessageSafe` helper
 - **Status (2026-10-10):** **Open** for the popup. The worker side is done (PR #269; `notifyRefresh` in `actions.ts` has the `.catch`). Now 23 popup call sites: wrapped are `src/popup/messaging.ts:15` (`sendAndWait`, try/catch and timeout) and `TabOptions.tsx:642`; fire-and-forget without a catch: `TabManager.tsx:1709,1724,2144`, `TabOptions.tsx:608,612,862,863`; awaited without a catch in the same function: `TabManager.tsx:991,1160,1752,1755,2300,2302,2709,2786`, `WindowOptions.tsx:99,119`, `Session.tsx:322`
+- **Status (2026-12-10):** **Open**, checked against `master` at `2e84564`. No 7.1.0 PR took it. The calls added since are caught (`open_popout` at `TabManager.tsx:1752`, the restore, move and open-saved-tabs calls); the fire-and-forget ones are now at `TabManager.tsx:1889,1902,2326` and `TabOptions.tsx:428,668,695,946,947`, and `WindowOptions.tsx:134,154` and `TabManager.tsx:1930,1933,2482,2484` await with no catch around the call
 
 </details>
 
-#### 1.15 · A restored window can get another window's name or colour
+#### 1.22 · Two windows with exactly the same tabs can swap names after a restart
 
-- **Where:** `src/helpers/windows.ts:28-43` (`hashcode()`: sorted urls, tabs without a url skipped, no tab count), `background/tracking.ts:91-94` (`cleanUpLocked` reattaches on the first hash match, with no uniqueness check)
-- **Fix:** store a canonical url fingerprint and reattach only when the match is unique; otherwise keep the orphan.
-
-<details><summary>Original finding (2026-09-22)</summary>
-
-- **Issue:** Weak URL-set hash (`h*31+c` fold) means two windows with identical URL sets (e.g. two windows with one new tab each) collide, so a name/color can be transplanted onto the wrong window after restart
-- **Where:** `src/helpers/utils.ts:35-43`, `background/windows.ts:310-325`
-- **Impact / suggested fix:** Include tab count / use a stronger hash, or require unique matches before transplanting
-- **Status (2026-10-10):** **Open**, and on the 7.0.1 shortlist. The fold now lives in `hashcode()` in `src/helpers/windows.ts:28-43` (sorted urls, tabs without a url skipped, no tab count); `cleanUpLocked` in `background/tracking.ts:91-94` reattaches on the first hash match with no uniqueness check. Copilot raised the same thing on PR #273 (2026-10-09): store a canonical url fingerprint and reattach only when the match is unique, otherwise keep the orphan
-
-</details>
+- **Where:** `matchOrphans` in `src/helpers/windows.ts:275` (pairs entries and windows with the same fingerprint in the order old id, new id); tested as "the known limit" in `tests/windowIdentity.test.ts`
+- **Fix:** to try: break the tie of exact twins by the stored place and size of the window (`windowSketches`, PR #340), as the overlap match already does. Source: PR #326, "Not tested", and the 7.1.0 changelog.
 
 </details>
 
@@ -132,31 +146,16 @@ Four review findings stay as they are unless a user runs into them: [#1](#r-1), 
 
 | | Item | What is wrong | Where | Fix |
 |:-:|---|---|---|---|
-| 🟠 | <a id="i-1-3"></a>**1.3** The tab limit checks the wrong window | In a service worker, `tabs.query({currentWindow: true})` means the last-focused window, not the window that got the new tab. | `src/service_worker/background/tabs.ts:157` | use `tabs.query({windowId: tab.windowId})`. |
 | 🟡 | <a id="i-1-7"></a>**1.7** Empty catch blocks hide every error | Three empty `catch (e) {}` blocks in the window listeners swallow all errors. | `background/windows.ts:355,365,377` (the third is in `windowRemoved`) | log with `console.error`. |
 | 🟡 | <a id="i-1-8"></a>**1.8** `createWindowWithTabs` changes its input and fails on an empty list | It calls `tabs.shift()` on the list it gets, and it crashes on `firstTab.pinned` when the list is empty. | `windows.ts:28-36` | guard empty input and work on a copy. |
-| 🟠 | <a id="i-1-11"></a>**1.11** A tab icon address goes into CSS without quotes | On Firefox the address comes from the page (`tab.favIconUrl`), so a page can shape the CSS. | `Tab.tsx:394` (`favIconStyle`), fed by `resolveFavIconUrl` (`Tab.tsx:397`) | quote and escape the address (`url("…")`) and reject `javascript:` schemes. |
-| 🟡 | <a id="i-1-13"></a>**1.13** `openPopup` can race the popup's own load | `setPopup("")` runs right after `openPopup()` resolves, which is at show time, not at close. `openPopup` also needs a user gesture and Chrome 127+, and it has no `.catch`. | `src/service_worker/ui/open.ts:17-19` (a throw from `openPopup` leaves the popup URL set) | reset the popup URL from the popup itself, or after a delay, and catch failures. |
+| 🟡 | <a id="i-1-13"></a>**1.13** `openPopup` can race the popup's own load | The popup URL is put back right after `openPopup()` resolves, which is at show time, not at close. `openPopup` also needs a user gesture and Chrome 127+. One part is fixed in 7.1.0 (PR #322): a `try`/`finally` puts the icon's normal popup back when `openPopup` throws, so the icon no longer stays stuck on the popup. | `src/service_worker/ui/open.ts:24-31` (`openPopup`, then `setupPopup()` in `finally`) | reset the popup URL from the popup itself, or after a delay. |
 | 🟡 | <a id="i-1-14"></a>**1.14** The search tip flickers while you type | `getTip()` calls `Math.random()` on every render. | `TabManager.tsx:776` (`getTip()` is defined at 2810) | pick the tip once in the constructor. |
 | 🟡 | <a id="i-1-17"></a>**1.17** Error logging is copied and repeated | Some code logs the same error two or three times, and there is no shared error helper. | `background/tabs.ts:54-55` (double), `background/windows.ts:146-148,157-159` (triple) | one shared error helper. The `Session.tsx` and `Window.tsx` cases are gone. |
 | 🟡 | <a id="i-1-19"></a>**1.19** The last half second before a window closes is not hashed | `checkWindowDebounced` drops the last 500 ms of tab changes before a window close or browser quit, so the stored hash can be stale on restart. The log noise part was fixed in PR #269. | `tabs.ts:201` and more | cancel the window's pending timer in `windowRemoved`; on `tabs.onRemoved` with `isWindowClosing`, flush the hash at once (the window is still queryable on Chrome; verify Firefox). |
 | 🟡 | <a id="i-1-20"></a>**1.20** Renaming an open window sends a message on every key | Since PR #269 the popup also waits for the full round trip each time (two storage reads, `windows.get`, hash write, `refresh_windows` broadcast). Saved windows are already debounced at 300 ms. | `src/popup/views/WindowOptions.tsx:99-100` (the debounce is at `:96`, only `if (this.props.session)`) | debounce the message (~300 ms) or send it on blur or Enter; keep the local state update immediate. |
+| 🟡 | <a id="i-1-23"></a>**1.23** A window that shares half its tabs with a closed one takes its name | Given up on purpose by the overlap match of PR #340: a new window filled with at least half the tabs of a window closed within the last week takes that window's name and colour, and two named windows whose tabs changed a lot can end up with swapped names. The bar (90, 75, 60 and 50 % shared tabs after 20 s, 1 min and 3 min) is a first choice, not measured on real sessions. A window that is moved and then left alone until the browser quits keeps its older stored place. | `overlapBar` and `OVERLAP_STEPS` in `src/helpers/windows.ts:175-182` and more | accepted for 7.1.0. Tune the numbers when reports from real sessions come in, and run a real Chrome restart with changed tabs (only Firefox and unit tests had one). |
 
-<details><summary>Full locations and original findings for these 9 items</summary>
-
-#### 1.3 · The tab limit checks the wrong window
-
-- **Where:** `src/service_worker/background/tabs.ts:157`
-- **Fix:** use `tabs.query({windowId: tab.windowId})`.
-
-<details><summary>Original finding (2026-09-22)</summary>
-
-- **Issue:** Tab limit checks the wrong window: `tabs.query({currentWindow: true})` resolves against the last-focused window in a service worker, not the window the tab was added to
-- **Where:** `src/service_worker/background/tabs.ts:129`
-- **Impact / suggested fix:** `tabs.query({windowId: tab.windowId})`
-- **Status (2026-10-10):** **Open**. Now `tabs.ts:157`
-
-</details>
+<details><summary>Full locations and original findings for these 8 items</summary>
 
 #### 1.7 · Empty catch blocks hide every error
 
@@ -186,24 +185,10 @@ Four review findings stay as they are unless a user runs into them: [#1](#r-1), 
 
 </details>
 
-#### 1.11 · A tab icon address goes into CSS without quotes
-
-- **Where:** `Tab.tsx:394` (`favIconStyle`), fed by `resolveFavIconUrl` (`Tab.tsx:397`)
-- **Fix:** quote and escape the address (`url("…")`) and reject `javascript:` schemes.
-
-<details><summary>Original finding (2026-09-22)</summary>
-
-- **Issue:** Favicon URL interpolated into CSS unescaped: `"url(" + favIcon + ")"` where the Firefox path uses page-controlled `tab.favIconUrl`
-- **Where:** `src/popup/views/Tab.tsx:62,94,249`
-- **Impact / suggested fix:** Quote + escape (`url("…")`), reject `javascript:` schemes
-- **Status (2026-10-10):** **Open**. Now `Tab.tsx:394` (`favIconStyle`), still unquoted; the value comes from `resolveFavIconUrl` (`Tab.tsx:397`)
-
-</details>
-
 #### 1.13 · `openPopup` can race the popup's own load
 
-- **Where:** `src/service_worker/ui/open.ts:17-19` (a throw from `openPopup` leaves the popup URL set)
-- **Fix:** reset the popup URL from the popup itself, or after a delay, and catch failures.
+- **Where:** `src/service_worker/ui/open.ts:24-31` (`openPopup`, then `setupPopup()` in `finally`)
+- **Fix:** reset the popup URL from the popup itself, or after a delay.
 
 <details><summary>Original finding (2026-09-22)</summary>
 
@@ -211,6 +196,7 @@ Four review findings stay as they are unless a user runs into them: [#1](#r-1), 
 - **Where:** `src/service_worker/ui/open.ts:12-21`
 - **Impact / suggested fix:** Reset the popup URL from the popup itself (or on a delay), catch failures
 - **Status (2026-10-10):** **Open**. `open.ts:17-19` has the same shape; a throw from `openPopup` leaves the popup URL set
+- **Status (2026-12-10):** **Open**, half. PR #322 wrapped the call: `openPopup` (`open.ts:24-31`) now runs `setupPopup()` in a `finally`, so a throw no longer leaves the popup URL set. The reset still runs when `openPopup()` resolves, at show time
 
 </details>
 
@@ -270,6 +256,21 @@ Four review findings stay as they are unless a user runs into them: [#1](#r-1), 
 
 </details>
 
+#### 1.23 · A window that shares half its tabs with a closed one takes its name
+
+- **Where:** `overlapBar` and `OVERLAP_STEPS` in `src/helpers/windows.ts:175-182`, `sketchOverlap` and `boundsScore` (`:140,162`), `ORPHAN_MAX_AGE` (a week) in `src/service_worker/background/tracking.ts:19`
+- **Fix:** accepted for 7.1.0. Tune the numbers when reports from real sessions come in, and run a real Chrome restart with changed tabs (only Firefox and unit tests had one). Source: PR #340, "What this gives up" and "Limits of the check".
+
+</details>
+
+### Done in 7.1.0
+
+<details><summary>3 items</summary>
+
+- <a id="i-1-3"></a>🟢 **1.3** The tab limit checked the wrong window. PR #313: the limit counts the tabs of the window the new tab opened in (`tabs.query({windowId})`, `src/service_worker/background/tabs.ts:178`). The same PR stops the limit from pulling restored windows apart.
+- <a id="i-1-11"></a>🟢 **1.11** A tab icon address went into CSS without quotes. PR #317 (review commit `4e82a48`): `favIconStyle` (`Tab.tsx:397`) sets the address through `cssUrl()` (`src/popup/cssUrl.ts`), quoted and escaped.
+- <a id="i-1-15"></a>🟢 **1.15** A restored window could get another window's name or colour. PR #326: a fingerprint of tab count and SHA-256 replaces the 32-bit fold, and `matchOrphans` (`src/helpers/windows.ts`) hands a name only to a free window with the same fingerprint. PR #340 adds a match by shared tabs for windows whose tabs changed, and keeps a waiting name for a week. PRs #338 and #339 are the Firefox part (see 7.10). Leftover: exact twins can still swap names (1.22), and the overlap match can pick a look-alike (1.23).
+
 </details>
 
 ### Done in 7.0.0
@@ -292,19 +293,9 @@ Four review findings stay as they are unless a user runs into them: [#1](#r-1), 
 ## P1b — Findings of the review of PR #273 (2026-10-09/10)
 
 > [!TIP]
-> **7.0.0:** 🟢 18 of 28 fixed before the merge · 5 open · 4 left by decision · 1 regression found and reverted (#24).
+> **7.0.0:** 🟢 18 of 28 fixed before the merge · **7.1.0:** 🟢 6 more · 0 open · 3 left by decision · 1 regression found and reverted (#24).
 
-A code review of the 7.0.0 branch (two passes, 9 reviewers and 3 verifiers) found 28 things: 0 blockers, 4 high, 5 medium, 19 low. The full text with steps to reproduce and fixes is in `REVIEW-7_0_0.md` on the branch `review-7_0_0-findings`. Numbers are the review's. 18 were fixed before the merge. The rest follow, in the order the maintainer wants them done.
-
-**Open, planned for 7.0.1**
-
-| | Finding | What is wrong |
-|:-:|---|---|
-| 🔴 | <a id="r-2"></a>**#2** high | importing a saved-windows file replaces a stored saved window with the same id, with no notice and no Undo (`src/popup/sessionStore.ts:91`; `TabOptions.tsx` dedups only on equal tab urls, `importCount.ts`). Rule: skip when the stored one is newer, say "kept yours" in the notice, offer Undo. |
-| 🔴 | <a id="r-3"></a>**#3** high | `scripts/psl.mjs:69` drops bare wildcard rules (`*.np`, `*.jm`, `*.mm`, `*.pg`, `*.ck`, `*.er`, `*.fk`), so sites there are named "COM" (`windowName.ts` skips the bare `*` lookup). Script fix plus data regeneration. |
-| 🟠 | <a id="r-7"></a>**#7** medium | a drag that is not Tab Manager's (a link, image or text from a page) is accepted by windows and tabs and moves the current selection. `movedTabs` in `TabManager.tsx:2748-2753` falls back to `this.draggingOpen ?? this.selectedTabs()` when the drop carries no payload. Accept only our own drag types (`isOpenTabDrag`/`isSavedTabDrag` in `src/popup/dragPayload.ts` already exist for the marker). |
-| 🟡 | <a id="r-18"></a>**#18** low | no option handler catches a rejected `storage.local.set`. `store()` (`TabOptions.tsx:573-576`) and the bare `saveSetting` calls at `:879,899` show the new value while storage keeps the old. |
-| 🟡 | <a id="r-26"></a>**#26** low | when the notice that holds focus unmounts, focus falls to `document.body` and the keyboard handler on `#root` stops seeing keys. `Notice.tsx:39-42` only releases the hold. Call `focusRoot()` (`TabManager.tsx:1583`). |
+A code review of the 7.0.0 branch (two passes, 9 reviewers and 3 verifiers) found 28 things: 0 blockers, 4 high, 5 medium, 19 low. The full text with steps to reproduce and fixes is in `REVIEW-7_0_0.md` on the branch `review-7_0_0-findings`. Numbers are the review's. 18 were fixed before the merge. The 5 that were planned for 7.0.1 are fixed in 7.1.0, and so is one of the 4 that had been left as they were. Nothing is open.
 
 **Left as they are, unless a user runs into them**
 
@@ -313,7 +304,17 @@ A code review of the 7.0.0 branch (two passes, 9 reviewers and 3 verifiers) foun
 | ⚪ | <a id="r-1"></a>**#1** by decision | the debug export strips only `user:password@`; query strings and fragments stay. The file is for bug reports, not for import. A query-stripping version was tried and reverted in `9c6178c`. |
 | ⚪ | <a id="r-10"></a>**#10** by decision | dropping a pinned tab among unpinned ones shows "moves", but the browser clamps it (`dropReasons.ts`). |
 | ⚪ | <a id="r-11"></a>**#11** by decision | every `xn--` label is decoded, including whole-script confusables that Chrome keeps as punycode (`punycode.ts:4-5`). |
-| ⚪ | <a id="r-19"></a>**#19** by decision | fixed frame parts take `--popup-width` in px. The premise (a viewport narrower than requested) has never been seen. |
+
+<details><summary>6 fixed in 7.1.0</summary>
+
+- <a id="r-2"></a>🟢 **#2** Importing a saved-windows file replaced a stored saved window with the same id. PR #318: such a window now comes in under a new id, next to the stored one; a window with the same tabs is still left out as already there. Done another way than the rule proposed (skip when the stored one is newer). Not tried through the options screen in a browser.
+- <a id="r-3"></a>🟢 **#3** Sites under seven country domains were named "COM". PR #323: `scripts/psl.mjs` keeps the bare wildcard rules (`*.np`, `*.jm`, `*.mm`, `*.pg`, `*.ck`, `*.er`, `*.fk`), `publicSuffix()` in `windowName.ts` matches them, and `psl.ts` is regenerated.
+- <a id="r-7"></a>🟢 **#7** A drag from outside the app moved the current selection. PR #319: open windows and tabs take only Tab Manager's own tab drags (`isTabDrag` in `src/popup/dragPayload.ts`), and a drop without readable data never falls back on the selection. A foreign drag was not driven in a browser (see 6.15).
+- <a id="r-18"></a>🟢 **#18** A failed option save showed no notice. PR #325: option saves go through `OptionWrites` (`src/popup/optionWrites.ts`); a refused save shows the red notice and the option goes back to the stored value.
+- <a id="r-19"></a>🟢 **#19** Fixed frame parts took the requested width when the viewport was narrower. Left by decision on release day, because the premise had never been seen. It then showed up at browser zoom and high display scaling (issue #297). PR #321: `frameWidth` in `src/helpers/popup_size.ts` follows the viewport where the browser shows the popup narrower than the setting.
+- <a id="r-26"></a>🟢 **#26** Focus fell to the page body when a focused notice went away. PR #325: `Notice` reports on unmount whether it held the focus (`noticeHadFocus` in `notices.ts`), and the list focuses its root again.
+
+</details>
 
 <details><summary>18 fixed before the merge</summary>
 
@@ -344,7 +345,7 @@ Copilot's four review rounds on #273 (9 inline comments) were resolved. The two 
 ## P2 — Tooling & build
 
 > [!TIP]
-> **7.0.0:** 🟢 11 done · 2 open (of 13). The build chain is rebuilt: one esbuild config, lockfile, CI on two Node versions, no committed `dist/`, minified release, modern `tsconfig`, a test suite of about 1,580 tests, one version source, and screenshot, drag and Firefox harnesses. Left: `package.json` leftovers and BOMs.
+> **7.0.0:** 🟢 11 done · 5 open (of 16). The build chain is rebuilt: one esbuild config, lockfile, CI on two Node versions, no committed `dist/`, minified release, modern `tsconfig`, a test suite of about 1,580 tests, one version source, and screenshot, drag and Firefox harnesses. Left: `package.json` leftovers and BOMs. The 7.1.0 work added an opening-speed check in CI (PR #335) and build-time defaults (PR #332), a guarded clean of the output folders (PR #341), and three small follow-ups (2.14, 2.15, 2.16).
 
 ### Open
 
@@ -352,8 +353,11 @@ Copilot's four review rounds on #273 (9 inline comments) were resolved. The two 
 |:-:|---|---|---|---|
 | 🟡 | <a id="i-2-9"></a>**2.9** Leftovers in `package.json` | `webextension-polyfill` ships in the runtime bundle but is listed as a devDependency. `"main": "index.js"` points at a file that does not exist. The license is fixed (now `MPL-2.0`), and `crx3` is now used by `scripts/package.mjs` to build the `.crx`. | `package.json` (`"main"` at `package.json:5`) | move `webextension-polyfill` to the right group and remove the `"main"` line. |
 | 🟡 | <a id="i-2-12"></a>**2.12** Stray BOMs and an unused `outDir` | 20 of the 133 files under `src/`, plus `tsconfig.json`, start with a BOM (`src/types/ICommand.ts` and `src/service_worker/ui/open.ts` among them). | `tsconfig.json:4` and more | strip the BOMs and gitignore `ts-built/`. |
+| 🟡 | <a id="i-2-14"></a>**2.14** `npm run watch` does not see `defaults.local.json` | The build-time defaults file (PR #332) is read once when the build starts, so a running watcher keeps the old defaults until it is restarted. The "By default: ..." notes in the options also still name the built-in defaults, not the ones of the file. | `scripts/bundle.mjs:62-68` (the `build-defaults` plugin), `scripts/buildDefaults.mjs`; the restart is documented in `CONTRIBUTING.md:68` | return the file as a watched file from the plugin, so esbuild rebuilds when it changes. |
+| 🟡 | <a id="i-2-15"></a>**2.15** The store screenshots still show Block view first | New installs start in List view since PR #315, but the store screenshots still open with Block view. | `tools/store-shots` (`npm run store:shots`) | shoot them again with List view first, before the 7.1.0 store upload. |
+| 🟡 | <a id="i-2-16"></a>**2.16** One tool still removes and recreates its output folder | PR #341 moved the build scripts and four tools to a guarded helper that empties a folder and never removes it. `tools/css-baseline/build-app.mjs` still removes its `app/` folder and creates it again, the way `build.mjs` did when it failed with EPERM on Windows. One `shoot` run on the PR's test machine exited 1 with an error that was not captured; this is one possible cause, not shown. The other delete sites under `tools/` (a fixed `app/` or `out/` next to the script, a temporary browser profile) were also left. | `tools/css-baseline/build-app.mjs`; the helper is `scripts/outputDir.mjs` | to try: empty `app/` through the helper as well. |
 
-<details><summary>Full locations and original findings for these 2 items</summary>
+<details><summary>Full locations and original findings for these 5 items</summary>
 
 #### 2.9 · Leftovers in `package.json`
 
@@ -382,6 +386,21 @@ Copilot's four review rounds on #273 (9 inline comments) were resolved. The two 
 - **Status (2026-10-10):** **Open**: 20 of the 133 files under `src/` plus `tsconfig.json` start with a BOM (`src/types/ICommand.ts` and `src/service_worker/ui/open.ts` among them); `outDir: ts-built` (`tsconfig.json:4`) is still set and not in `.gitignore` (`noEmit` is on, so the folder is never created)
 
 </details>
+
+#### 2.14 · `npm run watch` does not see `defaults.local.json`
+
+- **Where:** `scripts/bundle.mjs:62-68` (the `build-defaults` plugin), `scripts/buildDefaults.mjs`; the restart is documented in `CONTRIBUTING.md:68`; the notes are in `src/popup/views/TabOptions.tsx` (`notes={["By default: ..."]}`)
+- **Fix:** return the file as a watched file from the plugin, so esbuild rebuilds when it changes. Source: PR #332, "Not checked".
+
+#### 2.15 · The store screenshots still show Block view first
+
+- **Where:** `tools/store-shots` (`npm run store:shots`)
+- **Fix:** shoot them again with List view first, before the 7.1.0 store upload. Source: PR #315, "Not done".
+
+#### 2.16 · One tool still removes and recreates its output folder
+
+- **Where:** `tools/css-baseline/build-app.mjs` (its `app/` folder); the helper is `scripts/outputDir.mjs` (`emptyToolDir`)
+- **Fix:** to try: empty `app/` through the helper as well. Source: PR #341, "The tools" and "Not changed". Also not tested there: macOS, and a directory symbolic link on Windows.
 
 </details>
 
@@ -507,7 +526,7 @@ Firefox ships as MV3 from this repo since 7.0.0. `manifest.firefox.json` is an o
 ## P5 — Salvaged from the abandoned "5.3.0" branch
 
 > [!TIP]
-> **7.0.0:** 🟢 1 done · 1 to redo · 7 open (of 9). Favicons after first paint shipped. The rest are feature ideas that were not in scope for 7.0.0.
+> **7.0.0:** 🟢 1 done · **7.1.0:** 🟢 1 more · 1 to redo · 6 open (of 9). Favicons after first paint shipped in 7.0.0, and the window sort menu is merged for 7.1.0 (5.1, PR #345). The rest are feature ideas.
 
 Before the 6.0.0 TypeScript rewrite, an uncommitted "5.3.0" working tree on the old JSX codebase (September 2024) prototyped a first MV3 port plus several features that never shipped. The MV3 port, storage migration, favicon API, AND/OR search, single-tab session restore, name-popup keyboard handling and dark-mode fixes all landed in 6.0.0 in better form. The items below are the parts that did **not** make it into 6.x. They are specs to reimplement in TypeScript, not code to copy. The prototype had bugs, noted per item.
 
@@ -515,7 +534,6 @@ Before the 6.0.0 TypeScript rewrite, an uncommitted "5.3.0" working tree on the 
 
 | | Item | What is wrong | Where | Fix |
 |:-:|---|---|---|---|
-| 🔵 | <a id="i-5-1"></a>**5.1** Sort windows by more than age | Windows are still sorted by `windowAge` only, minimized last. No `sortOrder` or `sortDirection` setting exists. | `sortWindows` in `src/helpers/windows.ts:13` | add a "Sort Windows" menu next to Options with eight orders (click the active one again to flip direction; keys `1`–`8` pick, `Esc` closes). Save `sortOrder` and `sortDirection` in `storage.local`. Minimized windows always sort last. |
 | 🔵 | <a id="i-5-2"></a>**5.2** Ctrl/Cmd keyboard shortcuts | Only two exist: `Ctrl`/`Cmd`+`Delete` and `+Backspace` close the selected tabs, and `Ctrl`/`Cmd`+`Z` undoes the last notice. The letter and number shortcuts do not. 7.0.0 added a keyboard cursor instead (arrows move, Space selects, Enter switches). | `src/popup/selectionKeys.ts:124` and more | add the shortcuts (layouts, duplicates, hide, discard, options, pin, sort menu, close) before the type-to-search branch. Check `Ctrl+D` and `Ctrl+H` on Firefox. |
 | 🔵 | <a id="i-5-3"></a>**5.3** Shortcut hints in tooltips | There are no bracketed hints in the tooltips yet. The hover card of each action button now has a help text, which is where the hint would go. | `title=` strings in `TabManager.render()` (`src/popup/views/TabManager.tsx:448-541`) | once 5.2 exists, add the key in brackets (`[O]ptions`, `[S]ort Windows`, `[Del] Close selected tabs`, and so on). Do both in the same PR. |
 | 🟡 | <a id="i-5-5"></a>**5.5** The drag favicon state is never shown | `Tab` tracks `dragFavIcon`, but nothing renders it. The drop marker is still the bare 2px `limiter` element. 7.0.0 added a drag image of the dragged tabs (a stack of tiles with a count) and a drop marker, so the ghost idea is half there. | `Tab.tsx:179` and more | finish the ghost, or delete the dead `dragFavIcon`/`dragFavicon` code. |
@@ -524,22 +542,7 @@ Before the 6.0.0 TypeScript rewrite, an uncommitted "5.3.0" working tree on the 
 | 🔵 | <a id="i-5-9"></a>**5.9** Font size and weight settings | No font settings exist in `helpers/settings.ts`, and `--tmp-font-size` is not in `css/` or `src/`. 7.0.0 shipped a `compact` switch (`settings.ts:36`), which is density, not text size or weight. Asked in #58 (with the Rows view), #197 (bigger titles), #99 (font options for dark mode). | `src/helpers/settings.ts`, `src/popup/views/TabOptions.tsx`, `css/popup.css` root tokens | two options-page settings, text size (small / normal / large) and text weight (normal / bold), applied as `--tmp-font-size` and `--tmp-font-weight` on the popup root. Keep tile grid metrics in `rem`. |
 | 🔵 | <a id="i-5-4"></a>**5.4** Auto-title length cap (needs testing) | `Window.topEntries()` no longer exists. The automatic name is now built in `src/popup/windowName.ts` (public-suffix site names, up to 3 sites, then " & N more", compact form "+ N") with no character cap. Seen in 7.0.0: in the Rows view a long automatic name is cut by the fixed title column, so the "+ N" can disappear. | `src/popup/windowName.ts` | render the count as its own element. Re-test the 36-character cap (14 in `blocks`) against the new naming and the title trimming at `Window.tsx:138-160`. |
 
-<details><summary>Full locations and original findings for these 8 items</summary>
-
-#### 5.1 · Sort windows by more than age
-
-- **Where:** `sortWindows` in `src/helpers/windows.ts:13`
-- **Fix:** add a "Sort Windows" menu next to Options with eight orders (click the active one again to flip direction; keys `1`–`8` pick, `Esc` closes). Save `sortOrder` and `sortDirection` in `storage.local`. Minimized windows always sort last.
-
-<details><summary>Original finding (2026-09-22)</summary>
-
-- **Feature / fix:** **Window sort menu**
-- **Spec:** A "Sort Windows" icon in the top bar (next to Options) toggles a small dropdown listing sort orders: Last Active (current default), Window Title, Color, Id, Tab Count, Left Position, Top Position, Window Size. Clicking the active order again flips direction. While the menu is open, keys `1`–`8` pick an order and close the menu; `Esc` closes it. Persist `sortOrder` (string) and `sortDirection` (boolean) in `storage.local` with the other settings. Minimized windows always sort after normal windows regardless of order.
-- **Where in 6.x:** Comparator in `TabManager.update()` (`src/popup/views/TabManager.tsx:731-743`) currently sorts by `windowAge` only; `checkKey` (`:1050`) handles `Esc` and should close the menu first if it is open before clearing the search
-- **Notes:** Prototype bugs not to repeat: the "Window Size" comparator computed `b.width * a.height`; a ninth "Fixed" order was identical to "Id"; the dropdown CSS was placeholder colours. Title/Color orders read `windowNames`/`windowColors` from storage, so the comparator needs those maps loaded once before sorting, not per compare
-- **Status (2026-10-10):** **Open**. Windows are still sorted by `windowAge` only, minimized last (`sortWindows` in `src/helpers/windows.ts:13`); no `sortOrder` / `sortDirection` setting exists
-
-</details>
+<details><summary>Full locations and original findings for these 7 items</summary>
 
 #### 5.2 · Ctrl/Cmd keyboard shortcuts
 
@@ -648,6 +651,14 @@ Before the 6.0.0 TypeScript rewrite, an uncommitted "5.3.0" working tree on the 
 
 </details>
 
+### Done in 7.1.0
+
+<details><summary>1 item</summary>
+
+- <a id="i-5-1"></a>🟢 **5.1** Windows are sorted by more than age. Done another way, in PR #345: a Window order button in the header with six orders, not the prototype's eight (Last active, Order opened, Name, Colour, Tab count, Position on screen; no "Fixed", no "Window Size", and "Position on screen" covers left then top). Picking the active order again reverses it, the keys `1` to `6` pick and `Esc` closes. The settings are `sortOrder`, `sortReverse` and `separateMinimized`; with "Separate minimized windows" off, minimized windows are listed in their place. The comparator is `src/helpers/windowOrder.ts`. See 7.7 and 7.8.
+
+</details>
+
 ### Done in 7.0.0
 
 <details><summary>1 item</summary>
@@ -661,40 +672,28 @@ Items from the same branch that were reviewed and deliberately **not** carried o
 ## P6 — Found after the release (2026-10-09/10)
 
 > [!NOTE]
-> **12 new items.** Four are on the 7.0.1 shortlist. The rest wait.
+> **22 items.** 🟢 8 are done in 7.1.0. Ten were added on 2026-12-10. Two are on the shortlist. The rest wait.
 
-New since the review. Sources: Copilot's last pass on PR #273, the Firefox test run (`tools/firefox-check`, Firefox 157: 72 pass, 6 fail, none caused by Firefox-only code), and things seen while recording the update clips and store shots.
+New since the review. Sources: Copilot's last pass on PR #273, the Firefox test run (`tools/firefox-check`, Firefox 157: 72 pass, 6 fail, none caused by Firefox-only code), and things seen while recording the update clips and store shots. Added on 2026-12-10: the limits and missing hand checks that the 7.1.0 pull requests name (6.15 to 6.18, 6.20 to 6.22), and two feature requests filed since the release (6.13, 6.14).
 
-### Do next (7.0.1 shortlist)
+### Do next (shortlist)
 
 | | Item | What is wrong | Where | Fix |
 |:-:|---|---|---|---|
-| 🟠 | <a id="i-6-1"></a>**6.1** The "just used" label goes stale | In own-tab mode and the Firefox sidebar, the freshness label ("just used", "5 min ago") only updates on a render, so a page left open shows an old label. | `src/popup/freshness.ts` (pure functions), rendered in `Tab.tsx` | schedule one refresh at the next threshold (a timer per page, not per tab). |
-| 🟠 | <a id="i-6-2"></a>**6.2** Dropping our own drag on the search box types text into it | Dropping a saved tab or a saved window card on the search box types its address or name into the box (Firefox harness F02, F03; predicted in the saved windows review). | search box in `TabManager.tsx`; `src/popup/dragPayload.ts` | cancel drops of our own drag types over inputs. |
-| 🟠 | <a id="i-6-3"></a>**6.3** Drops onto a saved window in another page do nothing | Across two Tab Manager pages, an open or saved tab dropped on a **saved** window in the other page does nothing (F08c1, F08c2, failed twice). Drops on open tabs work. | `src/popup/dragPayload.ts` (the drop reads the page's own memory of the drag) | read the saved-window drop target from the payload, as the open-tab path does; add it to `tools/drag-check`. |
-| 🟠 | <a id="i-6-7"></a>**6.7** `system.display` is optional and "Show all monitors" is off | `system.display` is an optional permission (`manifest.json:26-27`) and "Show all monitors" defaults to unset (`settings.ts:63`). There is no prompt either way. | manifest, settings | move it to required permissions and default the switch to on (maintainer decision on publish day). |
+| 🟠 | <a id="i-6-15"></a>**6.15** Hand checks the 7.1.0 pull requests still ask for | Several merged fixes were verified by unit tests or headless runs only, and their PRs say what was not tried: favicons in a real incognito window (PR #317), a drag from a web page onto Tab Manager (PR #319), the three drag fixes in real Firefox and with the toolbar popup or the sidebar as the receiving page (PR #328), the 200 px popup in a real action popup and in Firefox (PR #334), the "Keep names and colors exactly after a restart" button clicked in the Firefox toolbar popup (PR #339), window names after a restart with a signed, installed build (PRs #338, #339, #340), names and colours staying fresh in real Firefox (PR #343), the missed-click rule in real Firefox and in the real toolbar popup (PR #344), the Window order menu in the Firefox sidebar and the pop-out window (PR #345), a search typed with real keys while the popup boots, and window names in Firefox with the `sessions` permission and after a restart (PR #346), the 2 s position poll in the real Firefox sidebar over a long time (PR #347), and the icon's right-click menu in a real browser (PR #348). | no code. `tools/firefox-check` reports drags as MANUAL | run them by hand before the release. |
+| 🟠 | <a id="i-6-5"></a>**6.5** A deleted saved window can stay stored | In Firefox, deleting a saved window or saved tabs and closing Tab Manager right away sometimes keeps them stored: the write on `pagehide` is dropped when the page is torn down first (F14 passed 17 of 20 times on `master`, the stricter variants 1 to 6 of 10). A name typed in the last 300 ms before the close can be lost the same way. Chrome finished these writes in every headless run. | `src/popup/pendingDelete.ts` (`pagehide` flush) | write the delete at once and keep only the Undo in memory. PR #330 tried a larger fix and was dropped, see the fold. |
 
-<details><summary>Full locations and original findings for these 4 items</summary>
+<details><summary>Full locations and original findings for these 2 items</summary>
 
-#### 6.1 · The "just used" label goes stale
+#### 6.15 · Hand checks the 7.1.0 pull requests still ask for
 
-- **Where:** `src/popup/freshness.ts` (pure functions), rendered in `Tab.tsx`
-- **Fix:** schedule one refresh at the next threshold (a timer per page, not per tab).
+- **Where:** no code. `tools/firefox-check` reports drags as MANUAL. The lists are in the "Not tested", "Not checked" and "Limits of the check" parts of PRs #317, #319, #328, #334, #338, #339, #340 and #343 to #348
+- **Fix:** run them by hand before the release. PR #328 also asks whether a tab dropped on an empty part of another Tab Manager page makes the browser load the tab's address there.
 
-#### 6.2 · Dropping our own drag on the search box types text into it
+#### 6.5 · A deleted saved window can stay stored
 
-- **Where:** search box in `TabManager.tsx`; `src/popup/dragPayload.ts`
-- **Fix:** cancel drops of our own drag types over inputs.
-
-#### 6.3 · Drops onto a saved window in another page do nothing
-
-- **Where:** `src/popup/dragPayload.ts` (the drop reads the page's own memory of the drag)
-- **Fix:** read the saved-window drop target from the payload, as the open-tab path does; add it to `tools/drag-check`.
-
-#### 6.7 · `system.display` is optional and "Show all monitors" is off
-
-- **Where:** manifest, settings
-- **Fix:** move it to required permissions and default the switch to on (maintainer decision on publish day).
+- **Where:** `src/popup/pendingDelete.ts` (`pagehide` flush); the dropped attempt is on the branch `flush-on-close`
+- **Fix:** write the delete at once and keep only the Undo in memory. PR #330 tried another way: a journal of pending writes in `storage.local` that the worker applies once the page is gone. It was closed without a merge on 2026-12-07. The PR has no closing note; each of its five review rounds still found races between the journal, late writes of the closing page and other open pages, and the PR text itself names a window that stays open.
 
 </details>
 
@@ -702,36 +701,20 @@ New since the review. Sources: Copilot's last pass on PR #273, the Firefox test 
 
 | | Item | What is wrong | Where | Fix |
 |:-:|---|---|---|---|
-| 🟡 | <a id="i-6-4"></a>**6.4** The "Opened 1 saved tab" header is replaced by hover text | After a saved-tab drop, the header "Opened 1 saved tab in …" is replaced by the hover text in about half the drops (mouseover on the target and the new tile). | hover header in `TabManager.tsx` | keep a fresh notice in front of hover text for its first second. |
-| 🟠 | <a id="i-6-5"></a>**6.5** A deleted saved window can stay stored | Deleting a saved window and closing an own-tab Tab Manager window right away sometimes keeps the window stored (the flush on close is lost; about half the tries in some runs, F14). | `src/popup/pendingDelete.ts` (`pagehide` flush) | check in the real popup first; write the delete at once and keep only the Undo in memory. |
-| 🟡 | <a id="i-6-6"></a>**6.6** Firefox checklist item 21 is in the wrong order | In `plans/sessions/TESTING.md`, plain Delete returns focus to the box, so the following Ctrl+Delete deletes a word. | the checklist, not the code | fix the checklist. |
-| 🟡 | <a id="i-6-8"></a>**6.8** The popup flips narrow rules at 540 px or less | A popup at 540 px or less flips the narrow rules every frame (Chrome lays an extension popup out at 25 px first). The search field is 42 px narrower at 541-700 px. | `css/layout/narrow.css`, guarded by `tests/popupWidthQueries.test.ts` | container queries on a stable element. |
 | 🟡 | <a id="i-6-9"></a>**6.9** The new-window icon blurs at 16 px | The title-bar dots of the new-window icon blur into a stripe at 16 px. | `src/icons/families/muted.ts` | redraw the 16 px variant. |
 | 🟡 | <a id="i-6-10"></a>**6.10** Firefox minimized-window restore is untested on multiple monitors | Restore bounds for minimized windows on Firefox are untested on a real multi-monitor setup. | `background/windows.ts` restore path | hand check. |
 | 🔵 | <a id="i-6-11"></a>**6.11** No Undo for closing tabs and windows | Undo does not exist for closing tabs and windows (Ctrl+Delete, middle click, the close buttons). The `sessions` API (`sessions.getRecentlyClosed` + `sessions.restore`) would bring tabs back with history. | new feature; needs the `sessions` permission (optional, requested on first use) | show the Undo notice after a close and restore on Undo or Ctrl+Z. Without the permission, reopen the urls at the old index. |
 | 🔵 | <a id="i-6-12"></a>**6.12** Saved windows, later | The name screen could show tab count and saved date. Also open: pin and unpin saved tabs; keyboard moves for tabs (Alt+arrows, focusable cards); the Undo of an emptying move lives only in the popup that offered it (8 s); the multi-tab drag image keeps its size in compact mode and at popup zoom. | `Session.tsx`, `WindowOptions.tsx`, `pendingDelete.ts`, drag image in `TabManager.tsx` | decisions of 2026-10-07, in the maintainer's queue. |
+| 🔵 | <a id="i-6-13"></a>**6.13** Open a saved window with its tabs asleep ([#337](https://github.com/stefanXO/Tab-Manager-Plus/issues/337)) | Opening a saved window with many tabs loads all of them at once, which takes long. The request: open the tabs suspended and let each one load when it is used. | `createWindowWithSessionTabs` in `src/service_worker/background/windows.ts` | to try: create every tab but the active one asleep. Firefox takes `discarded: true` in `tabs.create`; Chrome has no such flag, so there the tab would be discarded right after it is created. Could be an option. |
+| 🔵 | <a id="i-6-14"></a>**6.14** A "Duplicate this tab" button ([#309](https://github.com/stefanXO/Tab-Manager-Plus/issues/309)) | A tab that the browser's tab strip does not show cannot be duplicated with the mouse; Tab Manager Plus has no duplicate action. | the action buttons in `TabManager.tsx`; a new worker command | a button with the hover text "Duplicate this tab" that calls `tabs.duplicate`. |
+| 🟡 | <a id="i-6-16"></a>**6.16** In Chrome, a held tab drag makes the own-tab page narrower | With Tab Manager Plus in a tab of its own (not the toolbar popup), a dragged tab that rests for about a second makes Chrome slide in a panel of its own from the side. The page gets 80 to 240 px narrower, the cards move under a still pointer, and a release can land in Chrome's zone. It looks like Chrome's split view drop zone for dragged links. Seen in Chrome 158 on macOS while testing PR #333; `master` before it does the same. | the drag data set in `Tab.tsx:270-278` (the tab's address as `Text` and `text/uri-list`) | open an issue. To check: whether the drag has to carry the address on Chrome (Firefox starts no drag without plain text, PR #328). |
+| 🟡 | <a id="i-6-17"></a>**6.17** Pop-out window: three known limits | Left as they are in PR #322: un-minimizing gives a normal window, not a maximized one; a move made in the last second before closing is not saved; with the icon set to open the pop-out window, the "click again goes back" step works from the keyboard shortcut only, because a mouse click on the icon focuses the browser window first. Not tested there: Edge, Brave, Vivaldi, Opera, Linux and Chrome incognito. | `src/popup/popoutBounds.ts`, `src/service_worker/ui/open.ts` | wait for reports. Docking the window at a screen edge was left out of the PR. |
+| 🟡 | <a id="i-6-18"></a>**6.18** Very small popups are still cut | Two cases the PRs name as not handled. At 400 % browser zoom (a viewport of 200x150) the top bar and the bottom bar are together taller than the popup (PR #321). The short layout without the top bar follows the Popup Height setting, not the room Firefox gives the panel, so a 400 px setting that a small screen caps keeps its top bar (PR #334). | `hidesTopBar` in `src/helpers/popup_size.ts:39`, `css/layout/narrow.css` | let `hidesTopBar` use the height the popup really gets; decide whether 400 % zoom needs a layout of its own. |
+| 🔵 | <a id="i-6-20"></a>**6.20** The selection is lost when the popup closes, and on a click on a window name | Left out of PR #344 on purpose. A click on a window name opens the name dialog and clears the selection. And the selection is gone when the popup is opened again, which [#152](https://github.com/stefanXO/Tab-Manager-Plus/issues/152) also asks to keep. Since that PR, a click on a card's background no longer switches to the window while tabs are selected; the tabs or a cleared selection do. | `src/popup/cardClick.ts`, the name click in `Window.tsx`, the selection state in `TabManager.tsx` | to try: keep the selection when the name dialog opens, and store it for the session so a reopened popup has it. |
+| 🟡 | <a id="i-6-21"></a>**6.21** A window minimized without a focus change keeps its old place in the list | What is left of the known limits of PR #345. PR #347 closed the moved-window part: in the order "Position on screen", Firefox, which has no event for a moved window, now looks at the windows' places every 2 s while the page is visible, and the boot data notes a window moved while the popup opens. Still open, and older than both PRs: a window minimized without a focus change (through the API) stays in its old place until the next tab or focus event, because the list does not listen for a window's state. PR #347 covers it only inside the Position order (its poll also sees a minimized or restored window). | `syncBoundsPoll` and `pollBounds` in `TabManager.tsx:1915-1925`, `boundsSignature` in `src/helpers/windowOrder.ts:137` | to try: refresh the list when a window's state changes, in every order. |
+| 🟡 | <a id="i-6-22"></a>**6.22** In Firefox, a window without a name shows its tab's title, not the automatic name | Seen in PR #346 and not changed there: Firefox gives every window a title, the active tab's title, and the card takes the title before the automatic name. So an unnamed Firefox window never shows the automatic name ("GitHub, Claude & 3 more") that Chrome shows. Settled from the same PR: its one rule for the card (the given name, else the window title, else the automatic name) makes a named Firefox window read "Alpha" when the popup opens, where it read "Alpha - alpha-one". The maintainer confirmed that choice on 2026-12-10, and the 7.1.0 changelog has the line. | `givenName` in `src/popup/windowName.ts:876`, used in `Window.tsx:98,114` | to decide: whether an unnamed Firefox window should show the automatic name. |
 
-<details><summary>Full locations and original findings for these 8 items</summary>
-
-#### 6.4 · The "Opened 1 saved tab" header is replaced by hover text
-
-- **Where:** hover header in `TabManager.tsx`
-- **Fix:** keep a fresh notice in front of hover text for its first second.
-
-#### 6.5 · A deleted saved window can stay stored
-
-- **Where:** `src/popup/pendingDelete.ts` (`pagehide` flush)
-- **Fix:** check in the real popup first; write the delete at once and keep only the Undo in memory.
-
-#### 6.6 · Firefox checklist item 21 is in the wrong order
-
-- **Where:** the checklist, not the code
-- **Fix:** fix the checklist.
-
-#### 6.8 · The popup flips narrow rules at 540 px or less
-
-- **Where:** `css/layout/narrow.css`, guarded by `tests/popupWidthQueries.test.ts`
-- **Fix:** container queries on a stable element.
+<details><summary>Full locations and original findings for these 12 items</summary>
 
 #### 6.9 · The new-window icon blurs at 16 px
 
@@ -753,6 +736,61 @@ New since the review. Sources: Copilot's last pass on PR #273, the Firefox test 
 - **Where:** `Session.tsx`, `WindowOptions.tsx`, `pendingDelete.ts`, drag image in `TabManager.tsx`
 - **Fix:** decisions of 2026-10-07, in the maintainer's queue.
 
+#### 6.13 · Open a saved window with its tabs asleep
+
+- **Where:** `createWindowWithSessionTabs` in `src/service_worker/background/windows.ts`
+- **Fix:** to try: create every tab but the active one asleep. Firefox takes `discarded: true` in `tabs.create`; Chrome has no such flag, so there the tab would be discarded right after it is created. Could be an option.
+
+#### 6.14 · A "Duplicate this tab" button
+
+- **Where:** the action buttons in `TabManager.tsx`; a new worker command
+- **Fix:** a button with the hover text "Duplicate this tab" that calls `tabs.duplicate`.
+
+#### 6.16 · In Chrome, a held tab drag makes the own-tab page narrower
+
+- **Where:** the drag data set in `Tab.tsx:270-278` (the tab's address as `Text` and `text/uri-list`)
+- **Fix:** open an issue. To check: whether the drag has to carry the address on Chrome (Firefox starts no drag without plain text, PR #328). Source: PR #333, "Not tested, and what was seen on the way".
+
+#### 6.17 · Pop-out window: three known limits
+
+- **Where:** `src/popup/popoutBounds.ts`, `src/service_worker/ui/open.ts`
+- **Fix:** wait for reports. Docking the window at a screen edge was left out of the PR. Source: PR #322, "Left as they are, known" and "Not tested".
+
+#### 6.18 · Very small popups are still cut
+
+- **Where:** `hidesTopBar` in `src/helpers/popup_size.ts:39`, `css/layout/narrow.css`
+- **Fix:** let `hidesTopBar` use the height the popup really gets; decide whether 400 % zoom needs a layout of its own. Source: PR #321, review round, and PR #334, "Not tested".
+
+#### 6.20 · The selection is lost when the popup closes, and on a click on a window name
+
+- **Where:** `src/popup/cardClick.ts`, the name click in `Window.tsx`, the selection state in `TabManager.tsx`
+- **Fix:** to try: keep the selection when the name dialog opens, and store it for the session so a reopened popup has it. Source: PR #344, "Left out on purpose" and "Trade-off".
+
+#### 6.21 · A window minimized without a focus change keeps its old place in the list
+
+- **Where:** `syncBoundsPoll` and `pollBounds` in `TabManager.tsx:1915-1925`, `boundsSignature` in `src/helpers/windowOrder.ts:137`; the boot part is `moved()` in `src/popup/boot.ts`
+- **Fix:** to try: refresh the list when a window's state changes, in every order. Source: PR #345, "Seen on the way", and PR #347, which fixed the moved-window limits.
+
+#### 6.22 · In Firefox, a window without a name shows its tab's title, not the automatic name
+
+- **Where:** `givenName` in `src/popup/windowName.ts:876`, used in `Window.tsx:98,114`
+- **Fix:** to decide: whether an unnamed Firefox window should show the automatic name. Source: PR #346, "Seen on the way, not changed here". The other question of that PR, the short name of a named window, was confirmed on 2026-12-10 and is in the changelog.
+
+</details>
+
+### Done in 7.1.0
+
+<details><summary>8 items</summary>
+
+- <a id="i-6-1"></a>🟢 **6.1** The freshness bars went stale. PR #325: `nextFreshChange()` in `src/popup/freshness.ts` gives the time to the next level change and `FreshTimer` holds one timer for the page, in the List view only. Leftover: the hover text "active ... ago" still changes only when the list redraws.
+- <a id="i-6-2"></a>🟢 **6.2** Dropping our own drag on the search box typed text into it. PR #328: capturing `dragover` and `drop` listeners refuse our own drags over a text field (`isOwnDrag`, `isTextField` in `src/popup/dragPayload.ts`). Not checked in real Firefox (see 6.15).
+- <a id="i-6-3"></a>🟢 **6.3** Drops onto a saved window in another page did nothing. PR #328: `dropAnswer` accepts a drag the page does not know and reads the tabs from the drop, as the open-window path does; `tools/drag-check` has the cross-page checks.
+- <a id="i-6-4"></a>🟢 **6.4** The "Opened 1 saved tab" header was replaced by hover text. PR #328: `showAction` keeps a drop result in front of hover text for 5 seconds.
+- <a id="i-6-6"></a>🟢 **6.6** Firefox checklist item 21 was in the wrong order. The checklist was corrected on 2026-12-05: after the plain Delete, a second right-click takes the focus out of the box before Ctrl+Delete. The checklist is not in this repo, so there is no PR. `tools/firefox-check` keeps the old sequence as F21a and has the working one as F21a2.
+- <a id="i-6-7"></a>🟢 **6.7** `system.display` was optional and "Show all monitors" was off. PR #325: `system.display` is a required permission of the Chrome build (`manifest.json`), and "Show all monitors" is on for new installs and for everyone who never changed it. An update from 7.0.0 stays enabled, with no new prompt.
+- <a id="i-6-8"></a>🟢 **6.8** The popup flipped narrow rules at 540 px or less. Done another way, in PR #335: the narrow rules hang off classes on `<html>` (`upto-199` to `upto-540`, set by `src/helpers/widthClasses.ts`), not off media or container queries. `tests/popupWidthQueries.test.ts` forbids `max-width` queries, and since PR #336 checks every `container-type`. `npm run open:check` guards the opening speed in CI.
+- <a id="i-6-19"></a>🟢 **6.19** The popup made 30 storage reads each time it opened. PR #343: names, colours, window order and last-active times are read once with the boot data and followed from `storage.onChanged` (`src/popup/liveStorage.ts`); the window cards get their name and colour as props. 30 reads became 3 on the CI fixture and 117 became 3 on a profile with 34 windows, and `tools/open-check/budget.json` caps them at 6. The measured opening time did not change beyond noise, so there is no changelog line. PR #346 repaired a regression of this change before any release: a search typed while the popup boots found no saved tabs. Not tried in real Firefox (see 6.15).
+
 </details>
 
 Fixed between the review and the release, so not listed above: the discarded-tab icons that stayed at 80 % opacity during a search (`css/components/tab.css:271`), the prefix-only search that selected every tab, the hover slowdown with many tabs (an unguarded `max-width` media query made the popup restyle on every mouse move), and the popup size clamp.
@@ -760,17 +798,31 @@ Fixed between the review and the release, so not listed above: the discarded-tab
 ## P7 — Milestone 7.1.0 (2026-10-10)
 
 > [!NOTE]
-> **10 items for 7.1.0.** Six are the issues on the [7.1.0 milestone](https://github.com/stefanXO/Tab-Manager-Plus/milestone/2), four come from the maintainer's own notes on release day.
+> **10 items for 7.1.0:** 🟢 6 done · 4 open, 1 of them on the shortlist. Six are the issues on the [7.1.0 milestone](https://github.com/stefanXO/Tab-Manager-Plus/milestone/2), four come from the maintainer's own notes on release day. A seventh issue joined the milestone later and is done: build-time default settings (#285, PR #332).
+
+### Do next (shortlist)
 
 | | Item | What is wrong | Where | Fix |
 |:-:|---|---|---|---|
-| 🟠 | <a id="i-7-1"></a>**7.1** A missed click between two tabs closes the popup ([#152](https://github.com/stefanXO/Tab-Manager-Plus/issues/152)) | While selecting tabs (Shift held, or a few tabs already selected), a click that lands in the gap between two tabs counts as a click on the window. The popup closes, the window gets focus, and the selection is lost. | `Window.tsx:322` (`onClick={this.windowClick}` on the whole window), handler at `Window.tsx:433` | do not focus the window when Shift, Ctrl or Cmd is held or when any tab is selected; only a plain click on empty window space focuses it. #152 also asks to keep the selection when the popup is opened again (idea, later). |
-| 🟡 | <a id="i-7-2"></a>**7.2** Side padding is too wide at tiny widths | In very narrow pages, like the Firefox sidebar, the side padding takes space the tabs need. | `css/layout/narrow.css:15` (`max-width: 450px` block) | smaller side padding below about 320 px. |
 | 🟠 | <a id="i-7-3"></a>**7.3** The options break out of their box at small widths | At small widths the Theme choice (System, Light, Dark) runs past the box, and the "Donate and Rate buttons" text wraps under its switch instead of staying next to it. | `css/components/controls.css:96` (`.choice`), `css/components/options.css:170` (`@container (min-width: 26rem)`) | let the choice shrink (smaller padding, then wrap), and keep each switch and its label on one row. |
-| 🟡 | <a id="i-7-4"></a>**7.4** Text is a little large at small widths | Together with 7.2 and 7.3: at small widths a slightly smaller font would fit more. | `css/layout/narrow.css`, `css/base/typography.css` | lower the base size a step in the narrow rules (watch the 25 px first-layout rule in `tests/popupWidthQueries.test.ts`). |
-| 🔵 | <a id="i-7-5"></a>**7.5** Show which window a dragged tab will land in ([#97](https://github.com/stefanXO/Tab-Manager-Plus/issues/97)) | While dragging tabs there is a marker between tabs, but nothing shows which window is under the pointer. | `Window.tsx:319-321` (`dragOver`, `dragLeave`), `css/components/drag.css` | add a class on the window under the pointer during a drag (outline or tinted background), cleared on leave and drop. |
-| 🔵 | <a id="i-7-6"></a>**7.6** Font size and weight options ([#99](https://github.com/stefanXO/Tab-Manager-Plus/issues/99)) | Users ask for a font size setting and bold or normal titles. The selected-tab colours in the issue are fixed in 7.0.0. | options, `css/base/tokens.css` | same as [**5.9**](#i-5-9): a size and a weight setting that set CSS variables. |
-| 🔵 | <a id="i-7-7"></a>**7.7** A switch to stop window reordering ([#160](https://github.com/stefanXO/Tab-Manager-Plus/issues/160)) | Windows move around as focus changes, which is disorienting while managing tabs. | `sortWindows` in `src/helpers/windows.ts:13` | a "Keep window order" option; see also #136 and #253. |
-| 🔵 | <a id="i-7-8"></a>**7.8** Custom window sorting ([#266](https://github.com/stefanXO/Tab-Manager-Plus/issues/266)) | Users want to sort windows by number of tabs, age and so on, so the layout does not shift when they focus a big window. | `sortWindows` in `src/helpers/windows.ts:13` | a sort setting next to 7.7; see [**5.1**](#i-5-1). |
-| 🟡 | <a id="i-7-9"></a>**7.9** The tab count badge cuts off above 999 ([#250](https://github.com/stefanXO/Tab-Manager-Plus/issues/250)) | With more than 999 tabs the number on the toolbar icon is cut off. | `src/service_worker/background/tabs.ts:115` (`setBadgeText`) | show a short form above 999, like "1.6k", and keep the full number in the icon's tooltip. |
-| 🔴 | <a id="i-7-10"></a>**7.10** Firefox window names can be lost after a restart ([#159](https://github.com/stefanXO/Tab-Manager-Plus/issues/159)) | After quitting and restarting Firefox, names given to windows are not always kept. | window matching in `src/helpers/windows.ts` | same cause as [**1.15**](#i-1-15); fix there, then test on Firefox. |
+
+### Open
+
+| | Item | What is wrong | Where | Fix |
+|:-:|---|---|---|---|
+| 🟡 | <a id="i-7-2"></a>**7.2** Side padding is too wide at tiny widths | In very narrow pages, like the Firefox sidebar, the side padding takes space the tabs need. | `css/layout/narrow.css` (the `upto-450` rules; since PR #335 they hang off classes set by `src/helpers/widthClasses.ts`) | smaller side padding below about 320 px. A class for it exists since PR #321 (`upto-313`, where the bottom bar wraps into two rows). |
+| 🟡 | <a id="i-7-4"></a>**7.4** Text is a little large at small widths | Together with 7.2 and 7.3: at small widths a slightly smaller font would fit more. | `css/layout/narrow.css`, `css/base/typography.css` | lower the base size a step under a width class (`upto-450` or `upto-313`). `tests/popupWidthQueries.test.ts` forbids `max-width` media queries since PR #335. |
+| 🔵 | <a id="i-7-6"></a>**7.6** Font size and weight options ([#99](https://github.com/stefanXO/Tab-Manager-Plus/issues/99)) | Users ask for a font size setting and bold or normal titles. The selected-tab colours in the issue are fixed in 7.0.0. | options, `css/base/tokens.css` | same as [**5.9**](#i-5-9): a size and a weight setting that set CSS variables. Not started; planned for the release after 7.1.0. |
+
+### Done in 7.1.0
+
+<details><summary>6 items</summary>
+
+- <a id="i-7-1"></a>🟢 **7.1** A missed click between two tabs no longer closes the popup ([#152](https://github.com/stefanXO/Tab-Manager-Plus/issues/152)). PR #344: one rule in `src/popup/cardClick.ts` for open and saved window cards. A click within 10 px of a tile or inside the row of action icons does nothing, and while tabs are selected or Shift, Ctrl, Cmd or Alt is held, a click on the card does nothing either. `tools/click-check` clicks the cards with real mouse input (396 of 396). Not tried in real Firefox or the real toolbar popup (see 6.15). Leftover: keeping the selection, see 6.20.
+- <a id="i-7-5"></a>🟢 **7.5** The window a dragged tab will land in is outlined ([#97](https://github.com/stefanXO/Tab-Manager-Plus/issues/97)). PR #333: the card under the pointer gets the class `drop-target` (`Window.tsx`, `Session.tsx`, `css/components/drag.css`), for open and saved windows, only where a drop does something. It is cleared on leave, drop and drag end, also when the dragged tile left the page (`DRAG_DONE` in `src/popup/dragDone.ts`). Real mouse drags were run on macOS only.
+- <a id="i-7-7"></a>🟢 **7.7** Windows can stay in place when the focus changes ([#160](https://github.com/stefanXO/Tab-Manager-Plus/issues/160)). PR #345, done another way than a "Keep window order" switch: only the order "Last active" follows the focus, and any other order of the Window order menu keeps the windows where they are. "Order opened" never moves them. Also answers #136 and #253.
+- <a id="i-7-8"></a>🟢 **7.8** Custom window sorting ([#266](https://github.com/stefanXO/Tab-Manager-Plus/issues/266)). PR #345: a Window order button in the header and the same setting in the options, with six orders (Last active, Order opened, Name, Colour, Tab count, Position on screen), a reverse direction and "Separate minimized windows". The comparator is `src/helpers/windowOrder.ts`; the settings are `sortOrder`, `sortReverse` and `separateMinimized`. See 5.1. PR #347 followed up: keys pressed in the menu stop at the menu, the focus goes back to the list when the menu closes, and a moved window is followed in the order "Position on screen", in Firefox by a look every 2 s. Leftover: a window minimized without a focus change, see 6.21.
+- <a id="i-7-9"></a>🟢 **7.9** The tab count badge is short above 999 ([#250](https://github.com/stefanXO/Tab-Manager-Plus/issues/250)). PR #331: `src/helpers/badgeText.ts` shows 1650 as "1.6k" and 12345 as "12k", and the icon's hover text has the exact count.
+- <a id="i-7-10"></a>🟢 **7.10** Firefox window names come back after a restart ([#159](https://github.com/stefanXO/Tab-Manager-Plus/issues/159)). PR #326 (matching by fingerprint, see 1.15), PR #338 (the name is back in the window title too), PR #339 (with the optional `sessions` permission Firefox keeps name and colour in the window itself, asked from a button in the name box) and PR #340 (a window whose tabs changed). The issue is still open on GitHub. Leftover: not checked with a signed, installed Firefox build (see 6.15), and the limits in 1.22 and 1.23.
+
+</details>
