@@ -96,8 +96,14 @@ export class Window extends React.Component<IWindow, IWindowState> {
 		const color = this.props.color || "default";
 		const name = this.props.name || "";
 		if (color !== this.state.color) this.setState({ color: color });
-		// an empty name means "no custom name": fall back to the auto title
-		if (name !== this.state.name) this.setState({ name: name }, () => { if (!name) this.update(); });
+		// an empty name means "no custom name": fall back to the auto title.
+		// Then the manager renders once more: an open hover card took this
+		// window's name (shownName) in the render that brought the new
+		// prop, before it was copied into the state here.
+		if (name !== this.state.name) this.setState({ name: name }, () => {
+			if (!name) this.update();
+			this.context.rerender();
+		});
 	}
 
 	async update() {
