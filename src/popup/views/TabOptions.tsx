@@ -54,7 +54,7 @@ const HELP = {
 	exportSettings: "Allows you to export your Tab Manager Plus settings to an external settings file. Saved windows, window names and colors are not part of it",
 	importSettings: "Allows you to restore your settings from an external settings file",
 	badge: "Shows the number of open tabs on the Tab Manager icon. Default : on",
-	openInOwnTab: "What a click on the Tab Manager Plus icon opens: the popup, its own tab, or its own small window. Default : popup",
+	openInOwnTab: "What a click on the Tab Manager Plus icon opens: the popup, its own tab, or the pop-out window. Default : popup",
 	hide: "Automatically minimizes inactive browser windows. Default : off",
 	monitors: "Lets the window card's map show every monitor, not just the one this popup is on. Recommended : on",
 	popupSize: "The size of the popup, from 450x200 up to 800x600 (a browser limit). Default : 800x600",
@@ -82,7 +82,7 @@ type OptionSetting = SwitchSetting | "theme" | "sortOrder" | "tabLimit" | "tabWi
 const OPEN_CHOICES : readonly { value : OpenMode, label : string }[] = [
 	{ value: "popup", label: "Popup" },
 	{ value: "tab", label: "Own tab" },
-	{ value: "window", label: "Own window" }
+	{ value: "window", label: "Pop-out window" }
 ];
 const WINDOW_ORDER_CHOICES : readonly { value : WindowOrder, label : string }[] = WINDOW_ORDERS.map((value) => ({ value, label: WINDOW_ORDER_LABELS[value] }));
 const THEME_CHOICES : readonly { value : Theme, label : string, icon : IconName }[] = [
@@ -214,7 +214,7 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 					<div className="option-description">
 						You can resize the popup here, from 450x200 up to a maximum size of 800x600. This limitation is a browser limitation, and we cannot display a bigger popup due to
 						this. If you want to have a better overview, instead you can right click on the Tab Manager Plus icon, and `open in own tab`. This will open the Tab
-						Manager in a new tab. `Open in own window` (or the pop-out button at the top of the popup) opens it in a small window of its own, which you
+						Manager in a new tab. `Pop out to a window` (in the same menu, or the pop-out button at the top of the popup) opens it in a small window of its own, which you
 						can resize and keep next to your browser. The first time it opens at the size set here; after that it remembers its own size and place.
 					</div>
 					<OptionsRow>
@@ -416,7 +416,7 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 						value={openMode(p.openInOwnTab, p.openInOwnWindow)}
 						choices={OPEN_CHOICES}
 						onChange={this.changeOpenMode}
-						description="What a click on the Tab Manager Plus icon opens: the popup, Tab Manager Plus in its own tab, or in its own small window that stays open next to your browser. While the own window is open somewhere, a click on the icon brings it to the front; with Own tab chosen, a click switches between that tab and the tab you came from."
+						description="What a click on the Tab Manager Plus icon opens: the popup, Tab Manager Plus in its own tab, or the pop-out window: a small window of its own that stays open next to your browser. While the pop-out window is open somewhere, a click on the icon brings it to the front; with Own tab chosen, a click switches between that tab and the tab you came from."
 						notes={["By default: popup"]}
 					/>
 				</OptionsBox>

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import {WINDOW_ORDERS, WINDOW_ORDER_LABELS, WINDOW_ORDER_DIRECTIONS, WindowOrder} from "@helpers/windowOrder";
+import {sortMenuKey, menuRowAfter} from "../sortMenuKeys";
 
 // The header's "Window order" menu: the orders the open windows can be
 // listed in, and whether minimized windows get a section of their own. The
@@ -11,8 +12,9 @@ import {WINDOW_ORDERS, WINDOW_ORDER_LABELS, WINDOW_ORDER_DIRECTIONS, WindowOrder
 // same order flips its direction. The menu holds the focus while it is open:
 // 1 to 6 pick an order and close it, M switches the minimized section, the
 // arrow keys walk the rows, Enter and Space act as a click, Escape closes it.
-// Its keys stop here, so a digit typed while it is open never lands in the
-// search box, and one typed into the search box never reaches the menu.
+// Its keys stop here (../sortMenuKeys.ts), so a digit typed while it is open
+// never lands in the search box, no shortcut of the list acts on the selected
+// tabs, and a digit typed into the search box never reaches the menu.
 export function SortMenu({ order, reverse, separateMinimized, onPick, onSeparateMinimized, onClose } : {
 	order : WindowOrder,
 	reverse : boolean,
@@ -25,71 +27,55 @@ export function SortMenu({ order, reverse, separateMinimized, onPick, onSeparate
 	const menu = React.useRef<HTMLDivElement>(null);
 
 	const rows = () => Array.from(menu.current?.querySelectorAll<HTMLElement>("[role^=menuitem]") ?? []);
+	// what the key listener below acts on: the props of the latest render
+	const now = React.useRef({ separateMinimized, onPick, onSeparateMinimized, onClose });
+	now.current = { separateMinimized, onPick, onSeparateMinimized, onClose };
 
 	React.useEffect(() => {
+		const el = menu.current;
 		// the focus starts on the active order
-		const active = menu.current?.querySelector<HTMLElement>("[aria-checked=true]");
-		(active ?? menu.current)?.focus();
+		const active = el?.querySelector<HTMLElement>("[aria-checked=true]");
+		(active ?? el)?.focus();
 		// a click anywhere else closes the menu; its own button toggles it itself
 		const outside = (e : MouseEvent) => {
 			const target = e.target as Element | null;
-			if (!target || menu.current?.contains(target) || target.closest(".icon.sort")) return;
-			onClose(false);
+			if (!target || el?.contains(target) || target.closest(".icon.sort")) return;
+			now.current.onClose(false);
+		};
+		// The keys (../sortMenuKeys.ts), on the menu's own element and not as a
+		// React handler: the tab cards listen for keys on #root itself
+		// (statsHover.ts), and a React handler runs only after that listener
+		// (React listens above #root). From here a stopped key reaches neither.
+		const onKey = (e : KeyboardEvent) => {
+			const { action, stop, prevent } = sortMenuKey(e, WINDOW_ORDERS.length);
+			if (stop) e.stopPropagation();
+			if (prevent) e.preventDefault();
+			const p = now.current;
+			if (action.kind === "leave") p.onClose(false);
+			else if (action.kind === "close") p.onClose(true);
+			else if (action.kind === "pick") {
+				p.onPick(WINDOW_ORDERS[action.index]);
+				p.onClose(true);
+			} else if (action.kind === "minimized") p.onSeparateMinimized(!p.separateMinimized);
+			else if (action.kind === "move") {
+				const all = rows();
+				const next = menuRowAfter(all.indexOf(document.activeElement as HTMLElement), all.length, action.to);
+				if (next >= 0) all[next].focus();
+			} else if (action.kind === "activate") {
+				const row = document.activeElement as HTMLElement | null;
+				if (row && el?.contains(row) && row !== el) row.click();
+			}
 		};
 		document.addEventListener("mousedown", outside, true);
-		return () => document.removeEventListener("mousedown", outside, true);
+		el?.addEventListener("keydown", onKey);
+		return () => {
+			document.removeEventListener("mousedown", outside, true);
+			el?.removeEventListener("keydown", onKey);
+		};
 	}, []);
 
-	const onKeyDown = (e : React.KeyboardEvent<HTMLDivElement>) => {
-		if (e.ctrlKey || e.metaKey || e.altKey) return;
-		// Tab leaves the menu, which closes it
-		if (e.key === "Tab") {
-			onClose(false);
-			return;
-		}
-		// nothing typed here is the manager's: not a search, not a shortcut
-		e.stopPropagation();
-		if (e.key === "Escape") {
-			// (and the browser does not close the popup)
-			e.preventDefault();
-			e.nativeEvent.stopPropagation();
-			onClose(true);
-			return;
-		}
-		const digit = /^[1-9]$/.test(e.key) ? Number(e.key) : 0;
-		if (digit >= 1 && digit <= WINDOW_ORDERS.length) {
-			e.preventDefault();
-			if (e.repeat) return;
-			onPick(WINDOW_ORDERS[digit - 1]);
-			onClose(true);
-			return;
-		}
-		if (e.key === "m" || e.key === "M") {
-			e.preventDefault();
-			if (e.repeat) return;
-			onSeparateMinimized(!separateMinimized);
-			return;
-		}
-		if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
-			e.preventDefault();
-			const all = rows();
-			if (all.length === 0) return;
-			const at = all.indexOf(document.activeElement as HTMLElement);
-			const next = e.key === "Home" ? 0 : e.key === "End" ? all.length - 1
-				: e.key === "ArrowDown" ? (at + 1) % all.length : (at <= 0 ? all.length : at) - 1;
-			all[next].focus();
-			return;
-		}
-		if (e.key === "Enter" || e.key === " ") {
-			e.preventDefault();
-			if (e.repeat) return;
-			const row = document.activeElement as HTMLElement | null;
-			if (row && menu.current?.contains(row) && row !== menu.current) row.click();
-		}
-	};
-
 	return (
-		<div className="sort-menu" id="sort-menu" role="menu" aria-label="Window order" tabIndex={-1} ref={menu} onKeyDown={onKeyDown}>
+		<div className="sort-menu" id="sort-menu" role="menu" aria-label="Window order" tabIndex={-1} ref={menu}>
 			<div className="sort-menu-head" aria-hidden="true">Window order</div>
 			{WINDOW_ORDERS.map((o, i) => {
 				const active = o === order;

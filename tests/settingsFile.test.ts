@@ -116,9 +116,9 @@ describe("fileKind: the kind tag and the shape", () => {
 });
 
 describe("planSettingsImport", () => {
-	test("a file from before 7.1 that says own tab or popup switches Own window off", () => {
+	test("a file from before 7.1 that says own tab or popup switches Pop-out window off", () => {
 		const here = env({ current: { ...DEFAULTS, openInOwnWindow: true } });
-		// the file has openInOwnTab alone: Own window would win over it, so it goes off
+		// the file has openInOwnTab alone: Pop-out window would win over it, so it goes off
 		assert.deepEqual(planSettingsImport(file({ openInOwnTab: true }), here).values, { openInOwnTab: true, openInOwnWindow: false });
 		// "popup" in the file: openInOwnTab is already false here, the window still goes off
 		assert.deepEqual(planSettingsImport(file({ openInOwnTab: false }), here).values, { openInOwnWindow: false });
@@ -126,7 +126,7 @@ describe("planSettingsImport", () => {
 		assert.deepEqual(planSettingsImport(file({ openInOwnTab: false, openInOwnWindow: true }), here).values, {});
 		// a file that does not speak of the icon leaves it alone
 		assert.deepEqual(planSettingsImport(file({ compact: true }), here).values, { compact: true });
-		// Own window is off here: nothing to add
+		// Pop-out window is off here: nothing to add
 		assert.deepEqual(planSettingsImport(file({ openInOwnTab: true }), env()).values, { openInOwnTab: true });
 		// a broken value for openInOwnTab is skipped, and then decides nothing
 		assert.deepEqual(planSettingsImport(file({ openInOwnTab: "yes" }), here).values, {});

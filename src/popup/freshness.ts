@@ -5,7 +5,7 @@ import { timeAgo } from "../helpers/utils.ts";
 // How recently a tab was used, for the freshness indicator at the end of a
 // List view row (views/Tab.tsx, css/layout/view-list.css). Level 4 is the
 // freshest, 0 is older than a week. Computed at render. The popup re-renders on
-// tab events; a page that stays open (own tab, own window, Firefox sidebar)
+// tab events; a page that stays open (own tab, pop-out window, Firefox sidebar)
 // asks nextFreshChange() when the next level change is due and renders then.
 export const FRESH_STEPS = [5 * 60e3, 3600e3, 24 * 3600e3, 7 * 24 * 3600e3] as const;
 

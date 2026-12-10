@@ -128,3 +128,15 @@ export function orderWindows<W extends OrderedWindow>(windows : readonly W[], by
 		return compare(a, b) || (by.order === "age" ? 0 : id(a) - id(b));
 	});
 }
+
+// Where the windows are, as one string: the same string as long as no window
+// was moved, opened or closed. For the browser that does not tell when a
+// window moves (Firefox): the list looks at this every BOUNDS_POLL_MS while it
+// is in "Position on screen" (views/TabManager.tsx pollBounds).
+export const BOUNDS_POLL_MS = 2000;
+export function boundsSignature(windows : readonly OrderedWindow[]) : string {
+	return windows.map((w) => [w.id ?? 0, w.left ?? 0, w.top ?? 0, w.state ?? ""] as const)
+		.sort((a, b) => a[0] - b[0])
+		.map((w) => w.join(","))
+		.join(";");
+}
