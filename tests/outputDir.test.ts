@@ -76,6 +76,11 @@ describe("contentProblem", () => {
 		assert.match(contentProblem("chrome", entries(".git/", "manifest.json")), /holds \.git, like a source folder/);
 		assert.match(contentProblem("release", entries("node_modules/")), /holds node_modules, like a source folder/);
 	});
+	test("in any case of the letters", () => {
+		assert.match(contentProblem("chrome", entries("manifest.json", "Package.json")), /holds Package\.json, like a source folder/);
+		assert.match(contentProblem("chrome", entries("manifest.json", ".GIT/")), /holds \.GIT, like a source folder/);
+		assert.match(contentProblem("firefox", entries("manifest.json", "Node_Modules/")), /holds Node_Modules, like a source folder/);
+	});
 });
 
 describe("toolDirProblem", () => {
@@ -161,6 +166,28 @@ describe("emptyOutputDir", () => {
 		assert.throws(() => emptyOutputDir("release", join(root, "release"), root), /does not look like our output/);
 		assert.ok(existsSync(join(chrome, "manifest.json", "file.txt")) && existsSync(join(chrome, "thesis.docx")));
 		assert.ok(existsSync(join(root, "release", "tab-manager-plus-photos.zip", "file.txt")));
+	});
+	test("a folder with a checkout further down keeps its files", () => {
+		const { root, chrome } = repo();
+		fill(chrome, ["manifest.json", "popup.html"]);
+		fill(join(chrome, "images", "nested"), [".git/", "work.txt"]);
+		assert.throws(() => emptyOutputDir("chrome", chrome, root), /refusing to empty .*build.chrome: it holds images.nested.\.git, like a source folder/);
+		assert.ok(existsSync(join(chrome, "images", "nested", "work.txt")) && existsSync(join(chrome, "popup.html")));
+
+		const other = repo();
+		fill(other.chrome, ["manifest.json"]);
+		fill(join(other.chrome, "dist"), ["Package.JSON"]);
+		assert.throws(() => emptyOutputDir("chrome", other.chrome, other.root), /it holds dist.Package\.JSON, like a source folder/);
+		assert.ok(existsSync(join(other.chrome, "dist", "Package.JSON")));
+	});
+	test("a link to a checkout is removed as a link, the checkout keeps its files", () => {
+		const { root, outside, chrome } = repo();
+		fill(outside, [".git/", "package.json"]);
+		fill(chrome, ["manifest.json", "images/"]);
+		symlinkSync(outside, join(chrome, "images", "linked"), "junction");
+		emptyOutputDir("chrome", chrome, root);
+		assert.deepEqual(readdirSync(chrome), []);
+		assert.ok(untouched(outside) && existsSync(join(outside, ".git", "file.txt")) && existsSync(join(outside, "package.json")));
 	});
 	test("a release folder with anything else in it keeps its files", () => {
 		const { root } = repo();
@@ -289,6 +316,12 @@ describe("emptyOutputDir", () => {
 			fill(join(report.dir, "strips"), ["photos/"]);
 			assert.throws(() => emptyToolDir("report", report.dir, report.root), /does not look like our output/);
 			assert.ok(existsSync(join(report.dir, "strips", "photos", "file.txt")));
+		});
+		test("a site with a checkout further down keeps its files", () => {
+			const { root, dir } = folder(SHAPES.site);
+			fill(join(dir, "images", "nested"), ["node_modules/", "work.txt"]);
+			assert.throws(() => emptyToolDir("site", dir, root), /refusing to empty .*out: it holds images.nested.node_modules, like a source folder/);
+			assert.ok(existsSync(join(dir, "images", "nested", "work.txt")) && existsSync(join(dir, ".nojekyll")));
 		});
 		test("a wrong kind deletes nothing", () => {
 			const { root, dir } = folder(SHAPES.shots);

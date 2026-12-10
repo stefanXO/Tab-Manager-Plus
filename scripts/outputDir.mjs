@@ -9,7 +9,8 @@
 //   - it is exactly <repo root>/<that path>, with the repo root taken from where this
 //     file is, not from the working directory, and with links resolved on both sides
 //     (a build/chrome that is a junction to somewhere else is refused)
-//   - a folder that holds something must look like our output, see OUTPUT_DIRS
+//   - a folder that holds something must look like our output, see OUTPUT_DIRS, and
+//     must not hold what only a checkout holds (.git, package.json, node_modules) at any depth
 //   - a link inside the folder is removed as a link; its target is never entered,
 //     and nothing is removed through a link either
 //
@@ -63,8 +64,22 @@ export const TOOL_DIRS = {
 	},
 }
 
-// what a checkout holds and no output folder ever does
+// what a checkout holds and no output folder ever does, at any depth; compared without
+// case, as Windows and macOS would open Package.json for package.json
 const SOURCE_TREE = ['.git', 'package.json', 'node_modules']
+const isSource = (entry) => SOURCE_TREE.includes(entry.name.toLowerCase())
+
+/** The first entry below `dir` that only a checkout holds, as a path from `dir`, or null. Links are not entered. */
+function sourceBelow(dir) {
+	const entries = readdirSync(dir, { withFileTypes: true })
+	const source = entries.find(isSource)
+	if (source) return source.name
+	for (const entry of entries) {
+		const below = entry.isDirectory() ? sourceBelow(join(dir, entry.name)) : null
+		if (below) return join(entry.name, below)
+	}
+	return null
+}
 
 // a file another program holds for a moment (a sync client, the browser) is tried again
 const REMOVE = { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }
@@ -87,7 +102,7 @@ export function outputDirProblem(name, dir, root) {
 /** Why a folder `dir` with these entries (fs.Dirent) must not be emptied as the output `kind` describes, or null. */
 function shapeProblem(kind, entries, dir) {
 	if (entries.length === 0) return null
-	const source = entries.find((entry) => SOURCE_TREE.includes(entry.name))
+	const source = entries.find(isSource)
 	if (source) return `it holds ${source.name}, like a source folder`
 	if (!kind.ours(entries, dir)) return `it does not look like our output (that holds ${kind.holds}). If it is, delete it by hand and run again`
 	return null
@@ -124,6 +139,9 @@ function emptyChecked(kind, target, refuse) {
 	const entries = readdirSync(target, { withFileTypes: true })
 	const doubt = shapeProblem(kind, entries, target)
 	if (doubt) refuse(doubt)
+	// everything below goes too, so a checkout further down counts as much as one at the top
+	const source = sourceBelow(target)
+	if (source) refuse(`it holds ${source}, like a source folder`)
 
 	// what marks the folder as ours goes last: a clean that stops halfway leaves
 	// a folder the next run still accepts
