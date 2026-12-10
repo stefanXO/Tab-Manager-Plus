@@ -37,6 +37,11 @@ export interface BootData {
 	// for. Called once, by the manager, when its own listeners are on: from
 	// then on it hears of every change itself. Stops the watching.
 	changed : () => boolean;
+	// Whether a window was moved or resized since the windows were asked for
+	// (Chrome; Firefox has no such event and answers false). Only the
+	// "Position on screen" order reads the windows' places, so only the
+	// manager in that order asks the windows again for it. Stops the watching.
+	moved : () => boolean;
 }
 
 // the storage values the popup follows; its listener is on from here
@@ -63,6 +68,14 @@ export async function fetchBootData(version : string, live : LiveStorage<LiveKey
 		for (const event of events) event.removeListener(note);
 		return dirty;
 	};
+	let wasMoved = false;
+	const noteMove = () => { wasMoved = true; };
+	const bounds = (browser.windows as unknown as { onBoundsChanged? : { addListener(fn : () => void) : void, removeListener(fn : () => void) : void } }).onBoundsChanged;
+	bounds?.addListener(noteMove);
+	const moved = () => {
+		bounds?.removeListener(noteMove);
+		return wasMoved;
+	};
 	try {
 		const mark = live.mark();
 		const saved = browser.storage.local.get(S.sessions).then(
@@ -74,10 +87,11 @@ export async function fetchBootData(version : string, live : LiveStorage<LiveKey
 		]);
 		live.take(stored, mark, FIRST_KEYS);
 		const settings = await settingsFromStored(version, stored);
-		return { settings, windows, live, mark, saved, changed };
+		return { settings, windows, live, mark, saved, changed, moved };
 	} catch (e) {
 		// popup.tsx tries again: with new listeners
 		changed();
+		moved();
 		throw e;
 	}
 }

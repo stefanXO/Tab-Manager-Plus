@@ -3,7 +3,7 @@ import {LiveStorage, LiveMark, idMap, idList} from "../liveStorage";
 import {LIVE_KEYS, LiveKey} from "../boot";
 import {readSettings, writeBootCache, SETTING_DEFAULTS, Settings, Layout, LAYOUT, saveSetting} from "@helpers/settings";
 import {sortWindows} from "@helpers/windows";
-import {pickWindowOrder, WindowOrder, WINDOW_ORDER_LABELS, WINDOW_ORDER_DIRECTIONS} from "@helpers/windowOrder";
+import {pickWindowOrder, boundsSignature, BOUNDS_POLL_MS, WindowOrder, WINDOW_ORDER_LABELS, WINDOW_ORDER_DIRECTIONS} from "@helpers/windowOrder";
 import {SortMenu} from "./SortMenu";
 import {groupSelection, buildSavedWindow, newSessionId, savedText} from "@helpers/sessions";
 import {parseQuery, matchTab, matchTyped, selectsAllOpen, shownCount, searchable, queryReach} from "../search";
@@ -394,6 +394,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	async componentDidUpdate(prevProps, prevState) {
 		this.armFreshTimer();
 		this.syncMasonry();
+		if (prevState.sortOrder !== this.state.sortOrder) this.syncBoundsPoll();
 		// s: and -s: are syntax only while saved windows are on: a search typed
 		// under the other setting is read again
 		if (prevState.sessionsFeature !== this.state.sessionsFeature && this.state.searchLen > 0) {
@@ -441,6 +442,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		document.removeEventListener("drop", this.refuseTextDrop, true);
 		// written from the copy; the component is going, its state stays
 		this.unmounted = true;
+		this.syncBoundsPoll();
 		this.pending.flush(true);
 		this.board.closeAll();
 		this.moveOffers.clear();
@@ -1171,6 +1173,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		browser.windows.onFocusChanged.addListener(this.runUpdate);
 		// Chrome tells when a window was moved or resized (Firefox has no such event)
 		this.boundsEvent()?.addListener(this.onBoundsChanged);
+		this.syncBoundsPoll();
 		browser.windows.onCreated.addListener(this.runUpdate);
 		browser.windows.onRemoved.addListener(this.runUpdate);
 
@@ -1204,7 +1207,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			// boot data noted that something happened.
 			const late = this.live.changedSince(this.liveMark).filter((key) => key !== S.sessions);
 			if (late.length) this.onLive(late);
-			if (boot.changed()) this.runUpdate();
+			// (a window moved or resized meanwhile only matters to "Position on screen")
+			const changed = boot.changed(), moved = boot.moved();
+			if (changed || (moved && this.state.sortOrder === "position")) this.runUpdate();
 			// The saved windows: their read started with the boot read. They
 			// are shown from it, unless they changed since it started or
 			// the read was refused: then they are read again.
@@ -1893,15 +1898,64 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private readonly onBoundsChanged = () => {
 		if (this.state.sortOrder === "position") this.runSlowUpdate();
 	}
+	// Firefox has no such event: a window moved there would keep its old place
+	// in "Position on screen" until a tab or focus event, which in a sidebar
+	// or pop-out window that stays open may never come. While that order is
+	// active (and only then, and only where the event is missing) the windows'
+	// places are looked at every two seconds, without their tabs, and the list
+	// is refreshed when one changed. Nothing runs while the page is hidden.
+	private boundsPoll = 0;
+	private boundsSeen : string | null = null;
+	private syncBoundsPoll() {
+		const want = !this.unmounted && this.state.sortOrder === "position" && !this.boundsEvent();
+		if (want && !this.boundsPoll) {
+			this.boundsSeen = null;
+			this.boundsPoll = window.setInterval(this.pollBounds, BOUNDS_POLL_MS);
+		} else if (!want && this.boundsPoll) {
+			window.clearInterval(this.boundsPoll);
+			this.boundsPoll = 0;
+		}
+	}
+	private readonly pollBounds = async () => {
+		if (this.unmounted || document.hidden) return;
+		try {
+			const seen = boundsSignature(await browser.windows.getAll());
+			if (this.boundsSeen !== null && seen !== this.boundsSeen) this.runUpdate();
+			this.boundsSeen = seen;
+		} catch (e) {
+			console.error("window places", e);
+		}
+	}
 	// The header's window order button and its menu (./SortMenu.tsx): the same
 	// settings as the options' "Window order" rows, through the same writes
 	// (a refused save puts the stored value back and says so)
 	private readonly sortButtonRef = React.createRef<HTMLDivElement>();
-	toggleSortMenu = () => this.setState((prev) => ({ sortMenuOpen: !prev.sortMenuOpen }));
+	toggleSortMenu = () => {
+		if (this.state.sortMenuOpen) this.closeSortMenu(false);
+		else this.setState({ sortMenuOpen: true });
+	}
+	// `refocus`: closed from the keyboard, the focus goes back to the button.
+	// Closed with the mouse (the button again, another header button, a click
+	// outside) the row that held the focus goes with the menu and the focus
+	// would be left on the page's body, where no key reaches the list: typing
+	// would not search, the arrows would not move. It goes to the list then,
+	// unless the click itself gave it to something (the search box).
 	closeSortMenu = (refocus : boolean) => {
 		if (!this.state.sortMenuOpen) return;
-		this.setState({ sortMenuOpen: false });
-		if (refocus) this.sortButtonRef.current?.focus();
+		this.setState({ sortMenuOpen: false }, () => {
+			if (refocus) {
+				this.sortButtonRef.current?.focus();
+				return;
+			}
+			const toList = () => {
+				if (!this.unmounted && listTakesFocus(true, document.activeElement, document.body)) this.rootRef.current?.focus();
+			};
+			// now, and once more when the click that closed the menu is over:
+			// a click on an empty part of the page puts the focus on the body
+			// after this ran
+			toList();
+			window.setTimeout(toList, 0);
+		});
 	}
 	private async saveSort<K extends "sortOrder" | "sortReverse" | "separateMinimized">(key : K, value : Settings[K]) {
 		const show = (v : unknown) => this.setSetting(key, v as ISettings[K]);

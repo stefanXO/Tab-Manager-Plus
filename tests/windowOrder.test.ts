@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { orderWindows, pickWindowOrder, readWindowOrder, stepWindowOrder, WINDOW_ORDERS, WINDOW_ORDER_LABELS, WINDOW_ORDER_DIRECTIONS } from "../src/helpers/windowOrder.ts";
+import { boundsSignature, orderWindows, pickWindowOrder, readWindowOrder, stepWindowOrder, WINDOW_ORDERS, WINDOW_ORDER_LABELS, WINDOW_ORDER_DIRECTIONS } from "../src/helpers/windowOrder.ts";
 import type { WindowSort } from "../src/helpers/windowOrder.ts";
 
 const win = (id : number, more : object = {}) => ({ id, state: "normal", left: 0, top: 0, tabs: [] as unknown[], ...more });
@@ -109,4 +109,18 @@ test("every order has a label and both directions named, no two alike", () => {
 		const [listed, reversed] = WINDOW_ORDER_DIRECTIONS[order];
 		assert.ok(listed && reversed && listed !== reversed, order);
 	}
+});
+
+test("the windows' places as a string: the same until a window moves, opens, closes or is minimized", () => {
+	const a = win(1, { left: 0, top: 10 }), b = win(2, { left: 400, top: 10 });
+	const base = boundsSignature([a, b]);
+	// the order the browser hands the windows over in does not matter, nor does the focus or a window's tabs
+	assert.equal(boundsSignature([b, a]), base);
+	assert.equal(boundsSignature([{ ...a, focused: true, ...tabs(3) }, b]), base);
+	assert.notEqual(boundsSignature([{ ...a, left: 5 }, b]), base);
+	assert.notEqual(boundsSignature([a, { ...b, top: 11 }]), base);
+	assert.notEqual(boundsSignature([a]), base);
+	assert.notEqual(boundsSignature([a, b, win(3)]), base);
+	assert.notEqual(boundsSignature([a, { ...b, state: "minimized" }]), base);
+	assert.equal(boundsSignature([]), "");
 });
