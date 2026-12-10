@@ -12,7 +12,20 @@ const titles = [...source.matchAll(/title: "([^"]+)"/g)].map((m) => m[1]);
 
 test("the menu has its entries", () => {
 	assert.ok(titles.length >= 12, titles.length + " titles found");
-	assert.ok(titles.some((t) => t.includes("Open in own window")));
+	assert.ok(titles.some((t) => t.includes("Open in own tab")));
+});
+
+test("the pop-out entry carries the name of the header's pop-out button", () => {
+	// one name for one thing: the button, the menu entry, the option's choice
+	// and the settings file's label all say "pop out"
+	const label = /POPOUT_LABEL = "([^"]+)"/.exec(readFileSync(new URL("../src/popup/actionHelp.ts", import.meta.url), "utf8"))![1];
+	assert.equal(label, "Pop out to a window");
+	assert.ok(titles.some((t) => t.endsWith(" " + label)), titles.join(" | "));
+	assert.ok(!titles.some((t) => /own window/i.test(t)));
+	const options = readFileSync(new URL("../src/popup/views/TabOptions.tsx", import.meta.url), "utf8");
+	assert.match(options, /value: "window", label: "Pop-out window"/);
+	const rules = readFileSync(new URL("../src/popup/settingsFile.ts", import.meta.url), "utf8");
+	assert.match(rules, /openInOwnWindow: \{ label: "Icon opens pop-out window" \}/);
 });
 
 test("no menu title uses an emoji newer than Windows 10 can draw", () => {

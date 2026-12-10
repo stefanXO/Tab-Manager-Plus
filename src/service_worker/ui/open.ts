@@ -20,7 +20,7 @@ export async function openSidebar() {
 // also while the pop-out window is open (POPUP_ASKED, read by popup.tsx; the
 // icon's own popup makes way for the pop-out window). The icon gets its
 // normal popup back afterwards, also when the browser refused to open one:
-// left set, an icon in Own tab or Own window mode would be stuck on the popup.
+// left set, an icon in Own tab or Pop-out window mode would be stuck on the popup.
 export async function openPopup() {
 	await browser.action.setPopup({popup: "popup.html?popup=true" + POPUP_ASKED});
 	try {
@@ -104,7 +104,7 @@ export async function findPopout() : Promise<browser.Tabs.Tab | undefined> {
 	return pickPopout(candidates, (await browser.windows.getAll({windowTypes: ["popup"]})).map((w) => w.id), popup_page);
 }
 
-// "Own window" as what the icon opens: a click opens the pop-out window or
+// "Pop-out window" as what the icon opens: a click opens the pop-out window or
 // brings it to the front; a click while it has the focus goes back to the
 // browser window you came from
 async function togglePopout() {
@@ -205,7 +205,7 @@ export function setupPopupListeners() {
 
 export async function setupPopup() {
 
-	// own tab or own window: no popup, the click goes to iconClicked
+	// own tab or pop-out window: no popup, the click goes to iconClicked
 	if (await iconMode() !== "popup") {
 		await browser.action.setPopup({popup: ""});
 	} else {
