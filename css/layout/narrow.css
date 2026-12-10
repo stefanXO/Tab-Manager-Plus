@@ -157,3 +157,13 @@
 :where(.upto-199) #root:not(.no-supportLinks) .window.top.has-popout {
 	--top-buttons: 4;
 }
+/* Without the pop-out button (the sidebar, the own tab, the pop-out window)
+   the header has five buttons, about 176px: up to 199px Donate makes way
+   there too, and the four that are left need about 142px, as the header
+   did before it had the window order button. */
+:where(.upto-199) .window.top:not(.has-popout) .donate.icon {
+	display: none;
+}
+:where(.upto-199) #root:not(.no-supportLinks) .window.top:not(.has-popout) {
+	--top-buttons: 4;
+}
