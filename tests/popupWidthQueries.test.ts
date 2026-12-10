@@ -47,6 +47,25 @@ test("no width query of the popup's stylesheet switches between the 25px pass an
 	assert.ok(seen > 0, "the wide layouts' queries are still found");
 });
 
+// A container query answers its container's width, not the viewport's. It
+// stays put through the 25px pass only while the container's width does not
+// follow the viewport: the one container, .options-row (two options side by
+// side), lives in the options screen, inside .options-container, a fixed part
+// of the frame at --popup-width px (the next test). A new container elsewhere
+// has to be checked the same way before it joins this list.
+test("the popup's container queries answer containers inside the frame's fixed width", () => {
+	const containers : string[] = [];
+	let queries = 0;
+	for (const { file, text } of popupCss()) {
+		for (const m of text.matchAll(/([^{}]+)\{[^}]*container-type:\s*(?!normal)[\w-]+/g)) containers.push(file + " " + m[1].replace(/\/\*[\s\S]*?\*\//g, "").trim());
+		queries += [...text.matchAll(/@container\s+[^{]*width[^{]*\{/g)].length;
+	}
+	assert.deepEqual(containers, ["components/options.css .options-row"], "the containers of the popup's stylesheet");
+	assert.ok(queries > 0, "the options rows' query is still found");
+	const tsx = readFileSync(new URL("../src/popup/views/TabManager.tsx", import.meta.url), "utf8");
+	assert.match(tsx, /optionsActive && <div className=\{"options-container"\}>/, "the options screen renders inside .options-container");
+});
+
 test("the narrow rules hang off the width classes, at the steps widthClasses.ts sets", () => {
 	const steps = /WIDTH_STEPS = \[([^\]]+)\]/.exec(readFileSync(new URL("../src/helpers/widthClasses.ts", import.meta.url), "utf8"));
 	assert.ok(steps, "WIDTH_STEPS");
