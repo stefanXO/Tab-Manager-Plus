@@ -51,23 +51,30 @@ describe("outputDirProblem", () => {
 });
 
 describe("contentProblem", () => {
+	/** Entries as readdir gives them: a name ending in / is a folder, any other a file. */
+	const entries = (...names : string[]) => names.map((name) => ({ name: name.replace(/\/$/, ""), isFile: () => !name.endsWith("/") }));
+
 	test("an empty folder is fine", () => {
 		for (const name of ["chrome", "firefox", "release"]) assert.equal(contentProblem(name, []), null);
 	});
 	test("a build folder is known by its manifest", () => {
-		assert.equal(contentProblem("chrome", ["dist", "manifest.json", "popup.html"]), null);
-		assert.match(contentProblem("chrome", ["dist", "popup.html"]), /does not look like our output/);
-		assert.match(contentProblem("firefox", ["holiday.jpg"]), /does not look like our output/);
+		assert.equal(contentProblem("chrome", entries("dist/", "manifest.json", "popup.html")), null);
+		assert.match(contentProblem("chrome", entries("dist/", "popup.html")), /does not look like our output/);
+		assert.match(contentProblem("firefox", entries("holiday.jpg")), /does not look like our output/);
 	});
-	test("a release folder holds packages and nothing else", () => {
-		assert.equal(contentProblem("release", ["tab-manager-plus-7.1.0.chrome.zip", "tab-manager-plus-7.1.0.chrome.crx", "tab-manager-plus-7.1.0.firefox.xpi", "tab-manager-plus-7.0.0.source.zip"]), null);
-		assert.match(contentProblem("release", ["tab-manager-plus-7.1.0.chrome.zip", "notes.txt"]), /does not look like our output/);
-		assert.match(contentProblem("release", ["manifest.json"]), /does not look like our output/);
+	test("a folder named like the manifest is not the manifest", () => {
+		assert.match(contentProblem("chrome", entries("manifest.json/", "popup.html")), /does not look like our output/);
+	});
+	test("a release folder holds package files and nothing else", () => {
+		assert.equal(contentProblem("release", entries("tab-manager-plus-7.1.0.chrome.zip", "tab-manager-plus-7.1.0.chrome.crx", "tab-manager-plus-7.1.0.firefox.xpi", "tab-manager-plus-7.0.0.source.zip")), null);
+		assert.match(contentProblem("release", entries("tab-manager-plus-7.1.0.chrome.zip", "notes.txt")), /does not look like our output/);
+		assert.match(contentProblem("release", entries("manifest.json")), /does not look like our output/);
+		assert.match(contentProblem("release", entries("tab-manager-plus-7.1.0.chrome.zip", "tab-manager-plus-photos.zip/")), /does not look like our output/);
 	});
 	test("what a checkout holds is refused, manifest or not", () => {
-		assert.match(contentProblem("chrome", ["manifest.json", "package.json", "src"]), /holds package\.json, like a source folder/);
-		assert.match(contentProblem("chrome", [".git", "manifest.json"]), /holds \.git, like a source folder/);
-		assert.match(contentProblem("release", ["node_modules"]), /holds node_modules, like a source folder/);
+		assert.match(contentProblem("chrome", entries("manifest.json", "package.json", "src/")), /holds package\.json, like a source folder/);
+		assert.match(contentProblem("chrome", entries(".git/", "manifest.json")), /holds \.git, like a source folder/);
+		assert.match(contentProblem("release", entries("node_modules/")), /holds node_modules, like a source folder/);
 	});
 });
 
@@ -119,6 +126,15 @@ describe("emptyOutputDir", () => {
 		fill(chrome, ["thesis.docx", "photos/"]);
 		assert.throws(() => emptyOutputDir("chrome", chrome, root), /refusing to empty .*build.chrome: it does not look like our output/);
 		assert.deepEqual(readdirSync(chrome).sort(), ["photos", "thesis.docx"]);
+	});
+	test("a folder named like the manifest, or like a package, keeps its files", () => {
+		const { root, chrome } = repo();
+		fill(chrome, ["manifest.json/", "thesis.docx"]);
+		fill(join(root, "release"), ["tab-manager-plus-photos.zip/"]);
+		assert.throws(() => emptyOutputDir("chrome", chrome, root), /does not look like our output/);
+		assert.throws(() => emptyOutputDir("release", join(root, "release"), root), /does not look like our output/);
+		assert.ok(existsSync(join(chrome, "manifest.json", "file.txt")) && existsSync(join(chrome, "thesis.docx")));
+		assert.ok(existsSync(join(root, "release", "tab-manager-plus-photos.zip", "file.txt")));
 	});
 	test("a release folder with anything else in it keeps its files", () => {
 		const { root } = repo();
@@ -181,13 +197,14 @@ describe("emptyOutputDir", () => {
 
 	describe("removeFromOutputDir", () => {
 		test("removes a file and a folder inside", () => {
-			const { chrome } = repo();
+			const { root, chrome } = repo();
 			fill(chrome, ["manifest.json", "popup.html", "images/"]);
-			removeFromOutputDir(chrome, "popup.html");
-			removeFromOutputDir(chrome, "images/file.txt");
-			removeFromOutputDir(chrome, "not-there.html");
+			removeFromOutputDir("chrome", chrome, "popup.html", root);
+			removeFromOutputDir("chrome", chrome, "images/file.txt", root);
+			removeFromOutputDir("chrome", chrome, "not-there.html", root);
+			removeFromOutputDir("chrome", chrome, "not-there/either.html", root);
 			assert.deepEqual(readdirSync(chrome).sort(), ["images", "manifest.json"]);
-			removeFromOutputDir(chrome, "images");
+			removeFromOutputDir("chrome", chrome, "images", root);
 			assert.deepEqual(readdirSync(chrome), ["manifest.json"]);
 		});
 		test("refuses the folder itself and anything outside of it", () => {
@@ -195,9 +212,34 @@ describe("emptyOutputDir", () => {
 			fill(chrome, ["manifest.json"]);
 			fill(root, ["popup.html"]);
 			for (const path of ["", ".", "..", "../..", "../popup.html", "images/../../../popup.html", join(outside, "keep.txt"), outside]) {
-				assert.throws(() => removeFromOutputDir(chrome, path), /refusing to remove .*: it is not inside/, path);
+				assert.throws(() => removeFromOutputDir("chrome", chrome, path, root), /refusing to remove .*: it is not inside/, path);
 			}
 			assert.ok(untouched(outside) && existsSync(join(root, "popup.html")) && existsSync(join(chrome, "manifest.json")));
+		});
+		test("refuses a folder that is not the output folder", () => {
+			const { root, outside, chrome } = repo();
+			fill(chrome, ["manifest.json"]);
+			fill(root, ["popup.html"]);
+			assert.throws(() => removeFromOutputDir("chrome", root, "popup.html", root), /is not an output folder/);
+			assert.throws(() => removeFromOutputDir("chrome", outside, "keep.txt", root), /is not an output folder/);
+			assert.throws(() => removeFromOutputDir("edge", chrome, "manifest.json", root), /is not an output folder/);
+			assert.throws(() => removeFromOutputDir("firefox", chrome, "manifest.json", root), /is not an output folder/);
+			assert.ok(untouched(outside) && existsSync(join(root, "popup.html")) && existsSync(join(chrome, "manifest.json")));
+		});
+		test("removes a link inside as a link, and nothing through a link", () => {
+			const { root, outside, chrome } = repo();
+			fill(chrome, ["manifest.json", "images/"]);
+			symlinkSync(outside, join(chrome, "linked"), "junction");
+			symlinkSync(outside, join(chrome, "images", "linked"), "junction");
+			assert.throws(() => removeFromOutputDir("chrome", chrome, "linked/keep.txt", root), /refusing to remove .*outside-\d+.keep\.txt: it is not inside/);
+			assert.throws(() => removeFromOutputDir("chrome", chrome, "images/linked/deep", root), /it is not inside/);
+			assert.throws(() => removeFromOutputDir("chrome", chrome, "images/linked/deep/keep.txt", root), /it is not inside/);
+			assert.ok(untouched(outside));
+			removeFromOutputDir("chrome", chrome, "images/linked", root);
+			removeFromOutputDir("chrome", chrome, "linked", root);
+			assert.deepEqual(readdirSync(chrome).sort(), ["images", "manifest.json"]);
+			assert.deepEqual(readdirSync(join(chrome, "images")), ["file.txt"]);
+			assert.ok(untouched(outside));
 		});
 	});
 });

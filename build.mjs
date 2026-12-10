@@ -220,7 +220,7 @@ if (watch) {
 					copy(path)
 					console.log(`copied ${path} -> ${join(outDir, path)}`)
 				} else {
-					removeFromOutputDir(outDir, path)
+					removeFromOutputDir(browser, outDir, path)
 					console.log(`removed ${join(outDir, path)}`)
 				}
 			} catch (error) {

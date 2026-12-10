@@ -9,7 +9,8 @@
 //     file is, not from the working directory, and with links resolved on both sides
 //     (a build/chrome that is a junction to somewhere else is refused)
 //   - a folder that holds something must look like our output, see OUTPUT_DIRS
-//   - a link inside the folder is removed as a link; its target is never entered
+//   - a link inside the folder is removed as a link; its target is never entered,
+//     and nothing is removed through a link either
 
 import { lstatSync, mkdirSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path'
@@ -20,11 +21,15 @@ export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 const MANIFEST = 'manifest.json'
 
-/** The folders that may be emptied: `path` below the repo root, and `ours`, which says whether these entries are our output. */
+// a folder that merely carries the right name proves nothing: the entries must be plain files
+const hasManifest = (entries) => entries.some((entry) => entry.name === MANIFEST && entry.isFile())
+const onlyPackages = (entries) => entries.every((entry) => entry.isFile() && /^tab-manager-plus-.+\.(zip|xpi|crx)$/.test(entry.name))
+
+/** The folders that may be emptied: `path` below the repo root, and `ours`, which says whether these entries (fs.Dirent) are our output. */
 export const OUTPUT_DIRS = {
-	chrome: { path: join('build', 'chrome'), ours: (names) => names.includes(MANIFEST), holds: `a ${MANIFEST}` },
-	firefox: { path: join('build', 'firefox'), ours: (names) => names.includes(MANIFEST), holds: `a ${MANIFEST}` },
-	release: { path: 'release', ours: (names) => names.every((name) => /^tab-manager-plus-.+\.(zip|xpi|crx)$/.test(name)), holds: 'only tab-manager-plus-* packages' },
+	chrome: { path: join('build', 'chrome'), ours: hasManifest, holds: `a ${MANIFEST} file` },
+	firefox: { path: join('build', 'firefox'), ours: hasManifest, holds: `a ${MANIFEST} file` },
+	release: { path: 'release', ours: onlyPackages, holds: 'only tab-manager-plus-* package files' },
 }
 
 // what a checkout holds and no output folder ever does
@@ -48,12 +53,12 @@ export function outputDirProblem(name, dir, root) {
 	return null
 }
 
-/** Why a folder with these entries must not be emptied as output folder `name`, or null. */
-export function contentProblem(name, names) {
-	if (names.length === 0) return null
-	const source = names.find((entry) => SOURCE_TREE.includes(entry))
-	if (source) return `it holds ${source}, like a source folder`
-	if (!OUTPUT_DIRS[name].ours(names)) return `it does not look like our output (that holds ${OUTPUT_DIRS[name].holds}). If it is, delete it by hand and run again`
+/** Why a folder with these entries (fs.Dirent: `name`, `isFile()`) must not be emptied as output folder `name`, or null. */
+export function contentProblem(name, entries) {
+	if (entries.length === 0) return null
+	const source = entries.find((entry) => SOURCE_TREE.includes(entry.name))
+	if (source) return `it holds ${source.name}, like a source folder`
+	if (!OUTPUT_DIRS[name].ours(entries)) return `it does not look like our output (that holds ${OUTPUT_DIRS[name].holds}). If it is, delete it by hand and run again`
 	return null
 }
 
@@ -81,9 +86,10 @@ export function emptyOutputDir(name, dir, root = REPO_ROOT) {
 
 	mkdirSync(target, { recursive: true })
 	if (!lstatSync(target).isDirectory()) refuse('it is a link or a file, not a folder')
-	const names = readdirSync(target)
-	const doubt = contentProblem(name, names)
+	const entries = readdirSync(target, { withFileTypes: true })
+	const doubt = contentProblem(name, entries)
 	if (doubt) refuse(doubt)
+	const names = entries.map((entry) => entry.name)
 
 	// the manifest is what marks the folder as ours, so it goes last: a clean that
 	// stops halfway leaves a folder the next run still accepts
@@ -92,10 +98,21 @@ export function emptyOutputDir(name, dir, root = REPO_ROOT) {
 	return target
 }
 
-/** Removes `path` (relative to the output folder `dir`) from that folder; throws when it would land outside of it. */
-export function removeFromOutputDir(dir, path) {
-	const target = resolve(dir, path)
-	const below = relative(resolve(dir), target)
-	if (below === '' || below.startsWith('..') || isAbsolute(below)) throw new Error(`refusing to remove ${target}: it is not inside ${resolve(dir)}`)
+/**
+ * Removes `path` (relative to `dir`) from the output folder `name`; throws, and removes nothing,
+ * when `dir` is not that folder or the path does not stay inside of it.
+ */
+export function removeFromOutputDir(name, dir, path, root = REPO_ROOT) {
+	const folder = real(resolve(dir))
+	const asked = resolve(dir, path)
+	// the folders above the entry are resolved, the entry is not: a link is removed
+	// as a link, but nothing is removed through a link that leads out of the folder
+	const target = join(real(dirname(asked)), basename(asked))
+	const refuse = (why) => { throw new Error(`refusing to remove ${target}: ${why}`) }
+
+	const problem = outputDirProblem(name, folder, real(resolve(root)))
+	if (problem) refuse(`${folder} is not an output folder, ${problem}`)
+	const below = relative(folder, target)
+	if (below === '' || below.startsWith('..') || isAbsolute(below)) refuse(`it is not inside ${folder}`)
 	rmSync(target, REMOVE)
 }
