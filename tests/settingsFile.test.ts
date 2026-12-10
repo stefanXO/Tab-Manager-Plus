@@ -149,16 +149,19 @@ describe("planSettingsImport", () => {
 		]);
 	});
 	test("a value of the right type outside the setting's values or range is skipped", () => {
-		const plan = planSettingsImport(file({ theme: "purple", layout: "grid", tabWidth: 5000, tabHeight: 399, tabLimit: -1, showMonitors: "maybe", tabLimit2: 1 }), env());
+		const plan = planSettingsImport(file({ theme: "purple", layout: "grid", tabWidth: 5000, tabHeight: 199, tabLimit: -1, showMonitors: "maybe", tabLimit2: 1 }), env());
 		assert.deepEqual(plan.values, {});
 		const reasons = Object.fromEntries(plan.skipped.map((s) => [s.key, s.reason]));
 		assert.equal(reasons.theme, "not one of system, light, dark");
 		assert.equal(reasons.layout, "not one of blocks, blocks-big, horizontal, vertical");
 		assert.equal(reasons.tabWidth, "out of range, 450 to 800");
-		assert.equal(reasons.tabHeight, "out of range, 400 to 600");
+		assert.equal(reasons.tabHeight, "out of range, 200 to 600");
 		assert.equal(reasons.tabLimit, "below 0");
 		assert.equal(reasons.showMonitors, "not one of unset, on, off");
 		assert.equal(reasons.tabLimit2, "unknown setting");
+	});
+	test("a popup height of 200 is taken (#254)", () => {
+		assert.deepEqual(planSettingsImport(file({ tabHeight: 200 }), env()).values, { tabHeight: 200 });
 	});
 	test("a fraction is not a whole number", () => {
 		assert.equal(planSettingsImport(file({ tabWidth: 700.5 }), env()).skipped[0].reason, "not a whole number");

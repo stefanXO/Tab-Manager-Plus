@@ -53,7 +53,7 @@ const HELP = {
 	openInOwnTab: "What a click on the Tab Manager Plus icon opens: the popup, its own tab, or its own small window. Default : popup",
 	hide: "Automatically minimizes inactive browser windows. Default : off",
 	monitors: "Lets the window card's map show every monitor, not just the one this popup is on. Recommended : on",
-	popupSize: "The size of the popup, at most 800x600 (a browser limit). Default : 800x600",
+	popupSize: "The size of the popup, from 450x200 up to 800x600 (a browser limit). Default : 800x600",
 	incognito: IS_FIREFOX
 		? "How to allow Tab Manager Plus in private windows, to see your private tabs too"
 		: "Opens the browser's extension settings, where you can allow Tab Manager Plus in incognito windows",
@@ -207,12 +207,23 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 				</OptionsBox>
 				<OptionsBox title="Popup size" help={this.help("popupSize")}>
 					<div className="option-description">
-						You can resize the popup here up to a maximum size of 800x600. This limitation is a browser limitation, and we cannot display a bigger popup due to
+						You can resize the popup here, from 450x200 up to a maximum size of 800x600. This limitation is a browser limitation, and we cannot display a bigger popup due to
 						this. If you want to have a better overview, instead you can right click on the Tab Manager Plus icon, and `open in own tab`. This will open the Tab
 						Manager in a new tab. `Open in own window` (or the pop-out button at the top of the popup) opens it in a small window of its own, which you
 						can resize and keep next to your browser. The first time it opens at the size set here; after that it remembers its own size and place.
 					</div>
 					<OptionsRow>
+						{/* height first: a width change resizes the popup, which keeps its right edge under the toolbar icon, so the width field on the right stays under the mouse */}
+						<NumberOption
+							id="enable_tabHeight"
+							help={this.help("tabHeight")}
+							icon="popup-height"
+							label="Popup Height"
+							value={p.tabHeight}
+							onChange={this.changeTabHeight}
+							min="200" max="600" step="25"
+							labelFirst
+						/>
 						<NumberOption
 							id="enable_tabWidth"
 							help={this.help("tabWidth")}
@@ -221,16 +232,6 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 							value={p.tabWidth}
 							onChange={this.changeTabWidth}
 							min="450" max="800" step="25"
-							labelFirst
-						/>
-						<NumberOption
-							id="enable_tabHeight"
-							help={this.help("tabHeight")}
-							icon="popup-height"
-							label="Popup Height"
-							value={p.tabHeight}
-							onChange={this.changeTabHeight}
-							min="400" max="600" step="25"
 							labelFirst
 						/>
 					</OptionsRow>

@@ -3,12 +3,60 @@
 // Unit tests for clampPopupSize, frameWidth, capToRoom and roomFrom in src/helpers/popup_size.ts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clampPopupSize, frameWidth, capToRoom, roomFrom } from "../src/helpers/popup_size.ts";
+import { readFileSync } from "node:fs";
+import { clampPopupSize, frameWidth, capToRoom, roomFrom, pageMinHeight, hidesTopBar, POPUP_MIN_HEIGHT, POPUP_MAX_HEIGHT } from "../src/helpers/popup_size.ts";
+import { SETTING_RULES } from "../src/popup/settingsFile.ts";
 
 test("the stored size stays in the options' range", () => {
 	assert.deepEqual(clampPopupSize(8, 600), { width: 450, height: 600 });
 	assert.deepEqual(clampPopupSize(1000, 900), { width: 800, height: 600 });
-	assert.deepEqual(clampPopupSize(600, 100), { width: 600, height: 400 });
+	assert.deepEqual(clampPopupSize(600, 100), { width: 600, height: 200 });
+});
+
+// #254: the popup can be as short as 200 px
+test("a popup height down to 200 is kept, below that it is 200", () => {
+	assert.deepEqual(clampPopupSize(800, 200), { width: 800, height: 200 });
+	assert.deepEqual(clampPopupSize(800, 250), { width: 800, height: 250 });
+	assert.deepEqual(clampPopupSize(800, 399), { width: 800, height: 399 });
+	assert.deepEqual(clampPopupSize(800, 199), { width: 800, height: 200 });
+	assert.deepEqual(clampPopupSize(800, 0), { width: 800, height: 200 });
+});
+
+test("the options, the settings file and the popup share one height range", () => {
+	assert.equal(POPUP_MIN_HEIGHT, 200);
+	assert.equal(POPUP_MAX_HEIGHT, 600);
+	assert.equal(SETTING_RULES.tabHeight.min, POPUP_MIN_HEIGHT);
+	assert.equal(SETTING_RULES.tabHeight.max, POPUP_MAX_HEIGHT);
+	// the options' number field (TabOptions.tsx)
+	const options = readFileSync(new URL("../src/popup/views/TabOptions.tsx", import.meta.url), "utf8");
+	assert.match(options, /id="enable_tabHeight"[\s\S]*?min="200" max="600"/);
+	// height on the left, width on the right: changing the width resizes the
+	// popup, whose right edge stays under the toolbar icon, so the width field
+	// on the right stays under the mouse
+	assert.ok(options.indexOf('id="enable_tabHeight"') < options.indexOf('id="enable_tabWidth"'));
+});
+
+// a short popup leaves the header out: it took a quarter of a 200 px popup
+test("the header goes below 300 px of popup height", () => {
+	assert.equal(hidesTopBar(200), true);
+	assert.equal(hidesTopBar(299), true);
+	assert.equal(hidesTopBar(300), false);
+	assert.equal(hidesTopBar(600), false);
+	// not known yet: keep it
+	assert.equal(hidesTopBar(0), false);
+	assert.equal(hidesTopBar(NaN), false);
+});
+
+// the page's min-height: what Chrome sizes the action popup by
+test("the page is as tall as the popup is set to, also below 400", () => {
+	assert.equal(pageMinHeight(600, false), 600);
+	assert.equal(pageMinHeight(450, false), 451);
+	assert.equal(pageMinHeight(200, false), 201);
+	assert.equal(pageMinHeight(250, false), 251);
+	// not known yet: the old 400
+	assert.equal(pageMinHeight(0, false), 400);
+	// Firefox capped to the screen: exactly the room
+	assert.equal(pageMinHeight(240, true), 240);
 });
 
 // Chrome shows an action popup at most 800x600 px of the screen: at 150%

@@ -55,6 +55,8 @@ const here = dirname(fileURLToPath(import.meta.url))
 
 const USAGE = 'usage: node tools/css-baseline/shoot.mjs <outdir> [--only <substring>] [--keep] [--scales | --scales-only | --no-scales] [--ext-css] [--scrollbars] [--chrome] [--jobs <n>]'
 const argv = process.argv.slice(2)
+// the short popup's height setting (`short-*` states); a tree whose minimum is higher shoots its minimum
+let shortHeight = 200
 let outArg = null, only = null, keep = false, scaleMode = 'none', extCss = false, scrollbars = false, chrome = false
 let jobs = Math.min(6, availableParallelism()), dpr = 1
 for (let i = 0; i < argv.length; i++) {
@@ -70,6 +72,7 @@ for (let i = 0; i < argv.length; i++) {
 	else if (a === '--chrome') chrome = true
 	// --dpr <s>: the whole dpr-1 matrix at deviceScaleFactor s (OS display scale), same names; not pixel-comparable to dpr 1
 	else if (a === '--dpr') dpr = Number(argv[++i])
+	else if (a === '--short-height') shortHeight = Number(argv[++i])
 	else if (a === '--jobs') {
 		jobs = Number(argv[++i])
 		if (!Number.isInteger(jobs) || jobs < 1) { console.error('--jobs needs a positive integer\n' + USAGE); process.exit(2) }
@@ -89,6 +92,13 @@ const WIDTHS = [
 	{name: '1100x700', w: 1100, h: 700}, // above the 1001px breakpoint
 	{name: '380x900', w: 380, h: 900},   // below the 540px breakpoint (sidebar)
 ]
+// The short popup (#254): the real popup page (popup.html?popup=true, so
+// src/helpers/popup_size.ts sizes it) with the Popup Height setting at
+// --short-height (default 200), in a viewport that high. At a browser zoom
+// the height is not divided by it: Chrome caps a popup at 600 px of the
+// screen, and 200 CSS px at 150% (300) is under that; the width is (800 at
+// 150% is 1200, capped to 533 CSS px). Shot at dpr 1 and @z150 only.
+const SHORT = () => [{name: '800xshort', w: 800, h: shortHeight, keepHeight: true}]
 const THEMES = ['light', 'dark']
 const LAYOUTS = ['blocks', 'blocks-big', 'horizontal', 'vertical']
 // the settings an import state changes, put back before it (the light and dark shots share one page, so the dark one would find them already changed)
@@ -110,6 +120,11 @@ const RTL = {
 }
 
 const STATES = [
+	// the short popup (SHORT): the frame, the search box, the options screen and the list scrolled to its end
+	{name: 'short', short: true, layouts: LAYOUTS, scaleLayouts: LAYOUTS, apply: {}},
+	{name: 'short-search', short: true, layouts: LAYOUTS, scaleLayouts: LAYOUTS, apply: {search: 'github'}},
+	{name: 'short-end', short: true, layouts: LAYOUTS, scaleLayouts: LAYOUTS, apply: {scrollEnd: true}},
+	{name: 'short-options', short: true, layouts: ['blocks'], scaleLayouts: ['blocks'], apply: {overlay: 'options'}},
 	{name: 'plain', layouts: LAYOUTS, scaleLayouts: LAYOUTS, apply: {}},
 	{name: 'search', layouts: LAYOUTS, scaleLayouts: ['blocks'], apply: {search: 'github'}},
 	{name: 'dup', layouts: LAYOUTS, scaleLayouts: ['blocks'], apply: {dup: true}},
@@ -1125,7 +1140,7 @@ async function newPage(size, scale = DPR1, seed = null, staleWorker = false, mac
 	page.on('pageerror', (e) => console.log('  pageerror:', e.message))
 	await page.setViewport({
 		width: Math.round(size.w / scale.zoom),
-		height: Math.round(size.h / scale.zoom),
+		height: Math.round(size.keepHeight ? size.h : size.h / scale.zoom),
 		deviceScaleFactor: scale.os * scale.zoom,
 	})
 	await page.emulateMediaFeatures([{name: 'prefers-reduced-motion', value: 'reduce'}])
@@ -1197,6 +1212,7 @@ function shootPopup(scale, sizes, layoutsOf) {
 		for (const state of STATES) {
 			if (scale.name && state.scales && !state.scales.includes(scale.name)) continue
 			if (state.widths && !state.widths.includes(size.name)) continue
+			if (!!state.short !== !!size.keepHeight) continue
 			if (state.chromeOnly && !chrome) continue
 			const names = []
 			for (const theme of state.themes || THEMES) for (const layout of layoutsOf(state)) names.push([theme, layout, `${state.name}-${layout}-${theme}-${size.name}${suffix}`])
@@ -1205,9 +1221,10 @@ function shootPopup(scale, sizes, layoutsOf) {
 			// a state that needs its notice from a fresh load (staleWorker) gets one page per shot
 			const groups = (state.staleWorker ? names.map((n) => [n]) : [names]).filter((g) => g.some(([, , n]) => want(n)))
 			for (const group of groups) tasks.push(async () => {
-				const page = await newPage(size, scale, null, !!state.staleWorker, !!state.mac, state.fake || null)
+				const fake = state.short ? {...(state.fake || {}), seed: {...(state.fake?.seed || {}), tabHeight: shortHeight}} : state.fake || null
+				const page = await newPage(size, scale, null, !!state.staleWorker, !!state.mac, fake)
 				try {
-					await page.goto(origin + '/popup.html', {waitUntil: 'load'})
+					await page.goto(origin + '/popup.html' + (state.short ? '?popup=true' : ''), {waitUntil: 'load'})
 					await page.waitForFunction(() => document.querySelector('.searchBoxInput') && document.querySelectorAll('.window').length >= 3, {timeout: 20000})
 					// warm-up: mounting every tab once resolves and caches every favicon tone,
 					// so the first shot is not raced by the async icon classification
@@ -1248,6 +1265,7 @@ function shootPopup(scale, sizes, layoutsOf) {
 }
 
 if (scaleMode !== 'only') shootPopup(DPR1, WIDTHS, (st) => st.layouts)
+if (scaleMode !== 'only') shootPopup(DPR1, SHORT(), (st) => st.layouts)
 
 // ---- the standalone pages (dpr 1, plus the scales a page lists) ----
 function shootPages(scale, sizes, defs) {
@@ -1293,6 +1311,7 @@ if (scaleMode !== 'none') {
 	for (const scale of SCALES) {
 		const sizes = scale.narrow ? [popup, narrow] : [popup]
 		shootPopup(scale, sizes, (st) => st.scaleLayouts)
+		if (scale.name === 'z150') shootPopup(scale, SHORT(), (st) => st.scaleLayouts)
 		shootPages(scale, sizes, PAGES.filter((p) => p.scales?.includes(scale.name)))
 	}
 }

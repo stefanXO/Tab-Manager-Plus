@@ -21,7 +21,7 @@ import * as browser from 'webextension-polyfill';
 import {ICommand, ITabManager, ITabManagerState, ISavedSession} from "@types";
 import {ManagerContext, ITabManagerActions, ISettings} from "../context";
 import {attachMasonry, Masonry} from "../masonry";
-import {sizePopup, popupScreen} from "@helpers/popup_size";
+import {sizePopup, popupScreen, hidesTopBar} from "@helpers/popup_size";
 import {restoreDisplays} from "../restoreDisplays";
 import {scheduleWorkerCheck, requiredWorkerVersion, staleWorkerText} from "../workerCheck";
 import {applyTheme, nextTheme} from "@helpers/theme";
@@ -645,6 +645,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			}
 		}
 
+		// a short popup (Popup Height under 300) has no header on the main
+		// screen; its options button sits at the end of the bottom bar
+		const shortPopup = !!window.inPopup && hidesTopBar(this.state.tabHeight) && onMainScreen(this.state);
+
 		return (
 			<ManagerContext.Provider value={this.actions}>
 			<div
@@ -656,7 +660,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 					" " +
 					(this.state.windowTitles ? "windowTitles" : "no-windowTitles") +
 					(this.state.supportLinks ? "" : " no-supportLinks") +
-					(this.noticeCount() ? " notices-showing" : "")
+					(this.noticeCount() ? " notices-showing" : "") +
+					(shortPopup ? " short-popup" : "")
 				}
 				style={this.noticeCount() ? {"--notice-count": this.noticeCount()} as React.CSSProperties : undefined}
 				onKeyDown={this.checkKey}
@@ -805,7 +810,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						openTabCount={this.openCounts.tabs}
 					/>
 				</div>}
-				<div className={"window top" + (window.inPopup ? " has-popout" : "")} ref={this.topHoverRef}>
+				{!shortPopup && <div className={"window top" + (window.inPopup ? " has-popout" : "")} ref={this.topHoverRef}>
 					{/* right to left: options, pop-out (in the popup only), theme, rate,
 					    donate (actions.css); the supportLinks setting hides only donate and rate */}
 					{this.state.supportLinks && <div
@@ -859,7 +864,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						value={this.state.topText}
 					/>
 					<input type="text" disabled={true} className="taburl" dir="auto" ref={this.topBoxUrlRef} placeholder={this.getTip()} value={this.state.bottomText} />
-				</div>
+				</div>}
 				{onMainScreen(this.state) && <div className={"window searchbox"}>
 					<table>
 						<tbody>
@@ -879,8 +884,17 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 										</table>
 									</div>
 								</td>
-								{/* --bar-count: the number of icons in this bar, 8 + the Save selected tabs one; update it when an icon is added or removed */}
-								<td className="two" style={{"--bar-count": this.state.sessionsFeature ? 9 : 8} as React.CSSProperties}>
+								{/* --bar-count: the number of icons in this bar, 8 + the Save selected tabs one + the options one of a short popup; update it when an icon is added or removed */}
+								<td className="two" style={{"--bar-count": 8 + (this.state.sessionsFeature ? 1 : 0) + (shortPopup ? 1 : 0)} as React.CSSProperties}>
+									{/* the header's options button, rightmost, while a short popup has no header */}
+									{shortPopup && <div
+										className="icon windowaction options"
+										role="button"
+										{...ACTION_BUTTON}
+										aria-label="Options"
+										{...actionHelp(this.optionsHelp(this.state.optionsActive))}
+										onClick={this.toggleOptions}
+									/>}
 									{/* each button's help shows in the hover card (actionHelp), with
 									    the key caps of a key that does the same (../actionHelp.ts) */}
 									<div

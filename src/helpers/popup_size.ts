@@ -26,10 +26,35 @@ const CHROME_POPUP_MAX_WIDTH = 800;
 // frame: a viewport under this is that pass, not the popup's size
 const MIN_VIEWPORT_WIDTH = 100;
 
+// The popup height setting's range: the options' number field, a settings
+// file (SETTING_RULES), the stored value and the pop-out window's first size.
+// 200 is about the header, the bottom bar and a row of tabs (#254); Chrome
+// shows an action popup at most 600 high.
+export const POPUP_MIN_HEIGHT = 200;
+export const POPUP_MAX_HEIGHT = 600;
+// Below this height the popup's list leaves the header out and shows the
+// options button at the end of the bottom bar instead: at 200 the header
+// took a quarter of the popup. The bottom bar stays: it holds the search box.
+export const SHORT_POPUP_HEIGHT = 300;
+export function hidesTopBar(height : number) : boolean {
+	return height > 0 && height < SHORT_POPUP_HEIGHT;
+}
+// before the settings are known the page keeps the 400 it always had
+const UNKNOWN_MIN_HEIGHT = 400;
+
 // the options' ranges (SETTING_RULES): older versions stored unclamped values
 export function clampPopupSize(width : number, height : number) : { width : number, height : number } {
 	const clamp = (n : number, min : number, max : number) => Math.min(Math.max(n, min), max);
-	return { width: clamp(width, 450, 800), height: clamp(height, 400, 600) };
+	return { width: clamp(width, 450, 800), height: clamp(height, POPUP_MIN_HEIGHT, POPUP_MAX_HEIGHT) };
+}
+
+// The page's min-height, which Chrome sizes the action popup by: a pixel more
+// than the height asked for (never past Chrome's 600), exactly the room where
+// Firefox's panel was capped to the screen, the old 400 while nothing is known
+export function pageMinHeight(height : number, capped : boolean) : number {
+	if (capped) return height;
+	if (!(height > 0)) return UNKNOWN_MIN_HEIGHT;
+	return Math.min(height + 1, POPUP_MAX_HEIGHT);
 }
 
 // The width of the frame's fixed parts in Chrome's action popup (--popup-width,
@@ -100,19 +125,13 @@ function apply() {
 		// the page's own scrollbars go (css/layout/frame.css)
 		document.documentElement.classList.add("action-popup");
 	}
-	let minHeight = parseInt(body.height) || 0;
-	if (capped) {
-		// a min-height past the screen would undo the cap
-		minHeight = height;
-	} else if (minHeight < 300) {
-		minHeight = 400;
-	} else {
-		minHeight++;
-		if (minHeight > 600) minHeight = 600;
-	}
+	// a min-height past the screen would undo the Firefox cap
+	const minHeight = pageMinHeight(capped ? height : parseInt(body.height) || 0, capped);
 	body.minHeight = minHeight + "px";
-	// the stylesheet's 400px minimum of the page (css/layout/frame.css) too
-	document.documentElement.style.minHeight = capped ? minHeight + "px" : "";
+	// the stylesheet's 400px minimum of the page (css/layout/frame.css) too,
+	// where the cap or a shorter setting (down to 200, #254) asks for less
+	const below = capped || minHeight < UNKNOWN_MIN_HEIGHT;
+	document.documentElement.style.minHeight = below ? minHeight + "px" : "";
 }
 
 // space from the popup's top-left corner to the bottom-right of the screen, in
