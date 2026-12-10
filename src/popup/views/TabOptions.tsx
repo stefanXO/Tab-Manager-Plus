@@ -207,7 +207,7 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 				</OptionsBox>
 				<OptionsBox title="Popup size" help={this.help("popupSize")}>
 					<div className="option-description">
-						You can resize the popup here up to a maximum size of 800x600. This limitation is a browser limitation, and we cannot display a bigger popup due to
+						You can resize the popup here, from 450x200 up to a maximum size of 800x600. This limitation is a browser limitation, and we cannot display a bigger popup due to
 						this. If you want to have a better overview, instead you can right click on the Tab Manager Plus icon, and `open in own tab`. This will open the Tab
 						Manager in a new tab. `Open in own window` (or the pop-out button at the top of the popup) opens it in a small window of its own, which you
 						can resize and keep next to your browser. The first time it opens at the size set here; after that it remembers its own size and place.
