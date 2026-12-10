@@ -42,6 +42,8 @@ export const send = "send";
 // storage keys
 export const windowHashes = "windowHashes";
 export const windowOrphaned = "windowOrphaned";
+// per named or colored window: short tab hashes and its place (helpers/windows.ts WindowSketch)
+export const windowSketches = "windowSketches";
 export const windowLastActive = "windowLastActive";
 export const windowColors = "windowColors";
 export const windowNames = "windowNames";

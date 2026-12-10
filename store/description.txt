@@ -74,7 +74,7 @@ Keyboard
 
 Windows
 - Windows get automatic names from their sites, spelled right (GitHub, Stack Overflow, Gmail, Google Docs), instead of names like "Facebook, facebook & 5 more"
-- Window names and colors survive a browser restart, even if the window's tabs changed. Names and colors of windows closed over a day ago are cleaned up, so a new window can't inherit them (#103, #244)
+- Window names and colors survive a browser restart, even if the window's tabs changed. Names and colors of windows closed over a week ago are cleaned up, so a new window can't inherit them (#103, #244)
 - The window order no longer resets on its own, and the current window is always listed first and marked, also in a popup window
 - Clicking the icon while Tab Manager Plus is open in a tab takes you to that tab
 - The "switch to previous tab" shortcut works again (#37, #108, #238)

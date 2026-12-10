@@ -76,10 +76,91 @@ const BLANK_PAGES = new Set([
 	"about:home", "about:blank", "about:privatebrowsing",
 ]);
 
+// What a window looks like when its tabs are no longer exactly the stored
+// ones: a short hash per tab address (new tab and blank pages left out, they
+// say nothing), sorted, and where the window stood. Kept per named or colored
+// window next to its fingerprint. After a restart a window can come back with
+// a tab more or less (a page that redirected, a tab closed while the browser
+// shut down, an extra empty tab); the fingerprint then no longer matches and
+// the name would wait forever. matchOrphans compares sketches for those.
+export interface WindowSketch {
+	t : string[];
+	// left, top, width, height
+	b? : number[];
+}
+
+// more tabs than this say nothing new about which window it is
+const SKETCH_MAX_TABS = 400;
+
+export function windowSketch(window : browser.Windows.Window) : WindowSketch {
+	const t : string[] = [];
+	for (const tab of window.tabs || []) {
+		const url = tab.url || tab.pendingUrl || "";
+		if (!url || BLANK_PAGES.has(url)) continue;
+		t.push((stringHashcode(url) >>> 0).toString(36));
+	}
+	t.sort();
+	const sketch : WindowSketch = { t: t.slice(0, SKETCH_MAX_TABS) };
+	const b = [window.left, window.top, window.width, window.height];
+	if (b.every((n) => typeof n === "number")) sketch.b = b as number[];
+	return sketch;
+}
+
+// Shared tabs over all tabs of both windows (0 to 1), a tab open twice counted
+// twice. Both lists sorted, as windowSketch stores them.
+export function overlapScore(a : string[], b : string[]) : number {
+	if (a.length === 0 || b.length === 0) return 0;
+	let i = 0, j = 0, shared = 0;
+	while (i < a.length && j < b.length) {
+		if (a[i] === b[j]) { shared++; i++; j++; }
+		else if (a[i] < b[j]) i++;
+		else j++;
+	}
+	return shared / (a.length + b.length - shared);
+}
+
+// 1 for a window in the same place with the same size, down to 0 for one far
+// off; 0 when either is unknown. Only ever breaks a tie between windows whose
+// tabs fit about equally well.
+export function boundsScore(a : number[] | undefined, b : number[] | undefined) : number {
+	if (!a || !b) return 0;
+	let off = 0;
+	for (let i = 0; i < 4; i++) off += Math.abs(a[i] - b[i]);
+	if (off <= 16) return 1;
+	return off >= 800 ? 0 : 1 - off / 800;
+}
+
+// How much of two windows' tabs must be shared for a name to go across,
+// by how long the name has been waiting (ms). Strict at first: while the
+// browser is still bringing windows back, a half filled window can look like
+// the wrong one, and the right one may not be there yet. Then the bar drops
+// to about half, so a window that really changed still gets its name.
+export function overlapBar(waited : number) : number {
+	if (waited < 20 * 1000) return 0.9;
+	if (waited < 60 * 1000) return 0.75;
+	if (waited < 180 * 1000) return 0.6;
+	return 0.5;
+}
+// when the bar drops, for the retries after a browser start
+export const OVERLAP_STEPS = [20 * 1000, 60 * 1000, 180 * 1000];
+
+// A name still waiting after a pass at `now`: when to look again (ms from
+// now), a moment after the bar next drops for an entry waiting since
+// `since`. undefined once the bar is at its lowest: from then on only a
+// change to the windows or tabs can help, and those run their own passes.
+export function nextOverlapRetry(since : number, now : number) : number | undefined {
+	for (const step of OVERLAP_STEPS) {
+		if (now - since < step) return since + step - now + 500;
+	}
+	return undefined;
+}
+
 export interface LivePrint {
 	id : number;
 	print : string;
 	legacy : number;
+	// absent in callers that only match exactly
+	sketch? : WindowSketch;
 	// no tab has a url yet (a window that is still opening): nothing to
 	// recognize it by
 	empty : boolean;
@@ -96,6 +177,7 @@ export async function livePrints(window : browser.Windows.Window) : Promise<Live
 		id: window.id,
 		print: await windowFingerprint(window),
 		legacy: hashcode(window),
+		sketch: windowSketch(window),
 		empty: !urls.some((url) => !!url),
 		blank: urls.every((url) => !url || BLANK_PAGES.has(url)),
 		incognito: !!window.incognito,
@@ -130,7 +212,21 @@ function groupBy<K, V>(items : Iterable<V>, key : (item : V) => K) : Map<K, V[]>
 // back. One opened later (Ctrl+N) is a new window, not a restored one.
 // Entries an older version stored carry the old hash; they match the same
 // way on the old hash, after the fingerprints, among the windows still free.
-export function matchOrphans(live : LivePrint[], stored : Map<number, StoredPrint>, orphans : Set<number>, startWindows : Set<number> = new Set()) : Map<number, number> {
+//
+// Last, with `loose`: entries and windows still without a partner are paired
+// by how many tabs they share (overlapScore of their sketches). Every pair at
+// or above the entry's bar (loose.bar, see overlapBar) is a candidate; the
+// best pairs are taken first, so a window goes to the entry it fits best, not
+// to the first one that would accept it. Between pairs that fit about equally
+// well, the window in the same place with the same size wins, then the one
+// with the closer tab count, then the creation order as above. A window that
+// shows only new tab pages has no tabs to compare and is never taken here.
+export interface LooseMatch {
+	sketches : Map<number, WindowSketch>;
+	bar : (orphanId : number) => number;
+}
+
+export function matchOrphans(live : LivePrint[], stored : Map<number, StoredPrint>, orphans : Set<number>, startWindows : Set<number> = new Set(), loose? : LooseMatch) : Map<number, number> {
 	const pairs = new Map<number, number>();
 	const taken = new Set<number>();
 	const windows = live.filter((w) => !w.empty && !w.incognito).sort((a, b) => a.id - b.id);
@@ -149,6 +245,30 @@ export function matchOrphans(live : LivePrint[], stored : Map<number, StoredPrin
 	};
 	pass((v) => typeof v === "string", (w) => w.print);
 	pass((v) => typeof v === "number", (w) => w.legacy);
+
+	if (loose) {
+		const candidates : { id : number, windowId : number, rank : number }[] = [];
+		// entries without a stored print are still entries: only names and colors decide what an orphan is
+		for (const id of [...orphans].sort((a, b) => Math.abs(a) - Math.abs(b))) {
+			const sketch = loose.sketches.get(id);
+			if (pairs.has(id) || !sketch || sketch.t.length === 0) continue;
+			const bar = loose.bar(id);
+			for (const w of windows) {
+				if (taken.has(w.id) || w.blank || !w.sketch || w.sketch.t.length === 0) continue;
+				const score = overlapScore(sketch.t, w.sketch.t);
+				if (score < bar) continue;
+				const counts = 1 - Math.abs(sketch.t.length - w.sketch.t.length) / Math.max(sketch.t.length, w.sketch.t.length);
+				candidates.push({ id, windowId: w.id, rank: score + 0.05 * boundsScore(sketch.b, w.sketch.b) + 0.02 * counts });
+			}
+		}
+		// stable sort: equal ranks stay in entry order, then window order
+		candidates.sort((a, b) => b.rank - a.rank);
+		for (const c of candidates) {
+			if (pairs.has(c.id) || taken.has(c.windowId)) continue;
+			pairs.set(c.id, c.windowId);
+			taken.add(c.windowId);
+		}
+	}
 	return pairs;
 }
 
@@ -180,6 +300,9 @@ export interface WindowStore {
 	hashes : Map<number, StoredPrint>;
 	// orphan id -> when it was first seen without a window
 	orphaned : Map<number, number>;
+	// what the window looked like (matchOrphans, loose pass); absent in
+	// stores from before 7.1.0, filled as the windows are seen
+	sketches? : Map<number, WindowSketch>;
 }
 
 export type StoreKey = keyof WindowStore;
@@ -214,9 +337,19 @@ export interface Reconciled {
 // fingerprint is looked at. The stored entry it came from (same name, or same
 // color when it has no name) is used up, so it cannot go to a second window
 // or wait until it ages out. A window the store already knows keeps what the
-// store says.
-export function reconcile(store : WindowStore, live : LivePrint[], now : number, removeOld : boolean, maxAge : number, startWindows : Set<number> = new Set(), tagged : Map<number, WindowTag> = new Map()) : Reconciled {
+// store says. `restoreStart` is when the browser started (0: unknown): an
+// entry counts as waiting since then, or since it lost its window if that
+// was later, which sets how alike a window must be to take it (overlapBar).
+export function reconcile(store : WindowStore, live : LivePrint[], now : number, removeOld : boolean, maxAge : number, startWindows : Set<number> = new Set(), tagged : Map<number, WindowTag> = new Map(), restoreStart = 0) : Reconciled {
 	const { names, colors, hashes, orphaned } = store;
+	const sketches = store.sketches || (store.sketches = new Map<number, WindowSketch>());
+	const sketchOf = new Map(live.map((w) => [w.id, w.sketch]));
+	const setSketch = function (windowId : number) {
+		const sketch = sketchOf.get(windowId);
+		if (sketch) sketches.set(windowId, sketch);
+		else sketches.delete(windowId);
+		changed.add("sketches");
+	};
 	const changed = new Set<StoreKey>();
 	const refresh : number[] = [];
 	const liveIds = new Set(live.map((w) => w.id));
@@ -235,6 +368,7 @@ export function reconcile(store : WindowStore, live : LivePrint[], now : number,
 			if (names.delete(id)) changed.add("names");
 			if (colors.delete(id)) changed.add("colors");
 			if (hashes.delete(id)) changed.add("hashes");
+			if (sketches.delete(id)) changed.add("sketches");
 		}
 		if (tag.name) {
 			names.set(w.id, tag.name);
@@ -246,6 +380,7 @@ export function reconcile(store : WindowStore, live : LivePrint[], now : number,
 		}
 		hashes.set(w.id, w.print);
 		changed.add("hashes");
+		setSketch(w.id);
 		refresh.push(w.id);
 	}
 
@@ -258,7 +393,12 @@ export function reconcile(store : WindowStore, live : LivePrint[], now : number,
 		// a window that already has a name or color must not adopt a stale one
 		const free = live.filter((w) => !names.has(w.id) && !colors.has(w.id));
 		const prints = new Map(live.map((w) => [w.id, w.print]));
-		for (const [id, windowId] of matchOrphans(free, hashes, orphans, startWindows)) {
+		const loose : LooseMatch = {
+			sketches,
+			// an entry not stamped yet lost its window just now
+			bar: (id) => overlapBar(now - Math.max(orphaned.has(id) ? orphaned.get(id) : now, restoreStart)),
+		};
+		for (const [id, windowId] of matchOrphans(free, hashes, orphans, startWindows, loose)) {
 			refresh.push(windowId);
 			if (names.has(id)) {
 				names.set(windowId, names.get(id));
@@ -273,6 +413,8 @@ export function reconcile(store : WindowStore, live : LivePrint[], now : number,
 			hashes.set(windowId, prints.get(windowId));
 			hashes.delete(id);
 			changed.add("hashes");
+			sketches.delete(id);
+			setSketch(windowId);
 			orphans.delete(id);
 		}
 	}
@@ -283,6 +425,13 @@ export function reconcile(store : WindowStore, live : LivePrint[], now : number,
 		if (typeof hashes.get(w.id) !== "number") continue;
 		hashes.set(w.id, w.print);
 		changed.add("hashes");
+	}
+
+	// a named or colored window the store has no sketch of yet (named before
+	// 7.1.0) gets one, so it can be recognized after the next restart
+	for (const w of live) {
+		if (!w.sketch || sketches.has(w.id) || (!names.has(w.id) && !colors.has(w.id))) continue;
+		setSketch(w.id);
 	}
 
 	// remember when each still unmatched entry was first seen without a
@@ -306,6 +455,7 @@ export function reconcile(store : WindowStore, live : LivePrint[], now : number,
 			if (names.delete(id)) changed.add("names");
 			if (colors.delete(id)) changed.add("colors");
 			if (hashes.delete(id)) changed.add("hashes");
+			if (sketches.delete(id)) changed.add("sketches");
 			orphaned.delete(id);
 			changed.add("orphaned");
 			orphans.delete(id);
@@ -315,6 +465,12 @@ export function reconcile(store : WindowStore, live : LivePrint[], now : number,
 			if (!liveIds.has(id) && !names.has(id) && !colors.has(id)) {
 				hashes.delete(id);
 				changed.add("hashes");
+			}
+		}
+		for (const id of [...sketches.keys()]) {
+			if (!names.has(id) && !colors.has(id)) {
+				sketches.delete(id);
+				changed.add("sketches");
 			}
 		}
 	}

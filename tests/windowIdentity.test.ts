@@ -239,7 +239,9 @@ describe("reconcile (one cleanUp pass)", () => {
 		assert.deepEqual([...s.hashes], [[11, await windowFingerprint(work)]]);
 		assert.deepEqual(r.refresh, [11]);
 		assert.equal(r.restartOrphans, false);
-		assert.deepEqual([...r.changed].sort(), ["colors", "hashes", "names"]);
+		// the sketch (what the window looks like, for the loose match) moves along
+		assert.deepEqual([...r.changed].sort(), ["colors", "hashes", "names", "sketches"]);
+		assert.deepEqual([...s.sketches.keys()], [11]);
 	});
 
 	test("a window that has a name keeps it and does not adopt a stale one", async () => {
@@ -296,7 +298,9 @@ describe("reconcile (one cleanUp pass)", () => {
 	test("a pass with nothing to do changes nothing", async () => {
 		const w = win(11, "https://mail.example");
 		const s = store({ names: new Map([[11, "Work"]]), hashes: new Map<number, StoredPrint>([[11, await windowFingerprint(w)]]) });
-		assert.equal(reconcile(s, await live(w), 1000, true, DAY).changed.size, 0);
+		// a store from before 7.1.0 has no sketch of the window yet: the first pass adds it, nothing else
+		assert.deepEqual([...reconcile(s, await live(w), 1000, true, DAY).changed], ["sketches"]);
+		assert.equal(reconcile(s, await live(w), 2000, true, DAY).changed.size, 0);
 	});
 });
 

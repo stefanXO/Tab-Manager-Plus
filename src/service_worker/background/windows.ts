@@ -1,12 +1,12 @@
 ﻿"use strict";
 
 import {cleanupDebounce} from "@background/tracking";
-import {getLocalStorage, getLocalStorageMap, setLocalStorage, setLocalStorageMap, serialized} from "@helpers/storage";
+import {getLocalStorage, getLocalStorageMap, setLocalStorage, setLocalStorageMap, setLocalStorageMaps, serialized} from "@helpers/storage";
 import {restorePlan, knownDisplayList, windowsToMinimize, chooseRestoreDisplays, displayList} from "@helpers/geometry";
 import {maximizeOnDisplay, WindowApi} from "@helpers/restoreMaximize";
 import {RestoreTrace, appendRestoreLog, buildRestoreDiagnostic, RestoreDiagnostic, savedBox, windowBox} from "@helpers/restoreDiagnostic";
-import {windowFingerprint} from "@helpers/windows";
-import type {StoredPrint} from "@helpers/windows";
+import {windowFingerprint, windowSketch} from "@helpers/windows";
+import type {StoredPrint, WindowSketch} from "@helpers/windows";
 import {firefoxCanOpen} from "@helpers/aboutPages";
 import {setWindowColor, setWindowName} from "@background/actions";
 import {holdWindow, releaseWindow} from "@background/limitHold";
@@ -439,6 +439,9 @@ export async function checkWindow(windowId : number) {
 		const hashes: Map<number, StoredPrint> = await getLocalStorageMap<number, StoredPrint>(S.windowHashes);
 		if (hashes.get(windowId) === newHash) return;
 		hashes.set(windowId, newHash);
-		await setLocalStorageMap(S.windowHashes, hashes);
+		// the tabs changed: so did what the window looks like (loose match after a restart)
+		const sketches: Map<number, WindowSketch> = await getLocalStorageMap<number, WindowSketch>(S.windowSketches);
+		sketches.set(windowId, windowSketch(window));
+		await setLocalStorageMaps([[S.windowHashes, hashes], [S.windowSketches, sketches]]);
 	});
 }

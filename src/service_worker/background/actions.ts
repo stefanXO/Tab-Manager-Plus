@@ -3,10 +3,10 @@
 import { globalTabsActive, tabsActiveLoaded, persistTabsActive } from '@context'
 import * as S from "@strings";
 import { focusOnWindow, focusOnWindowDelayed, createWindowWithTabs, createWindowWithSessionTabs, restoreDiagnostic } from '@background/windows';
-import { windowFingerprint } from "@helpers/windows";
-import type { StoredPrint } from "@helpers/windows";
+import { windowFingerprint, windowSketch } from "@helpers/windows";
+import type { StoredPrint, WindowSketch } from "@helpers/windows";
 import { workerVersion } from "@helpers/workerVersion";
-import { getLocalStorageMap, setLocalStorageMap, serialized } from "@helpers/storage";
+import { getLocalStorageMap, setLocalStorageMap, setLocalStorageMaps, serialized } from "@helpers/storage";
 import { setupPopup, openPopout, popoutBeingOpened } from "@ui/open";
 import { updateTabCount, discardTabs, moveTabsToWindow, closeTabs, focusOnTabAndWindow, focusOnTabAndWindowDelayed, openSavedTabs } from "@background/tabs";
 import { isPopoutUrl } from "@helpers/popout";
@@ -201,10 +201,15 @@ export function notifyRefresh(windowIds : number[]) {
 	}).catch(function () {});
 }
 
+// what the window is recognized by after a restart: its fingerprint and its
+// sketch, kept only while it has a name or color (a window that lost both
+// keeps a stale pair until the hourly cleanup, as before)
 async function updateWindowHash(windowId : number) {
 	const window = await browser.windows.get(windowId, {populate: true});
 	const hash = await windowFingerprint(window);
 	const hashes : Map<number, StoredPrint> = await getLocalStorageMap<number, StoredPrint>(S.windowHashes);
+	const sketches : Map<number, WindowSketch> = await getLocalStorageMap<number, WindowSketch>(S.windowSketches);
 	hashes.set(windowId, hash);
-	await setLocalStorageMap(S.windowHashes, hashes);
+	sketches.set(windowId, windowSketch(window));
+	await setLocalStorageMaps([[S.windowHashes, hashes], [S.windowSketches, sketches]]);
 }
