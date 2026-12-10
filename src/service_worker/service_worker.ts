@@ -6,6 +6,7 @@ import * as _w from '@background/windows';
 import * as _t from '@background/tabs';
 import { cleanupDebounce, cleanUp, forgetWindowIds, MATCH_RETRY_ALARM } from '@background/tracking';
 import { setupWindowValueListeners } from '@background/windowValues';
+import { opensUpdatePage } from "@helpers/updatePage";
 
 import * as _c from '@ui/context_menus';
 import * as _o from '@ui/open';
@@ -42,8 +43,9 @@ browser.alarms.onAlarm.addListener(async function (alarm) {
 
 browser.runtime.onInstalled.addListener(async function (details) {
 	console.log(" ON INSTALLED");
-	// 7.0 is a big change from the 5.x.y and 6.x.y that people run: show them once
-	if (details.reason === "update" && /^[56]\.\d+\.\d+$/.test(details.previousVersion || "")) {
+	// a release with new features (the first or second version number went
+	// up, not a patch release): show what is new, once
+	if (opensUpdatePage(details.reason, details.previousVersion, browser.runtime.getManifest().version)) {
 		browser.tabs.create({ url: "changelog.html?update" }).catch(function (e) { console.error(e); });
 	}
 	// context menus persist in the browser, they only need creating here
