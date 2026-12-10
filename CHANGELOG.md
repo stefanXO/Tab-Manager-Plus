@@ -1,4 +1,4 @@
-7.1.0
+7.1.0 (2026-12-10)
 =====
 Your Tabs In Their Own Window
 ![The pop-out button moves Tab Manager Plus out of the browser into a window of its own: drag it aside, make it larger, and it stays open while you click tabs](features/7.1.0/popout.webm)
