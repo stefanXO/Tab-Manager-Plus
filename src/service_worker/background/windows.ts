@@ -5,7 +5,7 @@ import {getLocalStorage, getLocalStorageMap, setLocalStorage, setLocalStorageMap
 import {restorePlan, knownDisplayList, windowsToMinimize, chooseRestoreDisplays, displayList} from "@helpers/geometry";
 import {maximizeOnDisplay, WindowApi} from "@helpers/restoreMaximize";
 import {RestoreTrace, appendRestoreLog, buildRestoreDiagnostic, RestoreDiagnostic, savedBox, windowBox} from "@helpers/restoreDiagnostic";
-import {windowFingerprint, windowSketch} from "@helpers/windows";
+import {windowFingerprint, windowSketch, sameSketch} from "@helpers/windows";
 import type {StoredPrint, WindowSketch} from "@helpers/windows";
 import {firefoxCanOpen} from "@helpers/aboutPages";
 import {setWindowColor, setWindowName} from "@background/actions";
@@ -437,11 +437,15 @@ export async function checkWindow(windowId : number) {
 		}
 		const newHash = await windowFingerprint(window);
 		const hashes: Map<number, StoredPrint> = await getLocalStorageMap<number, StoredPrint>(S.windowHashes);
-		if (hashes.get(windowId) === newHash) return;
-		hashes.set(windowId, newHash);
-		// the tabs changed: so did what the window looks like (loose match after a restart)
+		// what the window looks like (loose match after a restart) changes with
+		// its tabs, and its place may have changed with no tab event at all:
+		// there is no event for a moved window in Firefox, so the place is
+		// brought up to date here, on any tab event, and by every cleanUp pass
 		const sketches: Map<number, WindowSketch> = await getLocalStorageMap<number, WindowSketch>(S.windowSketches);
-		sketches.set(windowId, windowSketch(window));
+		const sketch = windowSketch(window);
+		if (hashes.get(windowId) === newHash && sameSketch(sketches.get(windowId), sketch)) return;
+		hashes.set(windowId, newHash);
+		sketches.set(windowId, sketch);
 		await setLocalStorageMaps([[S.windowHashes, hashes], [S.windowSketches, sketches]]);
 	});
 }

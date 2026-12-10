@@ -119,6 +119,10 @@ export function overlapScore(a : string[], b : string[]) : number {
 	return shared / (a.length + b.length - shared);
 }
 
+export function sameSketch(a : WindowSketch | undefined, b : WindowSketch | undefined) : boolean {
+	return !!a && !!b && JSON.stringify([a.t, a.b || null]) === JSON.stringify([b.t, b.b || null]);
+}
+
 // 1 for a window in the same place with the same size, down to 0 for one far
 // off; 0 when either is unknown. Only ever breaks a tie between windows whose
 // tabs fit about equally well.
@@ -219,8 +223,17 @@ function groupBy<K, V>(items : Iterable<V>, key : (item : V) => K) : Map<K, V[]>
 // best pairs are taken first, so a window goes to the entry it fits best, not
 // to the first one that would accept it. Between pairs that fit about equally
 // well, the window in the same place with the same size wins, then the one
-// with the closer tab count, then the creation order as above. A window that
+// with the closer tab count, then the creation order as above. "About
+// equally" is a number on purpose, not only an exact tie: the same place is
+// worth 0.05 of overlap (PLACE_BONUS) and the same tab count 0.02
+// (COUNT_BONUS), so a window in the old place beats one that shares up to 5%
+// more tabs, and never one that fits clearly better. Two restored windows
+// rarely share exactly the same fraction, so an exact tie alone would leave
+// the place unused. A window that
 // shows only new tab pages has no tabs to compare and is never taken here.
+const PLACE_BONUS = 0.05;
+const COUNT_BONUS = 0.02;
+
 export interface LooseMatch {
 	sketches : Map<number, WindowSketch>;
 	bar : (orphanId : number) => number;
@@ -258,7 +271,7 @@ export function matchOrphans(live : LivePrint[], stored : Map<number, StoredPrin
 				const score = overlapScore(sketch.t, w.sketch.t);
 				if (score < bar) continue;
 				const counts = 1 - Math.abs(sketch.t.length - w.sketch.t.length) / Math.max(sketch.t.length, w.sketch.t.length);
-				candidates.push({ id, windowId: w.id, rank: score + 0.05 * boundsScore(sketch.b, w.sketch.b) + 0.02 * counts });
+				candidates.push({ id, windowId: w.id, rank: score + PLACE_BONUS * boundsScore(sketch.b, w.sketch.b) + COUNT_BONUS * counts });
 			}
 		}
 		// stable sort: equal ranks stay in entry order, then window order
@@ -432,10 +445,13 @@ export function reconcile(store : WindowStore, live : LivePrint[], now : number,
 		changed.add("hashes");
 	}
 
-	// a named or colored window the store has no sketch of yet (named before
-	// 7.1.0) gets one, so it can be recognized after the next restart
+	// a named or colored window gets its sketch as it is now: one the store
+	// has none of yet (named before 7.1.0), and one that was moved or resized
+	// since (no tab changed, so nothing else wrote it), so the place it is
+	// recognized by after the next restart is where it last stood
 	for (const w of live) {
-		if (!w.sketch || sketches.has(w.id) || (!names.has(w.id) && !colors.has(w.id))) continue;
+		if (!w.sketch || (!names.has(w.id) && !colors.has(w.id))) continue;
+		if (sameSketch(sketches.get(w.id), w.sketch)) continue;
 		setSketch(w.id);
 	}
 

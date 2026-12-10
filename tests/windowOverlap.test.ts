@@ -101,6 +101,19 @@ describe("matchOrphans, loose pass", () => {
 		assert.deepEqual([...matchOrphans(live, stored, new Set([-1]), new Set(), loose([[-1, sketch(["a", "b"], [900, 100, 1000, 700])]]))], [[-1, 12]]);
 	});
 
+	test("the same place is worth 5% of the tabs: it beats a window that shares a little more", async () => {
+		// 12 shares 16 of 25 tabs (0.64) and stands somewhere else, 11 shares 15 of 25 (0.60) in the old place
+		const base = Array.from({ length: 20 }, (_, i) => "t" + i);
+		const live = await prints(
+			win(11, [...base.slice(0, 15), "x1", "x2", "x3", "x4", "x5"], [900, 100, 1000, 700]),
+			win(12, [...base.slice(0, 16), "y1", "y2", "y3", "y4", "y5"], [0, 0, 800, 600]));
+		const stored = new Map<number, StoredPrint>([[-1, "x"]]);
+		const entry = sketch(base, [900, 100, 1000, 700]);
+		assert.equal(overlapScore(entry.t, live[0].sketch.t), 15 / 25);
+		assert.equal(overlapScore(entry.t, live[1].sketch.t), 16 / 25);
+		assert.deepEqual([...matchOrphans(live, stored, new Set([-1]), new Set(), loose([[-1, entry]]))], [[-1, 11]]);
+	});
+
 	test("the place does not beat a clearly better fit", async () => {
 		const live = await prints(win(11, ["a", "b"], [900, 100, 1000, 700]), win(12, ["a", "b", "c", "d"], [0, 0, 800, 600]));
 		const stored = new Map<number, StoredPrint>([[-1, "x"]]);
@@ -217,6 +230,20 @@ describe("reconcile: the waiting queue", () => {
 		assert.equal(store.names.size, 0);
 		assert.equal(store.sketches.size, 0);
 		assert.equal(store.hashes.size, 0);
+	});
+
+	test("a named window that was moved gets its new place stored, with no tab changed", async () => {
+		const before = win(11, ["a", "b"], [0, 0, 800, 600]);
+		const moved = win(11, ["a", "b"], [1200, 50, 800, 600]);
+		const store : WindowStore = { names: new Map([[11, "Work"]]), colors: new Map(), hashes: new Map<number, StoredPrint>([[11, await windowFingerprint(before)]]), orphaned: new Map(), sketches: new Map([[11, windowSketch(before)]]) };
+		assert.equal(reconcile(store, [await livePrints(before)], START, false, 7 * DAY).changed.size, 0);
+		const r = reconcile(store, [await livePrints(moved)], START + 1000, false, 7 * DAY);
+		assert.deepEqual(store.sketches.get(11).b, [1200, 50, 800, 600]);
+		assert.deepEqual([...r.changed], ["sketches"]);
+		// an unnamed window's place is nobody's business
+		const plain = win(12, ["c"], [5, 5, 500, 500]);
+		reconcile(store, [await livePrints(moved), await livePrints(plain)], START + 2000, false, 7 * DAY);
+		assert.equal(store.sketches.has(12), false);
 	});
 
 	test("a named window the store has no sketch of gets one", async () => {
