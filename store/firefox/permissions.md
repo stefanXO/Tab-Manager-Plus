@@ -11,7 +11,7 @@ Facts match `../privacy.md`. No host permissions, no remote code, no data collec
 | `storage` | Saves settings, window names and colors in the browser. |
 | `unlimitedStorage` | Saved windows hold the title and address of every tab; many of them exceed the 10 MB `storage.local` quota. |
 | `sessions` (optional) | Not asked for at install or update. Offered by a button in the box where a window is named ("Keep names and colors exactly after a restart"). Once allowed, a window's name and color are also written into the window itself (`sessions.setWindowValue`), so a window Firefox restores gets exactly its own back. Nothing else of the API is used: recently closed tabs and windows are never read. |
-| `alarms` | Hourly cleanup that forgets names and colors of windows closed more than a day ago. The background script is event-driven and does not stay alive. |
+| `alarms` | Hourly cleanup that forgets names and colors of windows closed more than a week ago. The background script is event-driven and does not stay alive. |
 
 Other manifest parts: `sidebar_action` (the Firefox sidebar panel, `popup.html?panel=true`),
 background `scripts` (no service worker), gecko id `{45f2dc53-96cd-4c41-91f6-f4a73a8fb2b0}`,

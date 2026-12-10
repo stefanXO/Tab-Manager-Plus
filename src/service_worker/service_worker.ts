@@ -4,7 +4,7 @@ import { getLocalStorage, setLocalStorage, serialized } from "@helpers/storage";
 import * as _a from "@background/actions";
 import * as _w from '@background/windows';
 import * as _t from '@background/tabs';
-import { cleanupDebounce, cleanUp, forgetWindowIds } from '@background/tracking';
+import { cleanupDebounce, cleanUp, forgetWindowIds, MATCH_RETRY_ALARM } from '@background/tracking';
 import { setupWindowValueListeners } from '@background/windowValues';
 
 import * as _c from '@ui/context_menus';
@@ -28,12 +28,13 @@ setupWindowValueListeners();
 // A suspended worker discards its timers, which is why the old
 // setTimeout/setInterval based cleanup never ran; alarms survive suspension.
 // The hourly pass only drops entries that have been without a window for over
-// a day, so an alarm that fires right at browser start, before the session is
-// restored, cannot take anything the restore is about to re-attach.
+// a week, so an alarm that fires right at browser start, before the session is
+// restored, cannot take anything the restore is about to re-attach. The retry
+// alarm is a plain pass for names still waiting after a browser start.
 browser.alarms.onAlarm.addListener(async function (alarm) {
-	if (alarm.name !== CLEANUP_ALARM) return;
+	if (alarm.name !== CLEANUP_ALARM && alarm.name !== MATCH_RETRY_ALARM) return;
 	try {
-		await cleanUp(true);
+		await cleanUp(alarm.name === CLEANUP_ALARM);
 	} catch (e) {
 		console.error(e);
 	}

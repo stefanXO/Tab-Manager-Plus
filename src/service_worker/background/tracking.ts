@@ -1,7 +1,7 @@
 "use strict";
 
 import {livePrints, reconcile, forgetIds, restoreAfterPass, restoreStartWindows, prefacesAfterMatch} from "@helpers/windows"
-import type {RestoreState, StoredPrint, StoreKey, WindowStore} from "@helpers/windows"
+import type {RestoreState, StoredPrint, StoreKey, WindowStore, WindowSketch} from "@helpers/windows"
 import {notifyRefresh} from "@background/actions";
 import {canUseWindowValues, readWindowTags, writeWindowTags} from "@background/windowValues";
 import {debounce, throttle} from "@helpers/utils";
@@ -12,10 +12,14 @@ import * as browser from 'webextension-polyfill';
 export const cleanupDebounce = debounce(cleanUp, 500);
 
 // A name or color whose window has been gone this long is dropped for good.
-// Shorter and a window reopened from the history would lose its name; the
-// browser restart case is unaffected, restored windows get their entries back
-// through the fingerprint match below, usually at the first pass.
-const ORPHAN_MAX_AGE = 24 * 60 * 60 * 1000;
+// A week: a window that comes back days later (reopened from the history, or
+// restored with other tabs than it was closed with) still finds its name
+// waiting, see the loose match in helpers/windows.ts. The time only counts
+// while the browser runs the hourly cleanup.
+const ORPHAN_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
+
+// looks again when the bar of the loose match drops (nextOverlapRetry)
+export const MATCH_RETRY_ALARM = "window_match_retry";
 
 // Window ids are small numbers that start over with every browser session, so
 // after a restart a stored id says nothing about which window it belonged to:
@@ -40,8 +44,8 @@ export async function forgetWindowIds() {
 	});
 }
 
-const STORE_KEYS = [S.windowNames, S.windowColors, S.windowHashes, S.windowOrphaned];
-const STORE_FIELDS : StoreKey[] = ["names", "colors", "hashes", "orphaned"];
+const STORE_KEYS = [S.windowNames, S.windowColors, S.windowHashes, S.windowOrphaned, S.windowSketches];
+const STORE_FIELDS : StoreKey[] = ["names", "colors", "hashes", "orphaned", "sketches"];
 
 // Browser start, kept in storage.session so a restarted worker still knows it
 // (the session storage itself ends with the browser); see RestoreState:
@@ -51,11 +55,13 @@ const STORE_FIELDS : StoreKey[] = ["names", "colors", "hashes", "orphaned"];
 //   restore is still filling, or a tab that loads late, gets its entry once
 //   it matches. Real restores (Chrome on macOS and Windows, 2026-12-06) had
 //   every window complete before the worker's first look, so this is a
-//   fallback, not the main path.
+//   fallback, not the main path. A window whose tabs are not exactly the
+//   stored ones waits for the bar of the loose match to drop (overlapBar,
+//   lowest after three minutes), hence five minutes.
 // - startWindows: every window a cleanUp pass saw within START_GRACE of the
 //   start, the ones session restore brought back, also when they arrive a
 //   few seconds apart.
-const RESTORE_WINDOW = 2 * 60 * 1000;
+const RESTORE_WINDOW = 5 * 60 * 1000;
 const RESTORE_STATE = "windowRestoreState";
 
 async function restoreState() : Promise<RestoreState | undefined> {
@@ -116,6 +122,7 @@ async function cleanUpLocked(remove_old : boolean) {
 		colors: await getLocalStorageMap<number, string>(S.windowColors),
 		hashes: await getLocalStorageMap<number, StoredPrint>(S.windowHashes),
 		orphaned: await getLocalStorageMap<number, number>(S.windowOrphaned),
+		sketches: await getLocalStorageMap<number, WindowSketch>(S.windowSketches),
 	};
 	const live = await Promise.all(activewindows.filter((w) => w.id !== undefined).map(livePrints));
 	const now = Date.now();
@@ -126,8 +133,8 @@ async function cleanUpLocked(remove_old : boolean) {
 	// not know carry in themselves
 	const useValues = canUseWindowValues();
 	const tagged = useValues ? await readWindowTags(live.filter((w) => !store.names.has(w.id) && !store.colors.has(w.id)).map((w) => w.id)) : new Map();
-	const result = reconcile(store, live, now, remove_old, ORPHAN_MAX_AGE, restoreStartWindows(state, now), tagged);
-	for (const windowId of result.refresh) console.log("found " + (tagged.has(windowId) ? "by its own value" : "by fingerprint") + ": window " + windowId);
+	const result = reconcile(store, live, now, remove_old, ORPHAN_MAX_AGE, restoreStartWindows(state, now), tagged, state ? state.start : 0);
+	for (const windowId of result.refresh) console.log("found " + (tagged.has(windowId) ? "by its own value" : "by its tabs") + ": window " + windowId);
 	// write only what changed (every write overwrites the whole map), in one go
 	const writes : [string, Map<unknown, unknown>][] = [];
 	STORE_FIELDS.forEach((field, i) => {
@@ -140,6 +147,20 @@ async function cleanUpLocked(remove_old : boolean) {
 	// this, the entries are still orphans and the retries must stay on
 	if (state && !result.restartOrphans && state.until > 0) {
 		await browser.storage.session.set({[RESTORE_STATE]: {...state, until: 0}}).catch(function () {});
+	}
+	// names still waiting, after a browser start or after their window was
+	// closed in this session: the next look is due when the bar of the loose
+	// match drops for one of them, also if no tab or window changes until
+	// then. The timer covers a worker that stays awake, the alarm one that
+	// was stopped (browsers round a short alarm up, to 30 s or a minute).
+	// At most three such looks per name, the bar has three steps.
+	if (result.retryIn !== undefined) {
+		setTimeout(retryCleanUp, result.retryIn);
+		try {
+			await browser.alarms.create(MATCH_RETRY_ALARM, {when: now + result.retryIn});
+		} catch (e) {
+			console.error(e);
+		}
 	}
 	if (result.refresh.length > 0) notifyRefresh(result.refresh);
 	// a window found by its tabs carries its name from now on

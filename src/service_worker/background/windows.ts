@@ -1,12 +1,12 @@
 ﻿"use strict";
 
 import {cleanupDebounce} from "@background/tracking";
-import {getLocalStorage, getLocalStorageMap, setLocalStorage, setLocalStorageMap, serialized} from "@helpers/storage";
+import {getLocalStorage, getLocalStorageMap, setLocalStorage, setLocalStorageMap, setLocalStorageMaps, serialized} from "@helpers/storage";
 import {restorePlan, knownDisplayList, windowsToMinimize, chooseRestoreDisplays, displayList} from "@helpers/geometry";
 import {maximizeOnDisplay, WindowApi} from "@helpers/restoreMaximize";
 import {RestoreTrace, appendRestoreLog, buildRestoreDiagnostic, RestoreDiagnostic, savedBox, windowBox} from "@helpers/restoreDiagnostic";
-import {windowFingerprint} from "@helpers/windows";
-import type {StoredPrint} from "@helpers/windows";
+import {windowFingerprint, windowSketch, sameSketch} from "@helpers/windows";
+import type {StoredPrint, WindowSketch} from "@helpers/windows";
 import {firefoxCanOpen} from "@helpers/aboutPages";
 import {setWindowColor, setWindowName} from "@background/actions";
 import {holdWindow, releaseWindow} from "@background/limitHold";
@@ -437,8 +437,15 @@ export async function checkWindow(windowId : number) {
 		}
 		const newHash = await windowFingerprint(window);
 		const hashes: Map<number, StoredPrint> = await getLocalStorageMap<number, StoredPrint>(S.windowHashes);
-		if (hashes.get(windowId) === newHash) return;
+		// what the window looks like (loose match after a restart) changes with
+		// its tabs, and its place may have changed with no tab event at all:
+		// there is no event for a moved window in Firefox, so the place is
+		// brought up to date here, on any tab event, and by every cleanUp pass
+		const sketches: Map<number, WindowSketch> = await getLocalStorageMap<number, WindowSketch>(S.windowSketches);
+		const sketch = windowSketch(window);
+		if (hashes.get(windowId) === newHash && sameSketch(sketches.get(windowId), sketch)) return;
 		hashes.set(windowId, newHash);
-		await setLocalStorageMap(S.windowHashes, hashes);
+		sketches.set(windowId, sketch);
+		await setLocalStorageMaps([[S.windowHashes, hashes], [S.windowSketches, sketches]]);
 	});
 }
