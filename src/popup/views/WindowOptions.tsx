@@ -8,6 +8,9 @@ import * as S from "@strings";
 import {ICommand, IWindowOptions, IWindowOptionsState} from "@types";
 import {ManagerContext, ITabManagerActions} from "../context";
 import {editableName} from "../sessionEdit";
+import {nativeButtonKeyDown} from "../buttonKeys";
+
+const KEEP_PERMISSION : browser.Permissions.Permissions = { permissions: ["sessions"] };
 
 // "default" plus the 25 palette entries from css/popup.css
 export const WINDOW_COLORS = ["default", ...Array.from({ length: 25 }, (_, i) => "color" + (i + 1))];
@@ -39,6 +42,25 @@ export class WindowOptions extends React.Component<IWindowOptions, IWindowOption
 		}
 		const names = await getLocalStorageMap<number, string>(S.windowNames);
 		this.setState({ name: names.get(this.props.windowId) || "" });
+		if (IS_FIREFOX) {
+			const allowed = await browser.permissions.contains(KEEP_PERMISSION).catch(() => true);
+			this.setState({ offerKeep: !allowed });
+		}
+	}
+
+	// Firefox only: with the optional "sessions" permission the worker writes
+	// the name and color into the window itself (background/windowValues.ts),
+	// and they come back exactly after a restart. The request has to be the
+	// first thing this click does, or Firefox refuses it. In the toolbar popup
+	// Firefox closes the popup to show its question; the worker hears of the
+	// answer on its own (permissions.onAdded).
+	allowKeep = (e : React.MouseEvent) => {
+		e.stopPropagation();
+		browser.permissions.request(KEEP_PERMISSION).then((granted) => {
+			if (granted) this.setState({ offerKeep: false });
+		}).catch(function (err) {
+			console.error(err);
+		});
 	}
 
 	render() {
@@ -58,6 +80,18 @@ export class WindowOptions extends React.Component<IWindowOptions, IWindowOption
 					tabIndex={1}
 					autoFocus={true}
 				/>
+				{this.state.offerKeep && (
+					<div className="window-keep">
+						<button type="button" className="window-keep-button" onClick={this.allowKeep} onKeyDown={nativeButtonKeyDown} tabIndex={2}>
+							Keep names and colors exactly after a restart
+						</button>
+						<p>
+							Firefox asks once for "Access recently closed tabs". Tab Manager Plus uses it only to store a
+							window's name and color in the window itself, so every window gets its own back when Firefox
+							restores it. Without it, a window is recognized by its tabs.
+						</p>
+					</div>
+				)}
 				<h3 className="center">Pick a color</h3>
 				<div className="colors-box">
 					{WINDOW_COLORS.map((color) => (
