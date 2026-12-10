@@ -37,7 +37,7 @@ const HELP = {
 	tabLimit: "Limit the number of tabs per window. Will move new tabs into a new window instead. 0 to turn off",
 	tabWidth: "Change the width of this window. 800 by default.",
 	tabHeight: "Change the height of this window. 600 by default.",
-	theme: "Light or dark colours, or follow your system's setting. Default : system",
+	theme: "Light or dark colors, or follow your system's setting. Default : system",
 	compact: "Compact mode is a more compressed layout. Default : off",
 	animations: "Enables/disables animations. Default : on",
 	windowTitles: "Enables/disables window titles. Default : on",
@@ -250,7 +250,7 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 						value={p.theme}
 						choices={THEME_CHOICES}
 						onChange={this.changeTheme}
-						description="Light or dark colours. System follows the dark mode of your operating system (or browser), and switches along with it. "
+						description="Light or dark colors. System follows the dark mode of your operating system (or browser), and switches along with it. "
 						notes={["By default: system"]}
 					/>
 					<SwitchOption

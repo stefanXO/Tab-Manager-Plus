@@ -22,7 +22,12 @@
 				<div class="optionsBox">
 					<div class="updated-banner" hidden>
 						<strong>Tab Manager Plus has been updated to <!-- VERSION -->7.1.0<!-- /VERSION -->!</strong>
-						Here is what changed. Your windows, saved windows and settings are all still there. New this time: a pop-out button that keeps your tab list open in a small window next to your browser.
+						Your windows, saved windows and settings are all still there. New this time:
+						<ul>
+							<li><a href="#v7.1.0-your-tabs-in-their-own-window">Pop-out window</a>: a new button at the top keeps your tab list open in a small window next to your browser.</li>
+							<li><a href="#v7.1.0-your-windows-in-the-order-you-want">Window order</a>: a new menu at the top lists your windows in one of six orders, or keeps them where they are while you work.</li>
+							<li>Also: while you drag tabs, the window they will land in is outlined. Window names and colors come back more reliably after a restart. The popup fits at any browser zoom, and can be as short as 200 pixels.</li>
+						</ul>
 						<p class="updated-rate only-chrome"><strong>Do you like Tab Manager Plus? Please rate it.</strong> It takes one minute, and ratings are how other people find it: <a href="https://chrome.google.com/webstore/detail/tab-manager-plus-for-chro/cnkdjjdmfiffagllbiiilooaoofcoeff/reviews" target="_blank" rel="noopener">rate it on the Chrome Web Store</a>.</p>
 						<p class="updated-rate only-firefox"><strong>Do you like Tab Manager Plus? Please rate it.</strong> It takes one minute, and ratings are how other people find it: <a href="https://addons.mozilla.org/en-US/firefox/addon/tab-manager-plus-for-firefox/reviews/" target="_blank" rel="noopener">rate it on Firefox Add-ons</a>.</p>
 					</div>
@@ -44,7 +49,7 @@
 					<!-- CHANGELOG -->
 
 						<h3>7.1.0</h3>
-						<h4>Your Tabs In Their Own Window</h4>
+						<h4 id="v7.1.0-your-tabs-in-their-own-window">Your Tabs In Their Own Window</h4>
 						<figure class="clip only-chrome"><video muted loop playsinline preload="none" poster="features/7.1.0/popout.jpg" aria-label="The pop-out button moves Tab Manager Plus out of the browser into a window of its own: drag it aside, make it larger, and it stays open while you click tabs"><source src="features/7.1.0/popout.webm" type="video/webm"></video></figure>
 						<figure class="clip only-firefox"><video muted loop playsinline preload="none" poster="features/7.1.0/popout-firefox.jpg" aria-label="In Firefox: the pop-out button moves Tab Manager Plus out of the browser into a window of its own: drag it aside, make it larger, and it stays open while you click tabs"><source src="features/7.1.0/popout-firefox.webm" type="video/webm"></video></figure>
 						<ul>
@@ -64,11 +69,11 @@
 								icon</li>
 							<li>"Minimize inactive windows" leaves the pop-out window alone: it is not minimized, and your browser is not minimized when you click into it</li>
 						</ul>
-						<h4>Your Windows In The Order You Want</h4>
+						<h4 id="v7.1.0-your-windows-in-the-order-you-want">Your Windows In The Order You Want</h4>
 						<figure class="clip"><video muted loop playsinline preload="none" poster="features/7.1.0/window-order.jpg" aria-label="The Window order button at the top opens a menu: Name lists the windows from A to Z, Name again turns the order around, and with Order opened the windows stay where they are"><source src="features/7.1.0/window-order.webm" type="video/webm"></video></figure>
 						<ul>
 							<li>New Window order button at the top, left of the other buttons: list your windows
-								by Last active (as before), Order opened, Name, Colour, Tab count or Position on
+								by Last active (as before), Order opened, Name, Color, Tab count or Position on
 								screen. Only "Last active" moves a window when you switch to it: pick any other
 								order, for example "Order opened", and your windows stay where they are while
 								you work (<a href="https://github.com/stefanXO/Tab-Manager-Plus/issues/160" target="_blank" rel="noopener">#160</a>, <a href="https://github.com/stefanXO/Tab-Manager-Plus/issues/266" target="_blank" rel="noopener">#266</a>, <a href="https://github.com/stefanXO/Tab-Manager-Plus/issues/136" target="_blank" rel="noopener">#136</a>, <a href="https://github.com/stefanXO/Tab-Manager-Plus/issues/253" target="_blank" rel="noopener">#253</a>; thanks to shodanx2 for a first version)</li>
@@ -82,7 +87,7 @@
 								Reverse the window order, Separate minimized windows), and they are part of the
 								settings backup</li>
 						</ul>
-						<h4>Fixes And Small Changes</h4>
+						<h4 id="v7.1.0-fixes-and-small-changes">Fixes And Small Changes</h4>
 						<ul>
 							<li>The popup can be as short as 200 pixels: set Popup Height in the options
 								anywhere from 200 to 600. It used to stop at 400. Below 300 the top bar is left
@@ -217,7 +222,7 @@
 						</ul>
 
 						<h3>7.0.0 <time datetime="2026-10-09" title="2026-10-09"></time></h3>
-						<h4>A Brand New Look!</h4>
+						<h4 id="v7.0.0-a-brand-new-look">A Brand New Look!</h4>
 						<figure class="clip"><video muted loop playsinline preload="none" poster="features/7.0.0/look.jpg" aria-label="Layouts, badges, recency bars and the new theme button"><source src="features/7.0.0/look.webm" type="video/webm"></video></figure>
 						<ul>
 							<li>Every layout is redesigned, so you can pick the one that fits how you work.
@@ -270,7 +275,7 @@
 								ease in instead of jumping, and a row that plays sound gently breathes</li>
 							<li>With the system's reduce motion setting on, the popup no longer animates, even when Animations is on in the options</li>
 						</ul>
-						<h4>Faster</h4>
+						<h4 id="v7.0.0-faster">Faster</h4>
 						<ul>
 							<li>The popup now opens with its final layout, theme and windows in the very first frame, so nothing jumps or fills in after it appears</li>
 							<li>The popup script is about 40% smaller, so the popup has less to load each time you open it</li>
@@ -279,7 +284,7 @@
 								(<a href="https://github.com/stefanXO/Tab-Manager-Plus/issues/122" target="_blank" rel="noopener">#122</a>)
 							</li>
 						</ul>
-						<h4>Searching And Duplicates</h4>
+						<h4 id="v7.0.0-searching-and-duplicates">Searching And Duplicates</h4>
 						<figure class="clip"><video muted loop playsinline preload="none" poster="features/7.0.0/search.jpg" aria-label="Search with u: and -word, Highlight Duplicates and the recent tabs clock"><source src="features/7.0.0/search.webm" type="video/webm"></video></figure>
 						<ul>
 							<li>Highlight Duplicates now selects only the extra copies and keeps the one you
@@ -318,7 +323,7 @@
 								all the search options, so you don't have to remember them. The card no longer
 								pops up when you just hover over or type in the box</li>
 						</ul>
-						<h4>Keyboard</h4>
+						<h4 id="v7.0.0-keyboard">Keyboard</h4>
 						<figure class="clip"><video muted loop playsinline preload="none" poster="features/7.0.0/keys.jpg" aria-label="Arrow keys move the cursor, Space selects, Shift+arrows select a range, Enter switches, Tab reaches the buttons"><source src="features/7.0.0/keys.webm" type="video/webm"></video></figure>
 						<ul>
 							<li>The arrow keys now move a cursor instead of the selection, so whatever you selected stays selected while you look around</li>
@@ -354,7 +359,7 @@
 								(<a href="https://github.com/stefanXO/Tab-Manager-Plus/issues/37" target="_blank" rel="noopener">#37</a>, <a href="https://github.com/stefanXO/Tab-Manager-Plus/issues/108" target="_blank" rel="noopener">#108</a>, <a href="https://github.com/stefanXO/Tab-Manager-Plus/issues/238" target="_blank" rel="noopener">#238</a>)
 							</li>
 						</ul>
-						<h4>Windows</h4>
+						<h4 id="v7.0.0-windows">Windows</h4>
 						<ul>
 							<li>Windows get automatic names from their sites, spelled the way the sites spell
 								them: GitHub, Stack Overflow, Gmail, Google Docs. You no longer see names like
@@ -380,7 +385,7 @@
 							<li>When Tab Manager Plus is already open in a tab, clicking its icon in the toolbar takes you to that tab. You no longer get a second copy</li>
 							<li>Sites with names in other scripts, like 日本語.jp or bücher.de, are named and shown in their own letters, and search finds them that way too</li>
 						</ul>
-						<h4>Saved Windows</h4>
+						<h4 id="v7.0.0-saved-windows">Saved Windows</h4>
 						<figure class="clip"><video muted loop playsinline preload="none" poster="features/7.0.0/saved.jpg" aria-label="Save selected tabs, recolor the new saved window, drag saved tabs out, s: search, delete and Ctrl+Z"><source src="features/7.0.0/saved.webm" type="video/webm"></video></figure>
 						<ul>
 							<li>Saved windows are now on by default, and the update from 6.x turns them on too,
@@ -542,7 +547,7 @@
 								keep many large ones. Showing a saved window no longer changes it, which could
 								break exports, and turning on saved windows shows them right away</li>
 						</ul>
-						<h4>Tab And Window Info</h4>
+						<h4 id="v7.0.0-tab-and-window-info">Tab And Window Info</h4>
 						<figure class="clip"><video muted loop playsinline preload="none" poster="features/7.0.0/info.jpg" aria-label="Hover cards for a tab, a window with its monitor map, and a button with its keys"><source src="features/7.0.0/info.webm" type="video/webm"></video></figure>
 						<ul>
 							<li>When you hold the mouse on a tab, a card shows when you last used it and its
@@ -560,7 +565,7 @@
 								anything</li>
 							<li>Hovering and switching layouts are much faster now, even in a popup with many windows and tabs</li>
 						</ul>
-						<h4>Options</h4>
+						<h4 id="v7.0.0-options">Options</h4>
 						<figure class="clip"><video muted loop playsinline preload="none" poster="features/7.0.0/options.jpg" aria-label="Options: Donate and Rate switch, settings export and import, keyboard shortcuts"><source src="features/7.0.0/options.webm" type="video/webm"></video></figure>
 						<ul>
 							<li>The options list each keyboard shortcut with its current key, or "Not set", so you can see at once which keys are active</li>
@@ -596,7 +601,7 @@
 								it shows only their icons. The credits now sit at the end of the page</li>
 							<li>On Chrome, the Allow in Incognito option now shows whether incognito access is currently allowed or not allowed</li>
 						</ul>
-						<h4>Firefox</h4>
+						<h4 id="v7.0.0-firefox">Firefox</h4>
 						<ul>
 							<li>"Minimize inactive windows" now works on Firefox, so you can keep one window
 								open in front of you. All the other windows are minimized, on every monitor
@@ -608,7 +613,7 @@
 								(<a href="https://github.com/stefanXO/Tab-Manager-Plus/issues/33" target="_blank" rel="noopener">#33</a>, <a href="https://github.com/stefanXO/Tab-Manager-Plus/issues/166" target="_blank" rel="noopener">#166</a>)
 							</li>
 						</ul>
-						<h4>Smaller fixes</h4>
+						<h4 id="v7.0.0-smaller-fixes">Smaller fixes</h4>
 						<ul>
 							<li>Escape clears the header line that shows the selection, together with the selection</li>
 							<li>Typing in the search box is faster: the popup no longer reads every window from

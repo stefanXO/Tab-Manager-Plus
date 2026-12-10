@@ -8,6 +8,9 @@
 // <div class="toggle-box"> that follows <h3>What's new</h3>:
 //   <!-- CHANGELOG -->...generated...<!-- /CHANGELOG -->
 // A missing marker is an error, so the file can never silently drift.
+// Everything outside the markers is written by hand in changelog.html itself
+// (the update banner, the links, the licenses); its version numbers are filled
+// by scripts/sync-version.mjs.
 //
 // A clip is a line of its own under a subsection heading (or the version
 // heading), an image link to a webm:
@@ -193,6 +196,15 @@ function renderBullet(bullet) {
 	return out.join("\n");
 }
 
+// The id of a subsection heading, so a link can jump to it (the update banner
+// at the top of changelog.html does): "Your Tabs In Their Own Window" of 7.1.0
+// is #v7.1.0-your-tabs-in-their-own-window. The version is part of it because
+// headings such as "Fixes" repeat from release to release.
+export function headingId(version, heading) {
+	const slug = heading.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+	return `v${version}-${slug}`;
+}
+
 function renderBlock({ version, date, groups }) {
 	const lines = [
 		date
@@ -202,7 +214,7 @@ function renderBlock({ version, date, groups }) {
 
 	for (const group of groups) {
 		if (group.bullets.length === 0) continue; // empty groups produce nothing, clips included
-		if (group.heading) lines.push(`${H}<h4>${inlineHtml(group.heading)}</h4>`);
+		if (group.heading) lines.push(`${H}<h4 id="${headingId(version, group.heading)}">${inlineHtml(group.heading)}</h4>`);
 		for (const clip of clipsPerBrowser(group.clips)) lines.push(`${H}${clip}`);
 		lines.push(`${H}<ul>`);
 		for (const bullet of group.bullets) lines.push(renderBullet(bullet));

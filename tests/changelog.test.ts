@@ -1,6 +1,7 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { clipHtml, clipsPerBrowser, inlineHtml, renderChangelog, wrapHtml } from "../scripts/changelog.mjs";
+import { readFileSync } from "node:fs";
+import { clipHtml, clipsPerBrowser, headingId, inlineHtml, renderChangelog, wrapHtml } from "../scripts/changelog.mjs";
 
 // ---------------------------------------------------------------------------
 // inlineHtml
@@ -104,15 +105,15 @@ describe("renderChangelog", () => {
 	test("block with groups renders an <h4> + <ul> per group", () => {
 		const md = "1.0.0\n=====\nGroup A\n- a1\n- a2\nGroup B\n- b1\n";
 		const html = renderChangelog(md);
-		assert.match(html, /<h4>Group A<\/h4>\n\t{6}<ul>\n\t{7}<li>a1<\/li>\n\t{7}<li>a2<\/li>\n\t{6}<\/ul>/);
-		assert.match(html, /<h4>Group B<\/h4>\n\t{6}<ul>\n\t{7}<li>b1<\/li>\n\t{6}<\/ul>/);
+		assert.match(html, /<h4 id="v1\.0\.0-group-a">Group A<\/h4>\n\t{6}<ul>\n\t{7}<li>a1<\/li>\n\t{7}<li>a2<\/li>\n\t{6}<\/ul>/);
+		assert.match(html, /<h4 id="v1\.0\.0-group-b">Group B<\/h4>\n\t{6}<ul>\n\t{7}<li>b1<\/li>\n\t{6}<\/ul>/);
 	});
 
 	test("bullets before the first group heading go in an <h4>-less <ul>", () => {
 		const md = "1.0.0\n=====\n- ungrouped\nGroup A\n- a1\n";
 		const html = renderChangelog(md);
 		const ulIndex = html.indexOf("<ul>");
-		const h4Index = html.indexOf("<h4>");
+		const h4Index = html.indexOf("<h4");
 		assert.ok(ulIndex !== -1 && ulIndex < h4Index, "the ungrouped <ul> must come before the first <h4>");
 		assert.match(html, /<ul>\n\t{7}<li>ungrouped<\/li>\n\t{6}<\/ul>/);
 	});
@@ -121,7 +122,7 @@ describe("renderChangelog", () => {
 		const md = "1.0.0\n=====\nEmpty Group\nGroup A\n- a1\n";
 		const html = renderChangelog(md);
 		assert.doesNotMatch(html, /Empty Group/);
-		assert.match(html, /<h4>Group A<\/h4>/);
+		assert.match(html, /<h4 id="[^"]+">Group A<\/h4>/);
 	});
 
 	test("renders two blocks in file order, separated by a blank line", () => {
@@ -248,9 +249,9 @@ describe("clips", () => {
 	test("a clip under a subsection heading renders between the <h4> and the <ul>", () => {
 		const md = "1.0.0\n=====\nGroup A\n![Saved windows](features/7.0.0/saved.webm)\n- a1\nGroup B\n- b1\n";
 		const html = renderChangelog(md);
-		assert.ok(html.includes(`<h4>Group A</h4>\n\t\t\t\t\t\t${FIGURE}\n\t\t\t\t\t\t<ul>\n\t\t\t\t\t\t\t<li>a1</li>`));
+		assert.ok(html.includes(`<h4 id="v1.0.0-group-a">Group A</h4>\n\t\t\t\t\t\t${FIGURE}\n\t\t\t\t\t\t<ul>\n\t\t\t\t\t\t\t<li>a1</li>`));
 		assert.equal(html.split("<figure").length - 1, 1);
-		assert.match(html, /<h4>Group B<\/h4>\n\t{6}<ul>/);
+		assert.match(html, /<h4 id="[^"]+">Group B<\/h4>\n\t{6}<ul>/);
 	});
 
 	test("a clip directly under the version heading comes before the first <ul>", () => {
@@ -258,12 +259,12 @@ describe("clips", () => {
 		const html = renderChangelog(md);
 		assert.ok(html.indexOf("<h3>1.0.0</h3>") < html.indexOf("<figure"));
 		assert.ok(html.indexOf("<figure") < html.indexOf("<ul>"));
-		assert.doesNotMatch(html, /<h4>/);
+		assert.doesNotMatch(html, /<h4/);
 	});
 
 	test("a clip line is never mistaken for a subsection heading", () => {
 		const md = "1.0.0\n=====\nGroup A\n![Saved windows](features/7.0.0/saved.webm)\n- a1\n";
-		assert.doesNotMatch(renderChangelog(md), /<h4>!\[/);
+		assert.doesNotMatch(renderChangelog(md), /<h4[^>]*>!\[/);
 	});
 
 	test("a subsection with a clip but no bullets renders nothing", () => {
@@ -283,7 +284,60 @@ describe("clips", () => {
 			["Tab And Window Info", "info"],
 			["Options", "options"],
 		]) {
-			assert.match(html, new RegExp(`<h4>${heading}</h4>\\n\\t{6}<figure class="clip">.*src="features/7\\.0\\.0/${name}\\.webm"`));
+			assert.match(html, new RegExp(`<h4 id="[^"]+">${heading}</h4>\\n\\t{6}<figure class="clip">.*src="features/7\\.0\\.0/${name}\\.webm"`));
 		}
+	});
+});
+
+// ---------------------------------------------------------------------------
+// subsection anchors, and the update banner that links to them
+// ---------------------------------------------------------------------------
+
+describe("subsection anchors", () => {
+	test("the id is the version and the heading in lower case, words joined by dashes", () => {
+		assert.equal(headingId("7.1.0", "Your Tabs In Their Own Window"), "v7.1.0-your-tabs-in-their-own-window");
+		assert.equal(headingId("7.0.0", "A Brand New Look!"), "v7.0.0-a-brand-new-look");
+	});
+
+	test("the same heading in two versions gets two ids", () => {
+		const html = renderChangelog("2.0.0\n=====\nFixes\n- b\n\n1.0.0\n=====\nFixes\n- a\n");
+		assert.match(html, /<h4 id="v2\.0\.0-fixes">Fixes<\/h4>/);
+		assert.match(html, /<h4 id="v1\.0\.0-fixes">Fixes<\/h4>/);
+	});
+
+	test("no id is used twice in the real changelog", () => {
+		const ids = [...renderChangelog(readFileSync("CHANGELOG.md", "utf8")).matchAll(/<h4 id="([^"]+)"/g)].map((m) => m[1]);
+		assert.ok(ids.length > 10);
+		assert.equal(new Set(ids).size, ids.length);
+	});
+});
+
+// The banner of changelog.html?update is written by hand in changelog.html: it
+// names the big features of one release and jumps to their sections. Its
+// version number is filled by scripts/sync-version.mjs, the features are not,
+// so the next release with new features (the page opens for those, see
+// src/helpers/updatePage.ts) must not ship with the old list.
+describe("the update banner of changelog.html", () => {
+	const html = readFileSync("changelog.html", "utf8");
+	const banner = (html.match(/<div class="updated-banner" hidden>([\s\S]*?)\n\t{5}<\/div>/) || [])[1] || "";
+	const jumps = [...banner.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
+	const { version } = JSON.parse(readFileSync("package.json", "utf8"));
+
+	test("starts hidden and links to two sections", () => {
+		assert.ok(banner.length > 0, "banner not found");
+		assert.equal(jumps.length, 2);
+	});
+
+	test("every jump lands on a heading of the page", () => {
+		for (const id of jumps) assert.ok(html.includes(`<h4 id="${id}">`), `no heading with id ${id}`);
+	});
+
+	test("the jumps are to the release that is being shipped: rewrite the banner for a new major or minor version", () => {
+		const release = version.split(".").slice(0, 2).join(".");
+		for (const id of jumps) assert.ok(id.startsWith(`v${release}.`), `${id} is not a section of ${release}.x`);
+	});
+
+	test("says color, as the rest of the page", () => {
+		assert.doesNotMatch(banner, /colour/i);
 	});
 });

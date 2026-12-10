@@ -15,7 +15,7 @@ export const WINDOW_ORDER_LABELS : Record<WindowOrder, string> = {
 	age: "Last active",
 	opened: "Order opened",
 	name: "Name",
-	color: "Colour",
+	color: "Color",
 	tabs: "Tab count",
 	position: "Position on screen"
 };

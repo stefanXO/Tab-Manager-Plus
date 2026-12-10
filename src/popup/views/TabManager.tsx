@@ -1417,7 +1417,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			await this.mutateSessions((stored) => editSession(stored, id, edit));
 		} catch (err) {
 			console.error(err);
-			this.board.error(refusedText("save the name and colour", err));
+			this.board.error(refusedText("save the name and color", err));
 		}
 	}
 	// The ids of the saved window cards on screen, in order: not the ones a
