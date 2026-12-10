@@ -1,6 +1,6 @@
 "use strict";
 
-import {livePrints, reconcile, forgetIds, restoreAfterPass, restoreStartWindows} from "@helpers/windows"
+import {livePrints, reconcile, forgetIds, restoreAfterPass, restoreStartWindows, prefacesAfterMatch} from "@helpers/windows"
 import type {RestoreState, StoredPrint, StoreKey, WindowStore} from "@helpers/windows"
 import {notifyRefresh} from "@background/actions";
 import {debounce, throttle} from "@helpers/utils";
@@ -137,4 +137,12 @@ async function cleanUpLocked(remove_old : boolean) {
 		await browser.storage.session.set({[RESTORE_STATE]: {...state, until: 0}}).catch(function () {});
 	}
 	if (result.refresh.length > 0) notifyRefresh(result.refresh);
+	// Firefox: the name in the window title is gone with the old window, put
+	// it back on the windows that just got their name back
+	if (IS_FIREFOX) {
+		for (const [windowId, preface] of prefacesAfterMatch(result.refresh, store.names)) {
+			// the window may have closed since the pass read it
+			await browser.windows.update(windowId, {titlePreface: preface}).catch(function () {});
+		}
+	}
 }

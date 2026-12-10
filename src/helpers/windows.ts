@@ -279,6 +279,28 @@ export function reconcile(store : WindowStore, live : LivePrint[], now : number,
 	return { changed, refresh, restartOrphans: [...orphans].some((id) => id < 0) };
 }
 
+// Firefox shows a window's name in front of the window title, in the title
+// bar and the taskbar (windows.update titlePreface). An empty preface takes
+// it away again.
+export function titlePreface(name : string | undefined) : string {
+	return name ? name + " - " : "";
+}
+
+// Firefox does not keep the preface with the window: after a browser restart,
+// or when a closed window is reopened, the title is plain again (real restart
+// of Firefox 158, 2026-12-08). So every window that cleanUp gave its entry
+// back to (Reconciled.refresh) and that has a name gets its preface set
+// again, as [window id, preface]. A window that only got a color back has
+// nothing to show in its title.
+export function prefacesAfterMatch(refresh : number[], names : Map<number, string>) : [number, string][] {
+	const out : [number, string][] = [];
+	for (const windowId of refresh) {
+		const name = names.get(windowId);
+		if (name) out.push([windowId, titlePreface(name)]);
+	}
+	return out;
+}
+
 // Browser start, as the worker keeps it in storage.session: when it was,
 // until when tab changes retry the matching, and the windows seen within
 // START_GRACE of it, which count as restored (matchOrphans: only those may
