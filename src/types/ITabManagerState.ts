@@ -1,4 +1,4 @@
-import {Layout} from "../helpers/settings";
+import {Layout, BadgeScope} from "../helpers/settings";
 import {Theme} from "../helpers/theme";
 import {WindowOrder} from "../helpers/windowOrder";
 import {SearchQuery} from "../popup/search";
@@ -13,6 +13,8 @@ export interface ITabManagerState {
 
 	animations: boolean,
 	badge: boolean,
+	badgeScope: BadgeScope,
+	badgeWindows: boolean,
 	compact: boolean,
 	theme: Theme,
 	filterTabs: boolean,

@@ -5,7 +5,7 @@ import * as browser from 'webextension-polyfill';
 import { ICommand, ISavedSession, ITabOptions, ITabOptionsState } from "@types";
 import {ManagerContext, ITabManagerActions, ISettings} from "../context";
 import {getLocalStorageMap} from "@helpers/storage";
-import {currentShowMonitors, saveSetting, Settings, SETTING_DEFAULTS} from "@helpers/settings";
+import {BadgeScope, currentShowMonitors, saveSetting, Settings, SETTING_DEFAULTS} from "@helpers/settings";
 import {buildEverythingExport} from "../debugExport";
 import {buildSessionsFile, everythingFileName, sessionsFileName, settingsFileName} from "../sessionsFile";
 import {buildSettingsFile, planSettingsImport, settingsSummary, settingsWorked} from "../settingsFile";
@@ -54,6 +54,8 @@ const HELP = {
 	exportSettings: "Allows you to export your Tab Manager Plus settings to an external settings file. Saved windows, window names and colors are not part of it",
 	importSettings: "Allows you to restore your settings from an external settings file",
 	badge: "Shows the number of open tabs on the Tab Manager icon. Default : on",
+	badgeScope: "Counts the tabs of all your windows, or only of the window you are in. Default : All windows",
+	badgeWindows: "Shows the number of open windows before the number of tabs on the icon. Default : off",
 	openInOwnTab: "What a click on the Tab Manager Plus icon opens: the popup, its own tab, or the pop-out window. Default : popup",
 	hide: "Automatically minimizes inactive browser windows. Default : off",
 	monitors: "Lets the window card's map show every monitor, not just the one this popup is on. Recommended : on",
@@ -74,8 +76,8 @@ type HelpKey = keyof typeof HELP;
 
 // The settings the options screen changes through store(); the on/off ones
 // through toggle().
-type SwitchSetting = "animations" | "windowTitles" | "supportLinks" | "compact" | "tabactions" | "badge" | "openInOwnTab" | "sessionsFeature" | "hideWindows" | "tabCard" | "windowCard" | "hideOwnWindow" | "openInOwnWindow" | "sortReverse" | "separateMinimized";
-type OptionSetting = SwitchSetting | "theme" | "sortOrder" | "tabLimit" | "tabWidth" | "tabHeight";
+type SwitchSetting = "animations" | "windowTitles" | "supportLinks" | "compact" | "tabactions" | "badge" | "badgeWindows" | "openInOwnTab" | "sessionsFeature" | "hideWindows" | "tabCard" | "windowCard" | "hideOwnWindow" | "openInOwnWindow" | "sortReverse" | "separateMinimized";
+type OptionSetting = SwitchSetting | "theme" | "sortOrder" | "badgeScope" | "tabLimit" | "tabWidth" | "tabHeight";
 
 // each choice's icon: the system theme, a sun, a moon (the last two are
 // optional in an icon family: without them the choice is just its label)
@@ -83,6 +85,10 @@ const OPEN_CHOICES : readonly { value : OpenMode, label : string }[] = [
 	{ value: "popup", label: "Popup" },
 	{ value: "tab", label: "Own tab" },
 	{ value: "window", label: "Pop-out window" }
+];
+const BADGE_SCOPE_CHOICES : readonly { value : BadgeScope, label : string }[] = [
+	{ value: "all", label: "All windows" },
+	{ value: "window", label: "This window" }
 ];
 const WINDOW_ORDER_CHOICES : readonly { value : WindowOrder, label : string }[] = WINDOW_ORDERS.map((value) => ({ value, label: WINDOW_ORDER_LABELS[value] }));
 const THEME_CHOICES : readonly { value : Theme, label : string, icon : IconName }[] = [
@@ -409,6 +415,25 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 						notes={["By default: enabled"]}
 					/>
 					<ChoiceOption
+						id="badge_scope"
+						help={this.help("badgeScope")}
+						label="Count tabs in"
+						value={p.badgeScope}
+						choices={BADGE_SCOPE_CHOICES}
+						onChange={this.changeBadgeScope}
+						description="Which tabs the number on the icon counts: the tabs of all your windows, or only the tabs of the browser window you are in. With This window the number changes when you switch windows, and hovering over the icon shows both numbers."
+						notes={["By default: All windows"]}
+					/>
+					<SwitchOption
+						id="badge_windows"
+						help={this.help("badgeWindows")}
+						label="Count windows"
+						checked={p.badgeWindows}
+						onChange={this.toggleBadgeWindows}
+						description="Shows the number of open windows before the number of tabs on the icon, for example 3|45 for 3 windows and 45 tabs. The icon has room for about four characters, so above that the two numbers go without the line between them (3120 for 3 windows and 120 tabs). Hovering over the icon shows both numbers in words."
+						notes={["By default: disabled"]}
+					/>
+					<ChoiceOption
 						id="openinowntab_mode"
 						help={this.help("openInOwnTab")}
 						icon="own-tab"
@@ -705,6 +730,15 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 		await this.toggle("badge", "badge");
 		browser.runtime.sendMessage<ICommand>({command: S.update_tab_count});
 	}
+	changeBadgeScope = async (scope : BadgeScope) => {
+		await this.store("badgeScope", scope);
+		this.showHelp("badgeScope");
+		browser.runtime.sendMessage<ICommand>({command: S.update_tab_count});
+	}
+	toggleBadgeWindows = async () => {
+		await this.toggle("badgeWindows", "badgeWindows");
+		browser.runtime.sendMessage<ICommand>({command: S.update_tab_count});
+	}
 	// one choice, two stored switches (helpers/popout.ts openMode)
 	changeOpenMode = async (mode : OpenMode) => {
 		// both switches in one write: one after the other would pass through a
@@ -981,7 +1015,7 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 			await browser.storage.local.set(plan.values);
 			// what the worker only learns by being told
 			// (the badge counts with the list: without Tab Manager Plus's own window or with it)
-			if ("badge" in plan.values || "hideOwnWindow" in plan.values) browser.runtime.sendMessage<ICommand>({ command: S.update_tab_count });
+			if ("badge" in plan.values || "badgeScope" in plan.values || "badgeWindows" in plan.values || "hideOwnWindow" in plan.values) browser.runtime.sendMessage<ICommand>({ command: S.update_tab_count });
 			if ("openInOwnTab" in plan.values || "openInOwnWindow" in plan.values) browser.runtime.sendMessage<ICommand>({ command: S.reload_popup_controls });
 			if (!IS_FIREFOX && ("showMonitors" in plan.values || "hideWindows" in plan.values)) await this.checkMonitorAccess();
 		}

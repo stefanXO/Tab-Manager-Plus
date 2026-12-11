@@ -6,7 +6,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { badgeText, badgeTitle } from "../src/helpers/badgeText.ts";
+import { badgeText, badgeTitle, badgeLabel, badgeHover } from "../src/helpers/badgeText.ts";
 
 describe("badgeText", () => {
 	test("up to 999 is the plain number", () => {
@@ -49,5 +49,52 @@ describe("badgeTitle", () => {
 	test("carries the exact count", () => {
 		assert.equal(badgeTitle(1650), "Tab Manager Plus: 1650 tabs");
 		assert.equal(badgeTitle(1), "Tab Manager Plus: 1 tab");
+	});
+});
+
+// #258: count the tabs of the current window only, and the window count
+describe("badgeLabel", () => {
+	test("by default the tab count of every window, as badgeText", () => {
+		assert.equal(badgeLabel({ tabs: 45 }), "45");
+		assert.equal(badgeLabel({ tabs: 1650 }), "1.6k");
+	});
+
+	test("this window: its own tab count", () => {
+		assert.equal(badgeLabel({ tabs: 45, windowTabs: 12 }), "12");
+		assert.equal(badgeLabel({ tabs: 5000, windowTabs: 0 }), "0");
+	});
+
+	test("with the window count: windows, a line, tabs", () => {
+		assert.equal(badgeLabel({ tabs: 45, windows: 3 }), "3|45");
+		assert.equal(badgeLabel({ tabs: 1, windows: 1 }), "1|1");
+		assert.equal(badgeLabel({ tabs: 45, windowTabs: 7, windows: 3 }), "3|7");
+	});
+
+	test("two plain numbers that do not fit four characters lose the line", () => {
+		assert.equal(badgeLabel({ tabs: 120, windows: 3 }), "3120");
+		assert.equal(badgeLabel({ tabs: 99, windows: 12 }), "1299");
+		assert.equal(badgeLabel({ tabs: 99, windows: 3 }), "3|99");
+	});
+
+	test("a shortened count keeps the line, so 1.6k is not read as part of the window count", () => {
+		assert.equal(badgeLabel({ tabs: 1650, windows: 3 }), "3|1.6k");
+	});
+});
+
+describe("badgeHover", () => {
+	test("the default title is unchanged", () => {
+		assert.equal(badgeHover({ tabs: 45 }), "Tab Manager Plus: 45 tabs");
+		assert.equal(badgeHover({ tabs: 1650 }), badgeTitle(1650));
+	});
+
+	test("this window: both counts", () => {
+		assert.equal(badgeHover({ tabs: 45, windowTabs: 12 }), "Tab Manager Plus: 12 tabs in this window, 45 tabs in all");
+		assert.equal(badgeHover({ tabs: 1, windowTabs: 1 }), "Tab Manager Plus: 1 tab in this window, 1 tab in all");
+	});
+
+	test("the window count, exact", () => {
+		assert.equal(badgeHover({ tabs: 1650, windows: 3 }), "Tab Manager Plus: 1650 tabs in 3 windows");
+		assert.equal(badgeHover({ tabs: 1, windows: 1 }), "Tab Manager Plus: 1 tab in 1 window");
+		assert.equal(badgeHover({ tabs: 45, windowTabs: 12, windows: 3 }), "Tab Manager Plus: 12 tabs in this window, 45 tabs in 3 windows");
 	});
 });

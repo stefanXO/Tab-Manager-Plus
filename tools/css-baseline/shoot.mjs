@@ -205,6 +205,9 @@ const STATES = [
 	// and a settings file given to Import Sessions
 	{name: 'options-sessions-settingsfile', layouts: ['blocks'], scaleLayouts: [], apply: {overlay: 'options', scrollTo: 'Session Management', importFile: JSON.stringify({format: 'tab-manager-plus-export', version: 1, kind: 'settings', settings: {compact: true}})}},
 	{name: 'options-debug', layouts: ['blocks'], scaleLayouts: [], apply: {overlay: 'options', scrollTo: 'Export tabs for debugging'}},
+	// the "Popup icon" box: Count Tabs, Count tabs in, Count windows (#258), The icon opens
+	{name: 'options-icon', layouts: ['blocks'], scaleLayouts: [], apply: {overlay: 'options', scrollTo: 'Popup icon'}},
+	{name: 'options-icon-window', layouts: ['blocks'], scaleLayouts: [], apply: {overlay: 'options', scrollTo: 'Popup icon', store: {badgeScope: 'window', badgeWindows: true}}},
 	// the window colour/name screen does take the layout as a prop
 	{name: 'windowopts', layouts: ['blocks', 'vertical'], scaleLayouts: ['blocks'], apply: {overlay: 'colors'}},
 	// the same screen opened on the saved window "Conference reading" (its

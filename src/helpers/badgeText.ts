@@ -19,5 +19,49 @@ export function badgeText(count : number) : string {
 }
 
 export function badgeTitle(count : number) : string {
-	return ICON_TITLE + ": " + count + (count === 1 ? " tab" : " tabs");
+	return badgeHover({ tabs: count });
+}
+
+// What the icon counts (#258). `tabs` is every counted tab, in all windows.
+// `windowTabs` is set with "Count tabs in: This window", while there is a
+// browser window you are in: the badge then shows the tabs of that window.
+// `windows` is set with "Count windows" on: the number of open windows goes
+// before the tab count.
+export interface BadgeCounts {
+	tabs : number;
+	windowTabs? : number;
+	windows? : number;
+}
+
+const SEPARATOR = "|";
+const PLAIN = /^\d+$/;
+
+// The badge text: the tab count, after the window count when that is on
+// ("3|45"). The badge fits about four characters, so two plain numbers that
+// would not fit with the separator go without it ("3120" for 3 windows and
+// 120 tabs, as the report asked); a shortened count ("1.6k") keeps it. The
+// hover title always has the exact numbers.
+export function badgeLabel(c : BadgeCounts) : string {
+	const tabs = badgeText(c.windowTabs !== undefined ? c.windowTabs : c.tabs);
+	if (c.windows === undefined) return tabs;
+	const windows = badgeText(c.windows);
+	const joined = windows + SEPARATOR + tabs;
+	if (joined.length > 4 && PLAIN.test(windows) && PLAIN.test(tabs)) return windows + tabs;
+	return joined;
+}
+
+// The icon's hover title, with every exact number:
+// "Tab Manager Plus: 45 tabs", "... 45 tabs in 3 windows",
+// "... 12 tabs in this window, 45 tabs in all",
+// "... 12 tabs in this window, 45 tabs in 3 windows"
+export function badgeHover(c : BadgeCounts) : string {
+	let all = count(c.tabs, "tab");
+	if (c.windows !== undefined) all += " in " + count(c.windows, "window");
+	else if (c.windowTabs !== undefined) all += " in all";
+	const parts = c.windowTabs !== undefined ? [count(c.windowTabs, "tab") + " in this window", all] : [all];
+	return ICON_TITLE + ": " + parts.join(", ");
+}
+
+function count(n : number, word : string) : string {
+	return n + " " + word + (n === 1 ? "" : "s");
 }

@@ -18,6 +18,10 @@ export const LAYOUT = {
 } as const;
 export type Layout = typeof LAYOUT[keyof typeof LAYOUT];
 
+// what the icon's number counts: the tabs of every window, or of the window you are in (#258)
+export const BADGE_SCOPES = ["all", "window"] as const;
+export type BadgeScope = typeof BADGE_SCOPES[number];
+
 // both block layouts: tiles in a grid, as opposed to the rows and list layouts
 export function isBlockLayout(layout : Layout) : boolean {
 	return layout === LAYOUT.blocks || layout === LAYOUT.blocksBig;
@@ -34,6 +38,11 @@ export interface Settings {
 	windowTitles : boolean;
 	tabactions : boolean;
 	badge : boolean;
+	// what the icon's number counts (#258): the tabs of every window, or of
+	// the browser window you are in; and whether the number of open windows
+	// goes before it (helpers/badgeText.ts)
+	badgeScope : BadgeScope;
+	badgeWindows : boolean;
 	openInOwnTab : boolean;
 	compact : boolean;
 	// "system" | "light" | "dark", see ./theme.ts
@@ -74,6 +83,8 @@ export const SETTING_DEFAULTS : Settings = {
 	windowTitles: true,
 	tabactions: true,
 	badge: true,
+	badgeScope: "all",
+	badgeWindows: false,
 	openInOwnTab: false,
 	compact: false,
 	theme: "system",

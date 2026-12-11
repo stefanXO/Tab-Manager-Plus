@@ -17,7 +17,7 @@ import { settingsExportNote } from "../src/popup/exportNotes.ts";
 // (which needs the browser to load); a test below keeps the two in step
 const DEFAULTS = {
 	layout: "blocks", tabLimit: 0, tabWidth: 800, tabHeight: 600, animations: true, windowTitles: true,
-	tabactions: true, badge: true, openInOwnTab: false, compact: false, theme: "system", sessionsFeature: true,
+	tabactions: true, badge: true, badgeScope: "all", badgeWindows: false, openInOwnTab: false, compact: false, theme: "system", sessionsFeature: true,
 	hideWindows: false, supportLinks: true, showMonitors: "unset", "filter-tabs": false, tabCard: true, windowCard: true, hideOwnWindow: true, openInOwnWindow: false,
 	sortOrder: "age", sortReverse: false, separateMinimized: true,
 };
@@ -33,6 +33,12 @@ describe("the rules and SETTING_DEFAULTS", () => {
 		assert.equal(settingProblem("sortReverse", true, DEFAULTS), undefined);
 		assert.equal(settingProblem("separateMinimized", false, DEFAULTS), undefined);
 		assert.match(settingProblem("sortReverse", "yes", DEFAULTS)!, /true or false/);
+	});
+	test("icon count (#258): all windows or this window, the window count true or false", () => {
+		for (const scope of ["all", "window"]) assert.equal(settingProblem("badgeScope", scope, DEFAULTS), undefined);
+		assert.match(settingProblem("badgeScope", "current", DEFAULTS)!, /^not one of all, window/);
+		assert.equal(settingProblem("badgeWindows", true, DEFAULTS), undefined);
+		assert.match(settingProblem("badgeWindows", 1, DEFAULTS)!, /true or false/);
 	});
 	test("one rule per default, with a label", () => {
 		assert.deepEqual(Object.keys(SETTING_RULES).sort(), Object.keys(DEFAULTS).sort());

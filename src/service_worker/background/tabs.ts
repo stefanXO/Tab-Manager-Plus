@@ -1,13 +1,14 @@
 ﻿"use strict";
 
-import {getLocalStorage} from "@helpers/storage";
+import {getLocalStorage, getLocalStorageMap} from "@helpers/storage";
 import {trackLastTab} from "@background/actions"
 import {globalTabsActive, tabsActiveLoaded, persistTabsActive, forgetTab, sessionStarted} from '@context';
 import {debounce} from "@helpers/utils";
 import {checkWindow, createWindowWithTabs} from '@background/windows';
 import {retryRestoreMatch} from '@background/tracking';
-import {countedTabs} from "@helpers/ownWindow";
-import {badgeText, badgeTitle} from "@helpers/badgeText";
+import {countedTabList, countedWindows, focusedBrowserWindow, lastActiveBrowserWindow} from "@helpers/ownWindow";
+import {BadgeCounts, badgeLabel, badgeHover} from "@helpers/badgeText";
+import * as S from "@strings";
 import * as browser from 'webextension-polyfill';
 import {getSetting} from "@helpers/settings";
 import {openTabsAt, ISavedTabOpen} from "@helpers/openTabs";
@@ -27,6 +28,7 @@ export function setupTabListeners() {
 	browser.tabs.onMoved.removeListener(tabCountChanged);
 	browser.tabs.onRemoved.removeListener(tabRemoved);
 	browser.windows.onCreated.removeListener(windowArrived);
+	browser.windows.onFocusChanged.removeListener(windowFocusChanged);
 
 	browser.tabs.onCreated.removeListener(checkTabCreate);
 	browser.tabs.onUpdated.removeListener(checkTabUpdate);
@@ -46,6 +48,8 @@ export function setupTabListeners() {
 	browser.tabs.onRemoved.addListener(tabRemoved);
 	// the tab limit leaves tabs alone that arrive together with their window
 	browser.windows.onCreated.addListener(windowArrived);
+	// "Count tabs in: This window" counts the window you switch to
+	browser.windows.onFocusChanged.addListener(windowFocusChanged);
 
 	browser.tabs.onCreated.addListener(checkTabCreate); // 1, tab
 	browser.tabs.onUpdated.addListener(checkTabUpdate); // 3, tabid, changeinfo, tab
@@ -122,13 +126,17 @@ export async function updateTabCount() {
 
 	if (run) {
 		let result = await browser.tabs.query({});
-		let count = 0;
-		if (!!result && !!result.length) {
-			// without Tab Manager Plus's own window while the list hides it (helpers/ownWindow.ts)
-			count = countedTabs(result, browser.runtime.getURL("popup.html"), await getSetting("hideOwnWindow"));
+		const page = browser.runtime.getURL("popup.html");
+		// without Tab Manager Plus's own window while the list hides it (helpers/ownWindow.ts)
+		const counted = !!result && !!result.length ? countedTabList(result, page, await getSetting("hideOwnWindow")) : [];
+		const counts : BadgeCounts = { tabs: counted.length };
+		if (await getSetting("badgeWindows")) counts.windows = countedWindows(counted);
+		if (await getSetting("badgeScope") === "window") {
+			const current = await currentBrowserWindowId(page);
+			if (current !== undefined) counts.windowTabs = counted.filter((t) => t.windowId === current).length;
 		}
-		await browser.action.setBadgeText({text: badgeText(count)});
-		await browser.action.setTitle({title: badgeTitle(count)});
+		await browser.action.setBadgeText({text: badgeLabel(counts)});
+		await browser.action.setTitle({title: badgeHover(counts)});
 		await browser.action.setBadgeBackgroundColor({color: "purple"});
 		const _to_remove : number[] = [];
 
@@ -164,6 +172,26 @@ export async function updateTabCount() {
 }
 
 function tabCountChanged() {
+	updateTabCountDebounce();
+}
+
+// The browser window you are in, for "Count tabs in: This window": the
+// browser's last focused normal window, or (the pop-out window had the focus,
+// or Firefox answered with it) the one active last by the worker's record.
+// undefined when there is none: the badge then counts every window.
+async function currentBrowserWindowId(page : string) : Promise<number | undefined> {
+	const last = await browser.windows.getLastFocused({populate: true, windowTypes: ["normal"]} as browser.Windows.GetInfo).catch(() => undefined);
+	const id = focusedBrowserWindow(last, page);
+	if (id !== undefined) return id;
+	const [all, lastActive] = await Promise.all([browser.windows.getAll({populate: true}), getLocalStorageMap<number, number>(S.windowLastActive)]);
+	return lastActiveBrowserWindow(all, lastActive, page)?.id;
+}
+
+async function windowFocusChanged(windowId : number) {
+	// the browser lost the focus to another program: the window stays the same
+	if (windowId === browser.windows.WINDOW_ID_NONE) return;
+	// counting every window, a switch changes nothing
+	if (await getSetting("badgeScope") !== "window") return;
 	updateTabCountDebounce();
 }
 

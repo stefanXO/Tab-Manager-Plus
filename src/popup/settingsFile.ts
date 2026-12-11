@@ -60,6 +60,8 @@ export const SETTING_RULES : { [K in keyof Settings] : SettingRule } = {
 	windowTitles: { label: "Window titles" },
 	tabactions: { label: "Show action buttons" },
 	badge: { label: "Count Tabs" },
+	badgeScope: { label: "Count tabs in", choices: ["all", "window"] },
+	badgeWindows: { label: "Count windows" },
 	openInOwnTab: { label: "Icon opens own tab" },
 	openInOwnWindow: { label: "Icon opens pop-out window" },
 	compact: { label: "Compact mode" },
