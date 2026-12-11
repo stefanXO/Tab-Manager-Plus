@@ -51,7 +51,18 @@ for (const t of all) if (globalThis.__fakeTitles && globalThis.__fakeTitles[t.id
 // positions for the window card's monitor map: Work and Life on the primary
 // monitor, Research on the second one (see `displays` below)
 const bounds = { [W1]: [0, 0, 1600, 900], [W2]: [400, 120, 1200, 800], [W3]: [2200, 100, 1800, 1000] };
-const winList = [W1, W2, W3].map((id, i) => ({ id, focused: i === 0, incognito: false, type: "normal", state: "normal",
+// a perf run can ask for more: globalThis.__fakeMany = n copies of the three
+// windows (n x 23 tabs), each window its own id (perf scripts only)
+const winIds = [W1, W2, W3];
+for (let c = 1; c < (globalThis.__fakeMany || 1); c++) {
+	for (const w of [W1, W2, W3]) {
+		const id = 1000 + c * 10 + (w - W1);
+		winIds.push(id);
+		bounds[id] = bounds[w];
+		for (const t of all.filter((x) => x.windowId === w)) all.push({ ...t, id: nextId++, windowId: id, mutedInfo: { ...t.mutedInfo } });
+	}
+}
+const winList = winIds.map((id, i) => ({ id, focused: i === 0, incognito: false, type: "normal", state: "normal",
 	left: bounds[id][0], top: bounds[id][1], width: bounds[id][2], height: bounds[id][3] }));
 
 // Two monitors: chrome.system.display.getInfo() (the Chrome build, with the
@@ -89,7 +100,7 @@ const lastUsed = {
 	// research
 	18: 3 * HOUR, 19: 7 * HOUR, 20: 2 * DAY, 21: 3 * DAY, 22: 14 * DAY, 23: 10 * HOUR,
 };
-for (const t of all) t.lastAccessed = now - lastUsed[t.id];
+for (const t of all) t.lastAccessed = now - (lastUsed[t.id] ?? (t.id % 40) * HOUR);
 // opened from: the PR from the issue, the second Lofi tab from r/webdev, an
 // article from another
 Object.assign(all.find((t) => t.id === 2), { openerTabId: 1 });

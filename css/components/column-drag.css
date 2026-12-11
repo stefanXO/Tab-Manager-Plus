@@ -1,0 +1,68 @@
+/* PROTOTYPE (TAB349): the list view's column handle (src/popup/columnDrag.ts).
+   Fixed, moved by transform only: dragging it lays nothing out unless the
+   column width is written. Never a width that follows the viewport (the
+   25px sizing pass of Chrome's action popup, layout/frame.css). */
+/* top and bottom: the list's own (layout/frame.css) */
+.column-handle, .column-guides {
+	top: 2.85rem;
+	bottom: var(--bar-height);
+}
+#TMP:has(> #root.short-popup) ~ .column-handle, #TMP:has(> #root.short-popup) ~ .column-guides {
+	top: 0;
+}
+.column-handle {
+	position: fixed;
+	left: 0;
+	width: 8px;
+	cursor: col-resize;
+	z-index: 50;
+	touch-action: none;
+}
+.column-handle::after {
+	content: "";
+	position: absolute;
+	left: 3px;
+	top: 0;
+	bottom: 0;
+	width: 2px;
+	border-radius: 1px;
+	background: var(--focus-ring);
+	opacity: 0;
+	transition: opacity 120ms;
+}
+.column-handle:hover::after, .column-handle.dragging::after {
+	opacity: 0.7;
+}
+.column-guides {
+	position: fixed;
+	left: 0;
+	width: 0;
+	display: none;
+	pointer-events: none;
+	z-index: 49;
+}
+.column-guides.on {
+	display: block;
+}
+.column-guide {
+	position: absolute;
+	left: -1px;
+	top: 0;
+	bottom: 0;
+	width: 0;
+	border-left: 2px dashed var(--focus-ring);
+	opacity: 0.55;
+}
+.column-label {
+	position: fixed;
+	top: 3.2rem;
+	left: 50%;
+	transform: translateX(-50%);
+	padding: 0.15rem 0.6rem;
+	border-radius: 999px;
+	background: var(--focus-ring);
+	color: #fff;
+	font-size: 0.8rem;
+	font-weight: 600;
+	white-space: nowrap;
+}
