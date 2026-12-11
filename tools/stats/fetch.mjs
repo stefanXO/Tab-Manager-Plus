@@ -175,20 +175,43 @@ else if (mode === 'backfill') {
 	const lines = fs.readFileSync(process.argv[3], 'utf8').trim().split(/\r?\n/);
 	const head = lines.find(l => /^Date,/.test(l)).split(',');
 	const stars = head.map(h => ({ five: 5, four: 4, three: 3, two: 2, one: 1 })[h.split(' ')[0].toLowerCase()] || 0);
-	let count = 0, sum = 0, month = {}, key = '';
-	const pts = [];
-	for (const l of lines.filter(l => /^\d+\/\d+\/\d+,/.test(l))) {
+	let days = lines.filter(l => /^\d+\/\d+\/\d+,/.test(l)).map(l => {
 		const c = l.split(',');
 		const [m, dd, y] = c[0].split('/');
-		const date = `20${y.padStart(2, '0')}-${m.padStart(2, '0')}-${dd.padStart(2, '0')}`;
+		return { date: `20${y.padStart(2, '0')}-${m.padStart(2, '0')}-${dd.padStart(2, '0')}`, c };
+	});
+	let count = 0, sum = 0, month = {}, key = '';
+	// The dashboard export covers a chosen range (often the last 90 days), so its running total starts
+	// at zero. When the stored monthly rows (chrome_new_*) reach back before the export's first month,
+	// continue from them: seed the total and the current month from the stored rows and add only the
+	// export days after the last stored day. Otherwise (a full-history export) replace everything.
+	const isNew = r => /^chrome_new_\d$/.test(r.metric);
+	const isChromeRating = r => ['chrome_ratings', 'chrome_rating_avg'].includes(r.metric) || isNew(r);
+	const stored = rows.filter(isNew);
+	const last = stored.reduce((a, r) => r.date > a ? r.date : a, '');
+	if (stored.some(r => r.date < days[0].date.slice(0, 7) + '-01')) {
+		const next = day(new Date(Date.parse(last) + 864e5));
+		if (days[0].date > next) { console.error(`chrome ratings: stored rows end ${last}, export starts ${days[0].date}: gap, export a longer range`); process.exit(1); }
+		for (const r of stored) { const st = +r.metric.slice(-1); count += r.value; sum += st * r.value; }
+		const known = rows.filter(r => r.metric === 'chrome_ratings' && r.date === last)[0];
+		if (known && known.value !== count) console.error(`chrome ratings: monthly rows add up to ${count}, stored total on ${last} is ${known.value}`);
+		key = last.slice(0, 7);
+		for (const r of stored.filter(r => r.date.startsWith(key))) month[+r.metric.slice(-1)] = r.value;
+		days = days.filter(d => d.date > last);
+		if (!days.length) console.log('chrome ratings: nothing after', last);
+		else rows = rows.filter(r => !(isNew(r) && r.date.startsWith(key))); // the current month is written again below
+	} else {
+		rows = rows.filter(r => !(isChromeRating(r) && r.date >= days[0].date));
+	}
+	const pts = [];
+	for (const { date, c } of days) {
 		if (date.slice(0, 7) !== key) { key = date.slice(0, 7); month = {}; }
 		for (let i = 1; i < c.length; i++) { count += +c[i]; sum += stars[i] * +c[i]; month[stars[i]] = (month[stars[i]] || 0) + +c[i]; }
-		pts.push({ date, count, avg: count ? +(sum / count).toFixed(2) : 0, month });
+		pts.push({ date, count, avg: count ? +(sum / count).toFixed(2) : 0, month: { ...month } });
 	}
-	const first = pts[0].date;
-	rows = rows.filter(r => !((['chrome_ratings', 'chrome_rating_avg'].includes(r.metric) || /^chrome_new_\d$/.test(r.metric)) && r.date >= first));
+	const first = pts.length ? pts[0].date : last;
 	for (const [i, p] of pts.entries()) if (i % 7 === 0 || i === pts.length - 1) rows.push({ date: p.date, metric: 'chrome_ratings', value: p.count }, { date: p.date, metric: 'chrome_rating_avg', value: p.avg });
 	for (const [i, p] of pts.entries()) if (i === pts.length - 1 || pts[i + 1].date.slice(0, 7) !== p.date.slice(0, 7)) for (let st = 1; st <= 5; st++) if (p.month[st]) rows.push({ date: p.date, metric: `chrome_new_${st}`, value: p.month[st] });
-	console.log('chrome ratings', first, 'to', pts.at(-1).date, '=', count, 'ratings, average', pts.at(-1).avg);
+	if (pts.length) console.log('chrome ratings', first, 'to', pts.at(-1).date, '=', count, 'ratings, average', pts.at(-1).avg);
 } else { console.error('usage: fetch.mjs today|firefox-ratings|backfill|import-chrome <csv>|import-chrome-ratings <csv>'); process.exit(2); }
 console.log(writeRows(rows), 'rows in', CSV.pathname);
