@@ -195,10 +195,20 @@ try {
 	// what the page did since `from` (a count of messages), and the windows it opened (closed again here)
 	async function outcome(p, from) {
 		await sleep(500)
+		// a restore makes its window first and the tabs after: Opera takes seconds over it, so wait until windows and tabs stop moving
+		for (let last = '', still = 0, i = 0; still < 3 && i < 40; i++) {
+			const n = await api(async () => (await chrome.windows.getAll()).length + '/' + (await chrome.tabs.query({})).length)
+			still = n === last ? still + 1 : 0; last = n
+			await sleep(200)
+		}
 		const page = await p.evaluate((n) => ({closed: window.__closed, cmds: window.__cmds.slice(n), sel: document.querySelectorAll('.tab.selected').length}), from)
 		const extra = await api(async (keep) => {
 			const ws = (await chrome.windows.getAll()).filter((w) => !keep.includes(w.id))
 			for (const w of ws) await chrome.windows.remove(w.id)
+			// Opera answers windows.remove for a restored window and leaves it open: closing its tabs does close it
+			await new Promise((r) => setTimeout(r, 300))
+			const alive = new Set((await chrome.windows.getAll()).map((w) => w.id))
+			for (const w of ws) if (alive.has(w.id)) await chrome.tabs.remove((await chrome.tabs.query({windowId: w.id})).map((t) => t.id)).catch(() => {})
 			return ws.length
 		}, keep)
 		const acts = []
