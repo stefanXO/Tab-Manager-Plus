@@ -7,7 +7,7 @@ import type {TabDrag} from "./dragPayload";
 // Settings that live in TabManager state and can be changed from the options screen
 export type ISettings = Pick<ITabManagerState,
 	"layout" | "animations" | "windowTitles" | "tabLimit" | "openInOwnTab" |
-	"tabWidth" | "tabHeight" | "compact" | "theme" | "tabactions" | "badge" | "badgeScope" | "badgeWindows" |
+	"tabWidth" | "tabHeight" | "compact" | "theme" | "tabactions" | "badge" | "badgeCount" |
 	"hideWindows" | "sessionsFeature" | "filterTabs" | "supportLinks" | "tabCard" | "windowCard" | "hideOwnWindow" | "openInOwnWindow" |
 	"sortOrder" | "sortReverse" | "separateMinimized">;
 

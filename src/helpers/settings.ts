@@ -7,6 +7,7 @@ import {readWindowOrder, WindowOrder} from "./windowOrder";
 import {mayHoldOldSessionsDefault, upgradeSessionsFeature} from "./sessionsUpgrade";
 import {storedNumber, repairedNumbers} from "../popup/numberField";
 import {POPUP_MIN_HEIGHT, POPUP_MAX_HEIGHT} from "./popup_size";
+import type {BadgeCount} from "./badgeText";
 
 // The four layouts, by their storage value. The user-facing names live in
 // TabManager.readablelayout().
@@ -17,10 +18,6 @@ export const LAYOUT = {
 	list: "vertical"
 } as const;
 export type Layout = typeof LAYOUT[keyof typeof LAYOUT];
-
-// what the icon's number counts: the tabs of every window, or of the window you are in (#258)
-export const BADGE_SCOPES = ["all", "window"] as const;
-export type BadgeScope = typeof BADGE_SCOPES[number];
 
 // both block layouts: tiles in a grid, as opposed to the rows and list layouts
 export function isBlockLayout(layout : Layout) : boolean {
@@ -38,11 +35,9 @@ export interface Settings {
 	windowTitles : boolean;
 	tabactions : boolean;
 	badge : boolean;
-	// what the icon's number counts (#258): the tabs of every window, or of
-	// the browser window you are in; and whether the number of open windows
-	// goes before it (helpers/badgeText.ts)
-	badgeScope : BadgeScope;
-	badgeWindows : boolean;
+	// what the icon's number counts (#258): every tab, the tabs of the
+	// browser window you are in, or the open windows (./badgeText.ts)
+	badgeCount : BadgeCount;
 	openInOwnTab : boolean;
 	compact : boolean;
 	// "system" | "light" | "dark", see ./theme.ts
@@ -83,8 +78,7 @@ export const SETTING_DEFAULTS : Settings = {
 	windowTitles: true,
 	tabactions: true,
 	badge: true,
-	badgeScope: "all",
-	badgeWindows: false,
+	badgeCount: "tabs",
 	openInOwnTab: false,
 	compact: false,
 	theme: "system",

@@ -48,7 +48,7 @@ export function setupTabListeners() {
 	browser.tabs.onRemoved.addListener(tabRemoved);
 	// the tab limit leaves tabs alone that arrive together with their window
 	browser.windows.onCreated.addListener(windowArrived);
-	// "Count tabs in: This window" counts the window you switch to
+	// "The icon counts: This window" counts the window you switch to
 	browser.windows.onFocusChanged.addListener(windowFocusChanged);
 
 	browser.tabs.onCreated.addListener(checkTabCreate); // 1, tab
@@ -129,14 +129,14 @@ export async function updateTabCount() {
 		const page = browser.runtime.getURL("popup.html");
 		// without Tab Manager Plus's own window while the list hides it (helpers/ownWindow.ts)
 		const counted = !!result && !!result.length ? countedTabList(result, page, await getSetting("hideOwnWindow")) : [];
-		const counts : BadgeCounts = { tabs: counted.length };
-		if (await getSetting("badgeWindows")) counts.windows = countedWindows(counted);
-		if (await getSetting("badgeScope") === "window") {
+		const mode = await getSetting("badgeCount");
+		const counts : BadgeCounts = { tabs: counted.length, windows: countedWindows(counted) };
+		if (mode === "window") {
 			const current = await currentBrowserWindowId(page);
 			if (current !== undefined) counts.windowTabs = counted.filter((t) => t.windowId === current).length;
 		}
-		await browser.action.setBadgeText({text: badgeLabel(counts)});
-		await browser.action.setTitle({title: badgeHover(counts)});
+		await browser.action.setBadgeText({text: badgeLabel(mode, counts)});
+		await browser.action.setTitle({title: badgeHover(mode, counts)});
 		await browser.action.setBadgeBackgroundColor({color: "purple"});
 		const _to_remove : number[] = [];
 
@@ -175,7 +175,7 @@ function tabCountChanged() {
 	updateTabCountDebounce();
 }
 
-// The browser window you are in, for "Count tabs in: This window": the
+// The browser window you are in, for "The icon counts: This window": the
 // browser's last focused normal window, or (the pop-out window had the focus,
 // or Firefox answered with it) the one active last by the worker's record.
 // undefined when there is none: the badge then counts every window.
@@ -191,7 +191,7 @@ async function windowFocusChanged(windowId : number) {
 	// the browser lost the focus to another program: the window stays the same
 	if (windowId === browser.windows.WINDOW_ID_NONE) return;
 	// counting every window, a switch changes nothing
-	if (await getSetting("badgeScope") !== "window") return;
+	if (await getSetting("badgeCount") !== "window") return;
 	updateTabCountDebounce();
 }
 

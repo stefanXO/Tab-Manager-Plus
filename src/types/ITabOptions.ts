@@ -1,13 +1,12 @@
 import {ISavedSession} from "./ISavedSession";
 import {Theme} from "../helpers/theme";
 import {WindowOrder} from "../helpers/windowOrder";
-import type {BadgeScope} from "../helpers/settings";
+import type {BadgeCount} from "../helpers/badgeText";
 
 export interface ITabOptions {
 	animations: boolean,
 	badge: boolean,
-	badgeScope: BadgeScope,
-	badgeWindows: boolean,
+	badgeCount: BadgeCount,
 	compact: boolean,
 	theme: Theme,
 	hideWindows: boolean,

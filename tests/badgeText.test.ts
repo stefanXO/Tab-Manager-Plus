@@ -52,49 +52,37 @@ describe("badgeTitle", () => {
 	});
 });
 
-// #258: count the tabs of the current window only, and the window count
+// #258: the icon counts all tabs, the tabs of the current window, or the windows
 describe("badgeLabel", () => {
-	test("by default the tab count of every window, as badgeText", () => {
-		assert.equal(badgeLabel({ tabs: 45 }), "45");
-		assert.equal(badgeLabel({ tabs: 1650 }), "1.6k");
+	const c = { tabs: 1650, windows: 3, windowTabs: 12 };
+	test("all tabs: as badgeText, the default", () => {
+		assert.equal(badgeLabel("tabs", c), "1.6k");
+		assert.equal(badgeLabel("tabs", { tabs: 45, windows: 2 }), "45");
 	});
-
-	test("this window: its own tab count", () => {
-		assert.equal(badgeLabel({ tabs: 45, windowTabs: 12 }), "12");
-		assert.equal(badgeLabel({ tabs: 5000, windowTabs: 0 }), "0");
+	test("this window: its own tab count, every tab without one", () => {
+		assert.equal(badgeLabel("window", c), "12");
+		assert.equal(badgeLabel("window", { tabs: 5000, windows: 4, windowTabs: 0 }), "0");
+		assert.equal(badgeLabel("window", { tabs: 45, windows: 2 }), "45");
 	});
-
-	test("with the window count: windows, a line, tabs", () => {
-		assert.equal(badgeLabel({ tabs: 45, windows: 3 }), "3|45");
-		assert.equal(badgeLabel({ tabs: 1, windows: 1 }), "1|1");
-		assert.equal(badgeLabel({ tabs: 45, windowTabs: 7, windows: 3 }), "3|7");
-	});
-
-	test("two plain numbers that do not fit four characters lose the line", () => {
-		assert.equal(badgeLabel({ tabs: 120, windows: 3 }), "3120");
-		assert.equal(badgeLabel({ tabs: 99, windows: 12 }), "1299");
-		assert.equal(badgeLabel({ tabs: 99, windows: 3 }), "3|99");
-	});
-
-	test("a shortened count keeps the line, so 1.6k is not read as part of the window count", () => {
-		assert.equal(badgeLabel({ tabs: 1650, windows: 3 }), "3|1.6k");
+	test("windows: only the window count, never both numbers", () => {
+		assert.equal(badgeLabel("windows", c), "3");
+		assert.equal(badgeLabel("windows", { tabs: 0, windows: 0 }), "0");
+		assert.equal(badgeLabel("windows", { tabs: 99999, windows: 1234 }), "1.2k");
 	});
 });
 
 describe("badgeHover", () => {
 	test("the default title is unchanged", () => {
-		assert.equal(badgeHover({ tabs: 45 }), "Tab Manager Plus: 45 tabs");
-		assert.equal(badgeHover({ tabs: 1650 }), badgeTitle(1650));
+		assert.equal(badgeHover("tabs", { tabs: 45, windows: 3 }), "Tab Manager Plus: 45 tabs");
+		assert.equal(badgeHover("tabs", { tabs: 1650, windows: 3, windowTabs: 2 }), badgeTitle(1650));
 	});
-
-	test("this window: both counts", () => {
-		assert.equal(badgeHover({ tabs: 45, windowTabs: 12 }), "Tab Manager Plus: 12 tabs in this window, 45 tabs in all");
-		assert.equal(badgeHover({ tabs: 1, windowTabs: 1 }), "Tab Manager Plus: 1 tab in this window, 1 tab in all");
+	test("this window: both tab counts", () => {
+		assert.equal(badgeHover("window", { tabs: 45, windows: 3, windowTabs: 12 }), "Tab Manager Plus: 12 tabs in this window, 45 tabs in all");
+		assert.equal(badgeHover("window", { tabs: 1, windows: 1, windowTabs: 1 }), "Tab Manager Plus: 1 tab in this window, 1 tab in all");
+		assert.equal(badgeHover("window", { tabs: 45, windows: 3 }), "Tab Manager Plus: 45 tabs");
 	});
-
-	test("the window count, exact", () => {
-		assert.equal(badgeHover({ tabs: 1650, windows: 3 }), "Tab Manager Plus: 1650 tabs in 3 windows");
-		assert.equal(badgeHover({ tabs: 1, windows: 1 }), "Tab Manager Plus: 1 tab in 1 window");
-		assert.equal(badgeHover({ tabs: 45, windowTabs: 12, windows: 3 }), "Tab Manager Plus: 12 tabs in this window, 45 tabs in 3 windows");
+	test("windows: the window count, then the tab count", () => {
+		assert.equal(badgeHover("windows", { tabs: 1650, windows: 3 }), "Tab Manager Plus: 3 windows, 1650 tabs");
+		assert.equal(badgeHover("windows", { tabs: 1, windows: 1 }), "Tab Manager Plus: 1 window, 1 tab");
 	});
 });

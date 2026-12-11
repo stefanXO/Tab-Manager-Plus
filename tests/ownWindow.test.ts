@@ -100,6 +100,5 @@ test("the window the badge counts: the focused normal window, never the own wind
 
 test("the icon counts as before by default (#258)", () => {
 	const settings = readFileSync(new URL("../src/helpers/settings.ts", import.meta.url), "utf8");
-	assert.match(settings, /^	badgeScope: "all",?$/m);
-	assert.match(settings, /^	badgeWindows: false,?$/m);
+	assert.match(settings, /^	badgeCount: "tabs",?$/m);
 });

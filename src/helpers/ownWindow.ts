@@ -40,13 +40,13 @@ export function countedTabList<T extends TabLike & { windowId? : number }>(tabs 
 	return tabs.filter((t) => !(perWindow.get(t.windowId) === 1 && isOwnPage(t.url || t.pendingUrl, page)));
 }
 
-// The toolbar badge's window count ("Count windows"): the windows that hold
+// The toolbar badge's window count ("The icon counts: Windows"): the windows that hold
 // a counted tab, so Tab Manager Plus's own window goes with the tab count
 export function countedWindows(tabs : { windowId? : number }[]) : number {
 	return new Set(tabs.map((t) => t.windowId)).size;
 }
 
-// The browser window the badge counts with "Count tabs in: This window": the
+// The browser window the badge counts with "The icon counts: This window": the
 // browser's last focused normal window, unless that is Tab Manager Plus's own
 // window. undefined: ask lastActiveBrowserWindow (Firefox answers with the
 // pop-out window itself, and the own window is never the one you are in).

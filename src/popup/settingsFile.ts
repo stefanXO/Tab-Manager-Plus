@@ -18,6 +18,7 @@
 import { maybePluralize } from "../helpers/utils.ts";
 import { POPUP_MIN_HEIGHT, POPUP_MAX_HEIGHT } from "../helpers/popup_size.ts";
 import type { Settings } from "../helpers/settings.ts";
+import { BADGE_COUNTS } from "../helpers/badgeText.ts";
 import { WINDOW_ORDERS } from "../helpers/windowOrder.ts";
 import { EXPORT_FORMAT, EVERYTHING_KIND, SESSIONS_KIND } from "./sessionsFile.ts";
 
@@ -60,8 +61,7 @@ export const SETTING_RULES : { [K in keyof Settings] : SettingRule } = {
 	windowTitles: { label: "Window titles" },
 	tabactions: { label: "Show action buttons" },
 	badge: { label: "Count Tabs" },
-	badgeScope: { label: "Count tabs in", choices: ["all", "window"] },
-	badgeWindows: { label: "Count windows" },
+	badgeCount: { label: "The icon counts", choices: BADGE_COUNTS },
 	openInOwnTab: { label: "Icon opens own tab" },
 	openInOwnWindow: { label: "Icon opens pop-out window" },
 	compact: { label: "Compact mode" },
