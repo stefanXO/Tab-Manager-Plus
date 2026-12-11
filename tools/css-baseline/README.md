@@ -138,6 +138,9 @@ npm install
 npx @puppeteer/browsers install chrome@154.0.8037.57 --path ~/.cache/puppeteer
 ```
 
+Other Chromium browsers: set `CHROME_PATH`. Microsoft Edge is documented in
+[`tools/browser-targets/edge.md`](../browser-targets/edge.md).
+
 ## What it captures
 
 `shoot.mjs` first runs `build-app.mjs`, which **re-bundles the stylesheet from
