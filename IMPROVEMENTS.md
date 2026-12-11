@@ -1,14 +1,14 @@
 # Tab Manager Plus — Improvement Roadmap
 
-**7.0.0 shipped, and most of 7.1.0 is merged. 74 of 122 items are done.**
+**7.0.0 and 7.1.0 shipped. 74 of 122 items are done.**
 
-| **74** fixed | **43** open | **5** up next |
+| **74** fixed | **43** open | **6** up next |
 |:-:|:-:|:-:|
-| 50 closed in 7.0.0, and 24 more merged for 7.1.0 (18 roadmap items, 6 review findings) | bugs, ideas and cleanups still on the list | the shortlist, [P0](#p0--shortlist-the-rest-of-710-then-the-next-release) |
+| 50 closed in 7.0.0, and 24 more in 7.1.0 (18 roadmap items, 6 review findings) | bugs, ideas and cleanups still on the list | the shortlist for the next release, [P0](#p0--shortlist-for-the-release-after-710) |
 
 How it works: a code review on 2026-09-22 listed everything wrong with 6.0.0. On 2026-10-10, after the 7.0.0 release (Chrome Web Store 2026-10-09, Firefox Add-ons and GitHub 2026-10-10, PR #273), every item was checked again against `master` at `e246082`. Items keep their number and first wording, so old links work. Each open item says in plain words what is wrong, where it is now, and how to fix it; the original review text sits in a fold under it. Done items are one line each, folded away. Click any id, like [**1.6**](#i-1-6), to jump to its entry.
 
-On 2026-12-10 the list was brought up to date with the pull requests merged for 7.1.0 (`master` at `0708340`). Finished items moved to **Done in 7.1.0** with their PR, and the limits those PRs name were added as new items. Open items that no PR touched keep their text and line numbers of 2026-10-10.
+On 2026-12-10 the list was brought up to date with the pull requests merged for 7.1.0 (`master` at `0708340`), and 7.1.0 was released the same day. Finished items moved to **Done in 7.1.0** with their PR, and the limits those PRs name were added as new items. Open items that no PR touched keep their text and line numbers of 2026-10-10.
 
 **Colours mean urgency**
 
@@ -18,7 +18,7 @@ On 2026-12-10 the list was brought up to date with the pull requests merged for 
 | 🟠 | Medium. A visible bug with a workaround. |
 | 🟡 | Low. Hygiene, polish, rare cases. |
 | 🔵 | An idea or a larger effort, not a bug. |
-| 🟢 | Done in 7.0.0, or merged for 7.1.0. |
+| 🟢 | Done in 7.0.0 or in 7.1.0. |
 | ⚪ | Left as is, by decision. |
 
 Each section has up to four groups: **Do next** (on the shortlist), **Open**, **Done in 7.1.0** and **Done in 7.0.0** (both folded).
@@ -26,8 +26,8 @@ Each section has up to four groups: **Do next** (on the shortlist), **Open**, **
 | | Section | Done | Open | Changed | Items |
 |:-:|---------|------|------|---------|-------|
 | 🟢 | **7.0.0 release (2026-10-09/10)**: 32 roadmap items done (9 of them another way than proposed), 18 of 28 review findings fixed before the merge | **50** | — | 1 | see [7.0.0 — what shipped](#700--what-shipped) |
-| 🟢 | **7.1.0 (merged, not released yet)**: 18 roadmap items and 6 review findings done so far | **24** | — | — | see [7.1.0 — what is in it](#710--what-is-in-it) |
-| 🟠 | [P0 Shortlist: the rest of 7.1.0, then the next release](#p0--shortlist-the-rest-of-710-then-the-next-release) | — | 5 | — | pointers only |
+| 🟢 | **7.1.0 release (2026-12-10)**: 18 roadmap items done (3 of them another way than proposed), 6 review findings fixed | **24** | — | — | see [7.1.0 — what shipped](#710--what-shipped) |
+| 🟠 | [P0 Shortlist for the release after 7.1.0](#p0--shortlist-for-the-release-after-710) | — | 6 | — | pointers only |
 | | [P1 Remaining correctness bugs](#p1--remaining-correctness-bugs-small-low-risk) | 13 | 10 | 0 | 23 |
 | | [P1b Findings of the PR #273 review](#p1b--findings-of-the-review-of-pr-273-2026-10-0910) | 24 | 0 | 3 left as is | 28 |
 | | [P2 Tooling and build](#p2--tooling--build) | 11 | 5 | 0 | 16 |
@@ -66,9 +66,11 @@ The worst 6.0.0 bugs were fixed in their own PRs before the 7.0.0 work:
 - **PR #271** — popup crash paths and an `onMessage` race. Merged.
 - **PR #273** — 7.0.0: saved windows, search syntax, keyboard cursor, themes, icon set, Firefox MV3 build, tests and CI. Merged 2026-10-10.
 
-## 7.1.0 — what is in it
+<a id="710--what-is-in-it"></a>
 
-7.1.0 is not released yet; the stores still have 7.0.0. There was no 7.0.1 release: its fixes were folded into 7.1.0 (PR #322). This part lists what is merged on `master` so far, 32 pull requests from #311 to #348. Against this list they closed:
+## 7.1.0 — what shipped
+
+7.1.0 was released on 2026-12-10: on GitHub (tag `7.1.0`) and on Firefox Add-ons that day, and it was in review at the Chrome Web Store at the time of writing (submitted 2026-12-10). There was no 7.0.1 release: its fixes are in 7.1.0 (PR #322). The release is 32 pull requests on top of 7.0.0, from #311 to #348, plus the release work itself (PRs #349 to #352). Against this list it closed:
 
 - **Correctness (P1)**: 3 more, so 13 of 23. The tab limit counts the right window (1.3, PR #313), the favicon address is quoted and escaped in CSS (1.11, PR #317), and window names and colours come back to the right window after a restart (1.15, PRs #326, #338, #339, #340).
 - **Review of PR #273 (P1b)**: all 5 findings that were still open, in PRs #318, #319, #323 and #325. One finding that had been left as it was turned out to be real at browser zoom and is fixed too (#19, PR #321).
@@ -76,33 +78,28 @@ The worst 6.0.0 bugs were fixed in their own PRs before the 7.0.0 work:
 - **Found after the release (P6)**: 8 of 22. The stale freshness bars and "Show all monitors" (6.1, 6.7, PR #325), the three drag fixes (6.2, 6.3, 6.4, PR #328), the slow narrow popup (6.8, PRs #335, #336), the test checklist order (6.6), and the storage reads of a popup open (6.19, PR #343, with a follow-up fix in PR #346).
 - **Milestone 7.1.0 (P7)**: 6 of 10. The outline on the window a drag would land in (7.5, PR #333), the short badge above 999 tabs (7.9, PR #331), Firefox window names after a restart (7.10, with 1.15), a click that misses a tab no longer closes the popup (7.1, PR #344), and the Window order menu with six orders, of which five keep the windows in place (7.7, 7.8, PR #345, with follow-ups in PR #347).
 
-Also merged for 7.1.0, though not on this list: the pop-out window (PR #322, and PR #348 for one name everywhere), a popup that fits at browser zoom and high display scaling (PR #321, issue #297), Popup Height down to 200 px (PR #334, issue #254), grey favicons for sleeping tabs (PR #311), Space selects every open tab again (PR #314, issue #295), List view for new installs (PR #315), switches for the tab card and the window card (PR #316, issues #296 and #306), favicons in incognito windows (PR #317, issue #308), a tab limit that no longer pulls restored windows apart and number fields that ignore the mouse wheel (PR #313), names for sites on cloud hosting (PR #323), build-time default settings from `defaults.local.json` (PR #332, issue #285), an opening-speed check in CI (PR #335), and a first build that no longer fails with EPERM on Windows (PR #341). See `CHANGELOG.md`. Two of these have no changelog line because users do not see them: the build fix, and the storage reads of PR #343, which cut the counts but not the measured opening time.
+Also in the release, though not on this list: the pop-out window (PR #322, and PR #348 for one name everywhere), a popup that fits at browser zoom and high display scaling (PR #321, issue #297), Popup Height down to 200 px (PR #334, issue #254), grey favicons for sleeping tabs (PR #311), Space selects every open tab again (PR #314, issue #295), List view for new installs (PR #315), switches for the tab card and the window card (PR #316, issues #296 and #306), favicons in incognito windows (PR #317, issue #308), a tab limit that no longer pulls restored windows apart and number fields that ignore the mouse wheel (PR #313), names for sites on cloud hosting (PR #323), build-time default settings from `defaults.local.json` (PR #332, issue #285), an opening-speed check in CI (PR #335), a first build that no longer fails with EPERM on Windows (PR #341), and a changelog page that opens once for everyone who updates from 7.0.x (PR #349). See `CHANGELOG.md`. Two of these have no changelog line because users do not see them: the build fix, and the storage reads of PR #343, which cut the counts but not the measured opening time.
 
 Tried and not merged: the journal for deletes that are pending when Tab Manager closes (PR #330, see [**6.5**](#i-6-5)), three redraws of the toolbar icon for 16 and 32 px (PRs #324, #327, #329), and an outside fix for the zoom layout that PR #321 replaced (PR #304).
 
-The 7.1.0 work also left known limits behind. They are new items here: [**1.22**](#i-1-22), [**1.23**](#i-1-23), [**2.14**](#i-2-14) to [**2.16**](#i-2-16), [**6.15**](#i-6-15) to [**6.18**](#i-6-18), [**6.20**](#i-6-20) to [**6.22**](#i-6-22). What is still planned before the release is in P0, right below.
+The 7.1.0 work also left known limits behind. They are new items here: [**1.22**](#i-1-22), [**1.23**](#i-1-23), [**2.14**](#i-2-14) to [**2.16**](#i-2-16), [**6.15**](#i-6-15) to [**6.18**](#i-6-18), [**6.20**](#i-6-20) to [**6.22**](#i-6-22). What comes next is in P0, right below.
 
 ---
 
 <a id="p0--next-release-701-shortlist"></a>
+<a id="p0--shortlist-the-rest-of-710-then-the-next-release"></a>
 
-## P0 — Shortlist: the rest of 7.1.0, then the next release
+## P0 — Shortlist for the release after 7.1.0
 
 > [!WARNING]
-> **Five things to do first.** One before 7.1.0 is released, four for the release after it. Click the id at the end of a line to jump to its full entry.
+> **Six things to do first.** 7.1.0 is out, so this is the list for the next release. Click the id at the end of a line to jump to its full entry.
 
-**Before 7.1.0 is released**
-
-1. Run the hand checks the merged pull requests still ask for: incognito favicons, a drag from a web page, the drag fixes in real Firefox, the 200 px popup, the Firefox permission button, the window order menu in the Firefox sidebar. [**6.15**](#i-6-15)
-
-That is all that is open before the release: the code planned for 7.1.0 is merged. Font size and weight options ([**7.6**](#i-7-6)) are not started and are planned for the release after 7.1.0; the issue is still on the 7.1.0 milestone on GitHub.
-
-**Then, for the release after 7.1.0**
-
-2. In Firefox, a saved window deleted right before Tab Manager closes can stay stored. A first fix (PR #330) was dropped. [**6.5**](#i-6-5)
-3. Popup `sendMessage` calls without a catch log "Receiving end does not exist". [**1.6**](#i-1-6)
-4. The options break out of their box at small widths. [**7.3**](#i-7-3)
-5. Two windows with exactly the same tabs can swap names after a restart. [**1.22**](#i-1-22)
+1. In Firefox, a saved window deleted right before Tab Manager closes can stay stored. A first fix (PR #330) was dropped. [**6.5**](#i-6-5)
+2. Popup `sendMessage` calls without a catch log "Receiving end does not exist". [**1.6**](#i-1-6)
+3. The options break out of their box at small widths. [**7.3**](#i-7-3)
+4. Two windows with exactly the same tabs can swap names after a restart. [**1.22**](#i-1-22)
+5. Font size and weight options. Not started; planned for this release. [**7.6**](#i-7-6)
+6. The hand checks that are still missing after the release: the real toolbar popup, the Firefox sidebar, Windows and Linux. [**6.15**](#i-6-15)
 
 Three review findings stay as they are unless a user runs into them: [#1](#r-1), [#10](#r-10), [#11](#r-11). The maintainer decided this on release day. The fourth one of that day, [#19](#r-19), is fixed in 7.1.0.
 
@@ -153,7 +150,7 @@ Three review findings stay as they are unless a user runs into them: [#1](#r-1),
 | 🟡 | <a id="i-1-17"></a>**1.17** Error logging is copied and repeated | Some code logs the same error two or three times, and there is no shared error helper. | `background/tabs.ts:54-55` (double), `background/windows.ts:146-148,157-159` (triple) | one shared error helper. The `Session.tsx` and `Window.tsx` cases are gone. |
 | 🟡 | <a id="i-1-19"></a>**1.19** The last half second before a window closes is not hashed | `checkWindowDebounced` drops the last 500 ms of tab changes before a window close or browser quit, so the stored hash can be stale on restart. The log noise part was fixed in PR #269. | `tabs.ts:201` and more | cancel the window's pending timer in `windowRemoved`; on `tabs.onRemoved` with `isWindowClosing`, flush the hash at once (the window is still queryable on Chrome; verify Firefox). |
 | 🟡 | <a id="i-1-20"></a>**1.20** Renaming an open window sends a message on every key | Since PR #269 the popup also waits for the full round trip each time (two storage reads, `windows.get`, hash write, `refresh_windows` broadcast). Saved windows are already debounced at 300 ms. | `src/popup/views/WindowOptions.tsx:99-100` (the debounce is at `:96`, only `if (this.props.session)`) | debounce the message (~300 ms) or send it on blur or Enter; keep the local state update immediate. |
-| 🟡 | <a id="i-1-23"></a>**1.23** A window that shares half its tabs with a closed one takes its name | Given up on purpose by the overlap match of PR #340: a new window filled with at least half the tabs of a window closed within the last week takes that window's name and colour, and two named windows whose tabs changed a lot can end up with swapped names. The bar (90, 75, 60 and 50 % shared tabs after 20 s, 1 min and 3 min) is a first choice, not measured on real sessions. A window that is moved and then left alone until the browser quits keeps its older stored place. | `overlapBar` and `OVERLAP_STEPS` in `src/helpers/windows.ts:175-182` and more | accepted for 7.1.0. Tune the numbers when reports from real sessions come in, and run a real Chrome restart with changed tabs (only Firefox and unit tests had one). |
+| 🟡 | <a id="i-1-23"></a>**1.23** A window that shares half its tabs with a closed one takes its name | Given up on purpose by the overlap match of PR #340: a new window filled with at least half the tabs of a window closed within the last week takes that window's name and colour, and two named windows whose tabs changed a lot can end up with swapped names. The bar (90, 75, 60 and 50 % shared tabs after 20 s, 1 min and 3 min) is a first choice, not measured on real sessions. A window that is moved and then left alone until the browser quits keeps its older stored place. | `overlapBar` and `OVERLAP_STEPS` in `src/helpers/windows.ts:175-182` and more | accepted in 7.1.0. Tune the numbers when reports from real sessions come in, and run a real Chrome restart with changed tabs (only Firefox and unit tests had one). |
 
 <details><summary>Full locations and original findings for these 8 items</summary>
 
@@ -259,7 +256,7 @@ Three review findings stay as they are unless a user runs into them: [#1](#r-1),
 #### 1.23 · A window that shares half its tabs with a closed one takes its name
 
 - **Where:** `overlapBar` and `OVERLAP_STEPS` in `src/helpers/windows.ts:175-182`, `sketchOverlap` and `boundsScore` (`:140,162`), `ORPHAN_MAX_AGE` (a week) in `src/service_worker/background/tracking.ts:19`
-- **Fix:** accepted for 7.1.0. Tune the numbers when reports from real sessions come in, and run a real Chrome restart with changed tabs (only Firefox and unit tests had one). Source: PR #340, "What this gives up" and "Limits of the check".
+- **Fix:** accepted in 7.1.0. Tune the numbers when reports from real sessions come in, and run a real Chrome restart with changed tabs (only Firefox and unit tests had one). Source: PR #340, "What this gives up" and "Limits of the check".
 
 </details>
 
@@ -354,7 +351,7 @@ Copilot's four review rounds on #273 (9 inline comments) were resolved. The two 
 | 🟡 | <a id="i-2-9"></a>**2.9** Leftovers in `package.json` | `webextension-polyfill` ships in the runtime bundle but is listed as a devDependency. `"main": "index.js"` points at a file that does not exist. The license is fixed (now `MPL-2.0`), and `crx3` is now used by `scripts/package.mjs` to build the `.crx`. | `package.json` (`"main"` at `package.json:5`) | move `webextension-polyfill` to the right group and remove the `"main"` line. |
 | 🟡 | <a id="i-2-12"></a>**2.12** Stray BOMs and an unused `outDir` | 20 of the 133 files under `src/`, plus `tsconfig.json`, start with a BOM (`src/types/ICommand.ts` and `src/service_worker/ui/open.ts` among them). | `tsconfig.json:4` and more | strip the BOMs and gitignore `ts-built/`. |
 | 🟡 | <a id="i-2-14"></a>**2.14** `npm run watch` does not see `defaults.local.json` | The build-time defaults file (PR #332) is read once when the build starts, so a running watcher keeps the old defaults until it is restarted. The "By default: ..." notes in the options also still name the built-in defaults, not the ones of the file. | `scripts/bundle.mjs:62-68` (the `build-defaults` plugin), `scripts/buildDefaults.mjs`; the restart is documented in `CONTRIBUTING.md:68` | return the file as a watched file from the plugin, so esbuild rebuilds when it changes. |
-| 🟡 | <a id="i-2-15"></a>**2.15** The store screenshots still show Block view first | New installs start in List view since PR #315, but the store screenshots still open with Block view. | `tools/store-shots` (`npm run store:shots`) | shoot them again with List view first, before the 7.1.0 store upload. |
+| 🟡 | <a id="i-2-15"></a>**2.15** The store screenshots still show Block view first | New installs start in List view since PR #315, but the store screenshots still open with Block view. | `tools/store-shots` (`npm run store:shots`) | shoot them again with List view first, for the next store upload (the 7.1.0 upload of 2026-12-10 changed the store texts only, PR #351). |
 | 🟡 | <a id="i-2-16"></a>**2.16** One tool still removes and recreates its output folder | PR #341 moved the build scripts and four tools to a guarded helper that empties a folder and never removes it. `tools/css-baseline/build-app.mjs` still removes its `app/` folder and creates it again, the way `build.mjs` did when it failed with EPERM on Windows. One `shoot` run on the PR's test machine exited 1 with an error that was not captured; this is one possible cause, not shown. The other delete sites under `tools/` (a fixed `app/` or `out/` next to the script, a temporary browser profile) were also left. | `tools/css-baseline/build-app.mjs`; the helper is `scripts/outputDir.mjs` | to try: empty `app/` through the helper as well. |
 
 <details><summary>Full locations and original findings for these 5 items</summary>
@@ -395,7 +392,7 @@ Copilot's four review rounds on #273 (9 inline comments) were resolved. The two 
 #### 2.15 · The store screenshots still show Block view first
 
 - **Where:** `tools/store-shots` (`npm run store:shots`)
-- **Fix:** shoot them again with List view first, before the 7.1.0 store upload. Source: PR #315, "Not done".
+- **Fix:** shoot them again with List view first, for the next store upload (the 7.1.0 upload of 2026-12-10 changed the store texts only, PR #351). Source: PR #315, "Not done".
 
 #### 2.16 · One tool still removes and recreates its output folder
 
@@ -526,7 +523,7 @@ Firefox ships as MV3 from this repo since 7.0.0. `manifest.firefox.json` is an o
 ## P5 — Salvaged from the abandoned "5.3.0" branch
 
 > [!TIP]
-> **7.0.0:** 🟢 1 done · **7.1.0:** 🟢 1 more · 1 to redo · 6 open (of 9). Favicons after first paint shipped in 7.0.0, and the window sort menu is merged for 7.1.0 (5.1, PR #345). The rest are feature ideas.
+> **7.0.0:** 🟢 1 done · **7.1.0:** 🟢 1 more · 1 to redo · 6 open (of 9). Favicons after first paint shipped in 7.0.0, and the window sort menu shipped in 7.1.0 (5.1, PR #345). The rest are feature ideas.
 
 Before the 6.0.0 TypeScript rewrite, an uncommitted "5.3.0" working tree on the old JSX codebase (September 2024) prototyped a first MV3 port plus several features that never shipped. The MV3 port, storage migration, favicon API, AND/OR search, single-tab session restore, name-popup keyboard handling and dark-mode fixes all landed in 6.0.0 in better form. The items below are the parts that did **not** make it into 6.x. They are specs to reimplement in TypeScript, not code to copy. The prototype had bugs, noted per item.
 
@@ -680,7 +677,7 @@ New since the review. Sources: Copilot's last pass on PR #273, the Firefox test 
 
 | | Item | What is wrong | Where | Fix |
 |:-:|---|---|---|---|
-| 🟠 | <a id="i-6-15"></a>**6.15** Hand checks the 7.1.0 pull requests still ask for | Several merged fixes were verified by unit tests or headless runs only, and their PRs say what was not tried: favicons in a real incognito window (PR #317), a drag from a web page onto Tab Manager (PR #319), the three drag fixes in real Firefox and with the toolbar popup or the sidebar as the receiving page (PR #328), the 200 px popup in a real action popup and in Firefox (PR #334), the "Keep names and colors exactly after a restart" button clicked in the Firefox toolbar popup (PR #339), window names after a restart with a signed, installed build (PRs #338, #339, #340), names and colours staying fresh in real Firefox (PR #343), the missed-click rule in real Firefox and in the real toolbar popup (PR #344), the Window order menu in the Firefox sidebar and the pop-out window (PR #345), a search typed with real keys while the popup boots, and window names in Firefox with the `sessions` permission and after a restart (PR #346), the 2 s position poll in the real Firefox sidebar over a long time (PR #347), and the icon's right-click menu in a real browser (PR #348). | no code. `tools/firefox-check` reports drags as MANUAL | run them by hand before the release. |
+| 🟠 | <a id="i-6-15"></a>**6.15** Hand checks the 7.1.0 pull requests still ask for | Several merged fixes were verified by unit tests or headless runs only, and their PRs say what was not tried: favicons in a real incognito window (PR #317), a drag from a web page onto Tab Manager (PR #319), the three drag fixes in real Firefox and with the toolbar popup or the sidebar as the receiving page (PR #328), the 200 px popup in a real action popup and in Firefox (PR #334), the "Keep names and colors exactly after a restart" button clicked in the Firefox toolbar popup (PR #339), window names after a restart with a signed, installed build (PRs #338, #339, #340), names and colours staying fresh in real Firefox (PR #343), the missed-click rule in real Firefox and in the real toolbar popup (PR #344), the Window order menu in the Firefox sidebar and the pop-out window (PR #345), a search typed with real keys while the popup boots, and window names in Firefox with the `sessions` permission and after a restart (PR #346), the 2 s position poll in the real Firefox sidebar over a long time (PR #347), and the icon's right-click menu in a real browser (PR #348). One part was done before the release: the real update check of PR #349 (Chrome for Testing 160, Firefox 158 and Developer Edition 163 on macOS, an update from the released 7.0.0) found the changelog page opening once, no prompt, the extension still enabled, and names, colours, saved windows and settings kept. Still not tried after the release: the real toolbar popup and the Firefox sidebar for the fixes above, Windows and Linux, and an update served by the stores themselves. | no code. `tools/firefox-check` reports drags as MANUAL | run what is left by hand, on the released 7.1.0. |
 | 🟠 | <a id="i-6-5"></a>**6.5** A deleted saved window can stay stored | In Firefox, deleting a saved window or saved tabs and closing Tab Manager right away sometimes keeps them stored: the write on `pagehide` is dropped when the page is torn down first (F14 passed 17 of 20 times on `master`, the stricter variants 1 to 6 of 10). A name typed in the last 300 ms before the close can be lost the same way. Chrome finished these writes in every headless run. | `src/popup/pendingDelete.ts` (`pagehide` flush) | write the delete at once and keep only the Undo in memory. PR #330 tried a larger fix and was dropped, see the fold. |
 
 <details><summary>Full locations and original findings for these 2 items</summary>
@@ -688,7 +685,7 @@ New since the review. Sources: Copilot's last pass on PR #273, the Firefox test 
 #### 6.15 · Hand checks the 7.1.0 pull requests still ask for
 
 - **Where:** no code. `tools/firefox-check` reports drags as MANUAL. The lists are in the "Not tested", "Not checked" and "Limits of the check" parts of PRs #317, #319, #328, #334, #338, #339, #340 and #343 to #348
-- **Fix:** run them by hand before the release. PR #328 also asks whether a tab dropped on an empty part of another Tab Manager page makes the browser load the tab's address there.
+- **Fix:** run what is left by hand, on the released 7.1.0. Done so far: the update from 7.0.0 in real Chrome and Firefox on macOS (PR #349, "Real update check"). PR #328 also asks whether a tab dropped on an empty part of another Tab Manager page makes the browser load the tab's address there.
 
 #### 6.5 · A deleted saved window can stay stored
 
@@ -798,13 +795,14 @@ Fixed between the review and the release, so not listed above: the discarded-tab
 ## P7 — Milestone 7.1.0 (2026-10-10)
 
 > [!NOTE]
-> **10 items for 7.1.0:** 🟢 6 done · 4 open, 1 of them on the shortlist. Six are the issues on the [7.1.0 milestone](https://github.com/stefanXO/Tab-Manager-Plus/milestone/2), four come from the maintainer's own notes on release day. A seventh issue joined the milestone later and is done: build-time default settings (#285, PR #332).
+> **10 items for 7.1.0:** 🟢 6 done in the release · 4 open, 2 of them on the shortlist for the next one. Six are the issues on the [7.1.0 milestone](https://github.com/stefanXO/Tab-Manager-Plus/milestone/2), four come from the maintainer's own notes on release day. A seventh issue joined the milestone later and is done: build-time default settings (#285, PR #332).
 
 ### Do next (shortlist)
 
 | | Item | What is wrong | Where | Fix |
 |:-:|---|---|---|---|
 | 🟠 | <a id="i-7-3"></a>**7.3** The options break out of their box at small widths | At small widths the Theme choice (System, Light, Dark) runs past the box, and the "Donate and Rate buttons" text wraps under its switch instead of staying next to it. | `css/components/controls.css:96` (`.choice`), `css/components/options.css:170` (`@container (min-width: 26rem)`) | let the choice shrink (smaller padding, then wrap), and keep each switch and its label on one row. |
+| 🔵 | <a id="i-7-6"></a>**7.6** Font size and weight options ([#99](https://github.com/stefanXO/Tab-Manager-Plus/issues/99)) | Users ask for a font size setting and bold or normal titles. The selected-tab colours in the issue are fixed in 7.0.0. | options, `css/base/tokens.css` | same as [**5.9**](#i-5-9): a size and a weight setting that set CSS variables. Not started; planned for the release after 7.1.0. The issue is still on the 7.1.0 milestone on GitHub. |
 
 ### Open
 
@@ -812,7 +810,6 @@ Fixed between the review and the release, so not listed above: the discarded-tab
 |:-:|---|---|---|---|
 | 🟡 | <a id="i-7-2"></a>**7.2** Side padding is too wide at tiny widths | In very narrow pages, like the Firefox sidebar, the side padding takes space the tabs need. | `css/layout/narrow.css` (the `upto-450` rules; since PR #335 they hang off classes set by `src/helpers/widthClasses.ts`) | smaller side padding below about 320 px. A class for it exists since PR #321 (`upto-313`, where the bottom bar wraps into two rows). |
 | 🟡 | <a id="i-7-4"></a>**7.4** Text is a little large at small widths | Together with 7.2 and 7.3: at small widths a slightly smaller font would fit more. | `css/layout/narrow.css`, `css/base/typography.css` | lower the base size a step under a width class (`upto-450` or `upto-313`). `tests/popupWidthQueries.test.ts` forbids `max-width` media queries since PR #335. |
-| 🔵 | <a id="i-7-6"></a>**7.6** Font size and weight options ([#99](https://github.com/stefanXO/Tab-Manager-Plus/issues/99)) | Users ask for a font size setting and bold or normal titles. The selected-tab colours in the issue are fixed in 7.0.0. | options, `css/base/tokens.css` | same as [**5.9**](#i-5-9): a size and a weight setting that set CSS variables. Not started; planned for the release after 7.1.0. |
 
 ### Done in 7.1.0
 

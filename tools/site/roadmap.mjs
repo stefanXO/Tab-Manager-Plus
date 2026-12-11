@@ -59,11 +59,15 @@ const p0 = []
 let section = null, sectionTitle = '', sectionAnchor = '', group = 'open'
 let detail = null, inOrig = false, detailDepth = 0
 // Versions, read from the file so a release needs no edit here:
-//   released  "## 7.0.0 — what shipped"        merged  "## 7.1.0 — what is in it" (gone once it ships)
-//   milestone "## P7 — Milestone 7.1.0"        shippedDate  overview row "**7.0.0 release (2026-10-09/10)**"
+//   released  the newest "## X — what shipped" (by version, not by place in the file)
+//   merged    "## X — what is in it", for a version that is merged and not out yet (gone once it ships)
+//   milestone "## P7 — Milestone 7.1.0"        shippedDate  the overview row "**X release (date)**" of that newest version
+//   firstReleased  the oldest "what shipped": a done line with no version of its own belongs to it
 //   doneIn    the version of the "Done in X" group (or "N fixed in X" fold) a done line sits in
 const VER = '(\\d+\\.\\d+\\.\\d+)'
-let released = null, merged = null, milestone = null, shippedDate = null, doneIn = null, p0Title = ''
+let released = null, firstReleased = null, merged = null, milestone = null, shippedDate = null, doneIn = null, p0Title = ''
+const newer = (a, b) => a.localeCompare(b, undefined, {numeric: true}) > 0
+const relDates = {}
 const details = {} // num -> {where, fix, orig}
 
 for (let i = 0; i < lines.length; i++) {
@@ -75,11 +79,15 @@ for (let i = 0; i < lines.length; i++) {
 		sectionAnchor = slug(h)
 		const k = h.match(/^(P\d+b?)\b/)
 		let v
-		if ((v = h.match(new RegExp('^' + VER + ' — what shipped')))) released = v[1]
+		const shippedHead = h.match(new RegExp('^' + VER + ' — what shipped'))
+		if (shippedHead) {
+			if (!released || newer(shippedHead[1], released)) released = shippedHead[1]
+			if (!firstReleased || newer(firstReleased, shippedHead[1])) firstReleased = shippedHead[1]
+		}
 		if ((v = h.match(new RegExp('^' + VER + ' — what is in it')))) merged = v[1]
 		if ((v = h.match(new RegExp('^P7\\b.*Milestone ' + VER)))) milestone = v[1]
 		if ((v = h.match(/^P0 — (.+)$/))) p0Title = v[1]
-		section = k ? k[1] : (released && h.startsWith(released) ? 'R700' : h)
+		section = k ? k[1] : (shippedHead ? 'R700' : h)
 		group = 'open'; doneIn = null
 		detail = null; inOrig = false
 		continue
@@ -107,7 +115,7 @@ for (let i = 0; i < lines.length; i++) {
 		}
 		if (c.length >= 6 && /\*\*Total\*\*/.test(c[1])) overview.total = {done: parseInt(c[2].replace(/\*/g, '')), open: parseInt(c[3].replace(/\*/g, '')), items: parseInt(c[5].replace(/\*/g, ''))}
 		const rel = c.length >= 6 && c[1].match(new RegExp('\\*\\*' + VER + ' release(?: \\((\\d{4}-\\d{2}-\\d{2}))?'))
-		if (rel) { overview.R700 = {done: parseInt(c[2].replace(/\*/g, ''))}; shippedDate = rel[2] || null }
+		if (rel) { overview.R700 = {done: parseInt(c[2].replace(/\*/g, ''))}; relDates[rel[1]] = rel[2] || null }
 		continue
 	}
 	if (!section) {
@@ -215,9 +223,10 @@ for (const it of items) {
 		: 'later'
 	it.link = GH + it.anchor
 	it.status = it.group === 'reverted' ? 'reverted' : it.group === 'done' ? 'done' : it.group === 'asis' ? 'asis' : 'open'
-	// a done line outside a versioned group was fixed for the released version
-	if (it.status === 'done' || it.status === 'reverted') it.doneIn = it.doneIn || released
+	// a done line outside a versioned group was fixed for the first release of this list
+	if (it.status === 'done' || it.status === 'reverted') it.doneIn = it.doneIn || firstReleased
 }
+shippedDate = (released && relDates[released]) || null
 // done items per version, oldest first: [["7.0.0", 50], ["7.1.0", 24]]
 const doneBy = []
 for (const it of items) if (it.status === 'done' && it.doneIn) { const e = doneBy.find((x) => x[0] === it.doneIn); if (e) e[1]++; else doneBy.push([it.doneIn, 1]) }
@@ -364,7 +373,7 @@ function client() {
 	const URG = {high: 'High', medium: 'Medium', low: 'Low', idea: 'Idea or larger effort', done: 'Done', asis: 'Left as is', reverted: 'Reverted'}
 	const URG_CHIPS = ['high', 'medium', 'low', 'idea', 'done', 'asis']
 	const LANES = [
-		{id: 'shipped', name: D.merged ? `Done · ${D.released} and ${D.merged}` : `Shipped · ${D.released || 'done'}`, sub: D.merged ? `Shipped in ${D.released}, or merged for ${D.merged}, which is not released yet.` : `Fixed in the ${D.released || 'last'} release.`},
+		{id: 'shipped', name: (D.merged ? 'Done · ' : 'Shipped · ') + (D.doneBy.map((x) => x[0]).join(' and ') || D.released || 'done'), sub: D.merged ? `Shipped in ${D.doneBy.map((x) => x[0]).filter((v) => v !== D.merged).join(' and ')}, or merged for ${D.merged}, which is not released yet.` : `Fixed in the ${D.doneBy.map((x) => x[0]).join(' and ') || D.released || 'last'} release${D.doneBy.length > 1 ? 's' : ''}.`},
 		{id: 'next', name: 'Up next', sub: (D.shortlist || 'The shortlist') + ', in the order to do it.'},
 		{id: 'milestone', name: `Milestone · ${D.milestone || ''}`, sub: `Open on the ${D.milestone || ''} milestone and not on the shortlist.`},
 		{id: 'later', name: 'Later · open', sub: 'Bugs and cleanups with no release yet.'},
@@ -556,7 +565,7 @@ function client() {
 }
 
 const json = JSON.stringify(data).replace(/</g, '\\u003c')
-const legend = Object.entries({high: 'High: users lose data or see the wrong thing', medium: 'Medium: a visible bug with a workaround', low: 'Low: polish and rare cases', idea: 'Idea or larger effort', done: 'Done' + (released ? ' in ' + released + (merged ? ', or merged for ' + merged : '') : ''), asis: 'Left as is, by decision'})
+const legend = Object.entries({high: 'High: users lose data or see the wrong thing', medium: 'Medium: a visible bug with a workaround', low: 'Low: polish and rare cases', idea: 'Idea or larger effort', done: 'Done' + (doneBy.length ? ' in ' + doneBy.filter((x) => x[0] !== merged).map((x) => x[0]).join(' or ') + (merged ? ', or merged for ' + merged : '') : ''), asis: 'Left as is, by decision'})
 	.map(([k, v]) => `<span style="--u:var(--u-${k})">${v}</span>`).join('')
 const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
