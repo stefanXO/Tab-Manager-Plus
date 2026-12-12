@@ -474,17 +474,22 @@
 	font-weight: normal;
 	white-space: nowrap;
 }
-/* in a box the buttons float over the header's end, so they do not widen the box */
+/* in a box the buttons float above its top edge (on the box's hover), so they
+   neither widen the box nor cover the header's arrow and name */
 .tab-group-header.in-box .group-buttons {
 	position: absolute;
-	right: 0.3rem;
-	top: 0.1rem;
-	padding-left: 0.3rem;
+	right: -2px;
+	bottom: 100%;
+	margin-bottom: 1px;
+	padding: 0.1rem 0.2rem;
 	background: var(--tile-bg);
-	border-radius: 3px;
+	border: 1px solid var(--tile-border);
+	border-radius: 4px;
 	pointer-events: none;
+	z-index: 5;
 }
-.tab-group-header.in-box:hover .group-buttons, .tab-group-header.in-box:focus-within .group-buttons {
+.tab-group-box:hover > .tab-group-header .group-buttons, .tab-group-header.in-box:focus-within .group-buttons {
+	opacity: 1;
 	pointer-events: auto;
 }
 .tab-group-header .group-chevron {
@@ -535,7 +540,8 @@
 	opacity: 0.55;
 }
 /* a group collapsed in the list: only its header shows */
-.icon.tab.group-hidden {
+.window .icon.tab.grouped.group-hidden {
+	/* more specific than the list row's and the tile's own display */
 	display: none;
 }
 .tab-group-box.collapsed > .tab-group-tiles {
