@@ -1,4 +1,4 @@
-import {tabGroupsApi, loadTabGroups} from "@helpers/tabGroups";
+import {groupEvents, loadTabGroups} from "@helpers/tabGroups";
 import {getLocalStorage, setLocalStorage, getLocalStorageMap} from "@helpers/storage";
 import {LiveStorage, LiveMark, idMap, idList} from "../liveStorage";
 import {LIVE_KEYS, LiveKey} from "../boot";
@@ -337,7 +337,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			dirty: false
 		};
 
-		if (boot) Object.assign(this.state, this.windowState(this.sorted(boot.windows, s)));
+		if (boot) Object.assign(this.state, this.windowState(this.sorted(boot.windows, s)), {tabGroups: boot.tabGroups});
 
 		this.rootRef = React.createRef();
 		this.windowContainerRef = React.createRef();
@@ -424,7 +424,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		browser.tabs.onDetached.removeListener(this.runUpdate);
 		browser.tabs.onAttached.removeListener(this.runUpdate);
 		browser.tabs.onActivated.removeListener(this.runSlowUpdate);
-		for (const ev of this.groupEvents()) ev.removeListener(this.runSlowUpdate);
+		for (const ev of groupEvents()) ev.removeListener(this.runSlowUpdate);
 
 		browser.windows.onFocusChanged.removeListener(this.runUpdate);
 		this.boundsEvent()?.removeListener(this.onBoundsChanged);
@@ -1177,7 +1177,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		browser.tabs.onDetached.addListener(this.runUpdate);
 		browser.tabs.onAttached.addListener(this.runUpdate);
 		browser.tabs.onActivated.addListener(this.runSlowUpdate);
-		for (const ev of this.groupEvents()) ev.addListener(this.runSlowUpdate);
+		for (const ev of groupEvents()) ev.addListener(this.runSlowUpdate);
 
 		browser.windows.onFocusChanged.addListener(this.runUpdate);
 		// Chrome tells when a window was moved or resized (Firefox has no such event)
@@ -1907,12 +1907,6 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// A window was moved or resized: listed by "Position on screen" it may
 	// have a new place. The event comes many times during one drag, so the
 	// list waits for it to end; no other order reads the bounds.
-	// Chrome and Edge tell when a tab group is made, renamed, recolored,
-	// collapsed or gone (Firefox has no tab groups)
-	private groupEvents() : { addListener(fn : () => void) : void, removeListener(fn : () => void) : void }[] {
-		const api = tabGroupsApi();
-		return api ? [api.onCreated, api.onUpdated, api.onRemoved].filter(Boolean) : [];
-	}
 	private boundsEvent() : { addListener(fn : () => void) : void, removeListener(fn : () => void) : void } | undefined {
 		return (browser.windows as unknown as { onBoundsChanged? : { addListener(fn : () => void) : void, removeListener(fn : () => void) : void } }).onBoundsChanged;
 	}

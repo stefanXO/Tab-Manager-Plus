@@ -1,5 +1,6 @@
 "use strict";
 
+import {loadTabGroups, groupEvents, type TabGroupInfo} from "@helpers/tabGroups";
 import * as browser from 'webextension-polyfill';
 import * as S from "@strings";
 import {settingsFromStored, Settings, SETTING_READ_KEYS} from "@helpers/settings";
@@ -24,6 +25,8 @@ export type LiveKey = typeof LIVE_KEYS[number];
 export interface BootData {
 	settings : Settings;
 	windows : browser.Windows.Window[];
+	// the browser's tab groups (empty where there are none)
+	tabGroups : Map<number, TabGroupInfo>;
 	// the window order, the last-active times and the windows' names and
 	// colors, as storage has them now and from now on; of the saved windows
 	// it knows whether they changed (the manager keeps them, savedWrites.ts)
@@ -56,7 +59,7 @@ export function startLive() : LiveStorage<LiveKey> {
 function tabEvents() : { addListener : (fn : () => void) => void, removeListener : (fn : () => void) => void }[] {
 	const t = browser.tabs, w = browser.windows;
 	return [t.onCreated, t.onUpdated, t.onMoved, t.onRemoved, t.onReplaced, t.onDetached, t.onAttached, t.onActivated,
-		w.onFocusChanged, w.onCreated, w.onRemoved] as any[];
+		w.onFocusChanged, w.onCreated, w.onRemoved, ...groupEvents()] as any[];
 }
 
 export async function fetchBootData(version : string, live : LiveStorage<LiveKey>) : Promise<BootData> {
@@ -81,13 +84,14 @@ export async function fetchBootData(version : string, live : LiveStorage<LiveKey
 		const saved = browser.storage.local.get(S.sessions).then(
 			(stored) => stored[S.sessions] ?? {},
 			(e) => { console.error("the saved windows could not be read", e); return null; });
-		const [stored, windows] = await Promise.all([
+		const [stored, windows, tabGroups] = await Promise.all([
 			browser.storage.local.get([...SETTING_READ_KEYS, ...FIRST_KEYS]),
-			browser.windows.getAll({ populate: true })
+			browser.windows.getAll({ populate: true }),
+			loadTabGroups()
 		]);
 		live.take(stored, mark, FIRST_KEYS);
 		const settings = await settingsFromStored(version, stored);
-		return { settings, windows, live, mark, saved, changed, moved };
+		return { settings, windows, tabGroups, live, mark, saved, changed, moved };
 	} catch (e) {
 		// popup.tsx tries again: with new listeners
 		changed();

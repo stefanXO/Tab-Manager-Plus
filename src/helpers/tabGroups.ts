@@ -61,6 +61,12 @@ export function tabGroupsApi() : GroupsApi | undefined {
 	return g.chrome?.tabGroups ?? g.browser?.tabGroups;
 }
 
+// the events after which the groups are read again (none without tab groups)
+export function groupEvents() : Event[] {
+	const api = tabGroupsApi();
+	return api ? [api.onCreated, api.onUpdated, api.onRemoved].filter((e) : e is Event => !!e) : [];
+}
+
 // every group in every window, by id; empty where there are none or the
 // permission is missing
 export async function loadTabGroups() : Promise<Map<number, TabGroupInfo>> {

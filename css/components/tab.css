@@ -388,8 +388,18 @@
 }
 .icon.tab.grouped.full > .tab-group {
 	right: auto;
-	top: 0;
+	/* up and down over the row's own 1px border, so the bars of neighbouring
+	   rows of one group meet in a single line */
+	top: -1px;
+	bottom: -1px;
 	height: auto;
 	width: 4px;
 	border-radius: 2px 0 0 2px;
+}
+/* the run of one group: round only its first and its last end */
+.icon.tab.grouped.full.group-prev > .tab-group {
+	border-top-left-radius: 0;
+}
+.icon.tab.grouped.full.group-next > .tab-group {
+	border-bottom-left-radius: 0;
 }

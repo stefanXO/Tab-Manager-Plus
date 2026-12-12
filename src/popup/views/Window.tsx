@@ -147,7 +147,11 @@ export class Window extends React.Component<IWindow, IWindowState> {
 
 		let hideWindow = true;
 		let titleAdded = false;
+		// the tabs the list shows, to tell where a group's run of rows starts and ends
+		const shown = this.props.tabs.filter((t) => tabShow(t.id, this.props.hiddenTabs, this.props.filterTabs, this.props.selection) !== "hidden");
+		const sameGroup = (a? : browser.Tabs.Tab, b? : browser.Tabs.Tab) => !!a && !!b && !!groupOf(a, this.props.tabGroups) && a.groupId === b.groupId;
 		let tabs = this.props.tabs.map((tab) => {
+			const at = shown.indexOf(tab);
 			// a selected tab is never hidden: it fades like any non-match
 			const show = tabShow(tab.id, this.props.hiddenTabs, this.props.filterTabs, this.props.selection);
 			const isHidden : boolean = show === "hidden";
@@ -165,6 +169,8 @@ export class Window extends React.Component<IWindow, IWindowState> {
 					key={"windowtab_" + this.props.window.id + "_" + tab.id}
 					tabs={this.props.tabs}
 					group={groupOf(tab, this.props.tabGroups)}
+					groupJoinsPrev={at > 0 && sameGroup(shown[at - 1], tab)}
+					groupJoinsNext={at >= 0 && sameGroup(shown[at + 1], tab)}
 					onDragChange={this.refreshTabs}
 					window={this.props.window}
 					layout={this.props.layout}
