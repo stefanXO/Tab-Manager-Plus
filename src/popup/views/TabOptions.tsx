@@ -55,7 +55,7 @@ const HELP = {
 	exportSettings: "Allows you to export your Tab Manager Plus settings to an external settings file. Saved windows, window names and colors are not part of it",
 	importSettings: "Allows you to restore your settings from an external settings file",
 	badge: "Shows the number of open tabs on the Tab Manager icon. Default : on",
-	badgeCount: "What the number on the icon counts: all your tabs, the tabs of the window you are in, or your windows. Default : All tabs",
+	badgeCount: "What the number on the icon counts: all your tabs, the tabs of each window on its own icon, or your windows. Default : All tabs",
 	openInOwnTab: "What a click on the Tab Manager Plus icon opens: the popup, its own tab, or the pop-out window. Default : popup",
 	hide: "Automatically minimizes inactive browser windows. Default : off",
 	monitors: "Lets the window card's map show every monitor, not just the one this popup is on. Recommended : on",
@@ -88,7 +88,7 @@ const OPEN_CHOICES : readonly { value : OpenMode, label : string }[] = [
 ];
 const BADGE_COUNT_CHOICES : readonly { value : BadgeCount, label : string }[] = [
 	{ value: "tabs", label: "All tabs" },
-	{ value: "window", label: "This window" },
+	{ value: "window", label: "Per window" },
 	{ value: "windows", label: "Windows" }
 ];
 const WINDOW_ORDER_CHOICES : readonly { value : WindowOrder, label : string }[] = WINDOW_ORDERS.map((value) => ({ value, label: WINDOW_ORDER_LABELS[value] }));
@@ -422,7 +422,7 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 						value={p.badgeCount}
 						choices={BADGE_COUNT_CHOICES}
 						onChange={this.changeBadgeCount}
-						description="What the number on the icon counts: all your open tabs, only the tabs of the browser window you are in (the number changes when you switch windows), or your open windows. Hovering over the icon shows the exact numbers."
+						description="What the number on the icon counts: all your open tabs, the tabs of each window (every window's icon shows its own number, also with two windows side by side), or your open windows. Hovering over the icon shows the exact numbers."
 						notes={["By default: All tabs"]}
 					/>
 					<ChoiceOption

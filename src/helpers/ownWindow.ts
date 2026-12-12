@@ -46,15 +46,6 @@ export function countedWindows(tabs : { windowId? : number }[]) : number {
 	return new Set(tabs.map((t) => t.windowId)).size;
 }
 
-// The browser window the badge counts with "The icon counts: This window": the
-// browser's last focused normal window, unless that is Tab Manager Plus's own
-// window. undefined: ask lastActiveBrowserWindow (Firefox answers with the
-// pop-out window itself, and the own window is never the one you are in).
-export function focusedBrowserWindow(last : (WindowLike & { id? : number, type? : string }) | undefined, page : string) : number | undefined {
-	if (!last || last.id === undefined || (last.type && last.type !== "normal") || isOwnWindow(last, page)) return undefined;
-	return last.id;
-}
-
 // The browser window "Close current Tab" means in the pop-out window, when
 // the browser cannot be asked for it (Firefox answers getLastFocused with the
 // pop-out window itself): the browser window that had the focus last, by the
