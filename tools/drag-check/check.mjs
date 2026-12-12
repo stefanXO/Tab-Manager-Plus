@@ -1824,6 +1824,21 @@ try {
 				const el = document.querySelector('#session-s2')
 				el.scrollIntoView({block: 'nearest', inline: 'nearest'})
 				const r = el.getBoundingClientRect()
+				// a spot the card acts on (src/popup/cardClick.ts): more than TILE_MARGIN (10)
+				// px from every tile, not in the title bar or the action icons. The card's
+				// left padding is only 4 px from the tiles in the list view, so a fixed
+				// left+3 does nothing there; take the free spot farthest from them
+				const near = [...el.querySelectorAll('.tab, h3, .actions, .icon')].map((t) => t.getBoundingClientRect()).filter((b) => b.width > 0)
+				const gap = (x, y) => Math.min(...near.map((b) => Math.max(b.left - x, 0, x - b.right, b.top - y, y - b.bottom)))
+				let best = null
+				for (let y = Math.max(r.top, 0) + 4; y < Math.min(r.bottom, innerHeight) - 4; y += 4) {
+					for (let x = r.left + 4; x < Math.min(r.right, innerWidth) - 4; x += 4) {
+						if (!document.elementFromPoint(x, y)?.closest('#session-s2')) continue
+						const g = gap(x, y)
+						if (g > 12 && (!best || g > best.g)) best = {x, y, g}
+					}
+				}
+				if (best) return {x: best.x, y: best.y}
 				return {x: r.left + 3, y: r.top + r.height / 2}
 			})
 			await clickAt(edge)
