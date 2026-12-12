@@ -1,5 +1,5 @@
-// The browser's tab groups (Chrome and Edge, the tabGroups API; Firefox has
-// none, so there nothing is read and no tab is ever grouped).
+// The browser's tab groups (the tabGroups API: Chrome, Edge, Firefox 139 and
+// newer). Where the browser has none, nothing is read and no tab is grouped.
 
 export interface TabGroupInfo {
 	id: number,
