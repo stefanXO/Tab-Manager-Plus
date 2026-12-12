@@ -46,6 +46,7 @@ export function groupOf(
 
 interface GroupsApi {
 	query(info : object) : Promise<TabGroupInfo[]>,
+	update(id : number, props : { title? : string, color? : string, collapsed? : boolean }) : Promise<unknown>,
 	onCreated? : Event,
 	onUpdated? : Event,
 	onRemoved? : Event
@@ -57,8 +58,98 @@ interface Event {
 
 // undefined where the browser has no tab groups
 export function tabGroupsApi() : GroupsApi | undefined {
-	const g = globalThis as unknown as { chrome? : { tabGroups? : GroupsApi }, browser? : { tabGroups? : GroupsApi } };
-	return g.chrome?.tabGroups ?? g.browser?.tabGroups;
+	return extension()?.tabGroups;
+}
+
+interface TabsApi {
+	group(info : { tabIds : number[], groupId? : number }) : Promise<number>,
+	ungroup(tabIds : number[]) : Promise<void>
+}
+interface Extension {
+	tabGroups? : GroupsApi,
+	tabs? : Partial<TabsApi>
+}
+// The browser's extension API. Firefox's own `browser` first (promises all
+// through), else Chrome's and Edge's `chrome` (promises too in manifest 3).
+function extension() : Extension | undefined {
+	const g = globalThis as unknown as { chrome? : Extension, browser? : Extension };
+	return g.browser?.tabGroups ? g.browser : g.chrome;
+}
+
+// whether the browser has tab groups at all
+export function groupsSupported() : boolean {
+	return !!extension()?.tabGroups;
+}
+
+// A group's name, color or collapsed state changed from here
+export async function updateTabGroup(id : number, props : { title? : string, color? : string, collapsed? : boolean }) : Promise<void> {
+	await tabGroupsApi()?.update(id, props);
+}
+// Takes the tabs out of their groups (the tabs stay)
+export async function ungroupTabs(tabIds : number[]) : Promise<void> {
+	if (tabIds.length) await extension()?.tabs?.ungroup?.(tabIds);
+}
+// The tabs into the group `groupId`, or into a new group without one (the
+// tabs must be in one window); resolves with the group's id
+export async function groupTabs(tabIds : number[], groupId? : number) : Promise<number | undefined> {
+	if (!tabIds.length) return undefined;
+	return extension()?.tabs?.group?.(groupId === undefined ? { tabIds } : { tabIds, groupId });
+}
+
+// the browser's color names, in the order the color dot steps through them
+export const COLOR_ORDER = ["grey", "blue", "red", "yellow", "green", "pink", "purple", "cyan", "orange"];
+export function nextColor(color : string) : string {
+	const at = COLOR_ORDER.indexOf(color);
+	return COLOR_ORDER[(at + 1) % COLOR_ORDER.length];
+}
+
+// A group as a saved window keeps it. The id is the browser's, from when the
+// window was saved: only to tell which saved tabs were in it.
+export type SavedTabGroup = TabGroupInfo;
+
+// the groups the tabs are in, for a saved window; none when no tab is grouped
+export function savedGroupsOf(tabs : readonly { groupId? : number }[], groups : Map<number, TabGroupInfo> | undefined) : SavedTabGroup[] {
+	const out = new Map<number, SavedTabGroup>();
+	for (const tab of tabs) {
+		const g = groupOf(tab, groups);
+		if (g && !out.has(g.id)) out.set(g.id, { id: g.id, title: g.title, color: g.color, collapsed: g.collapsed });
+	}
+	return [...out.values()];
+}
+
+// What to group again after a saved window was restored: for each saved
+// group, the positions (in the saved tabs) of the tabs that were in it. A
+// group of one tab is kept, as the browser keeps it.
+export function groupsToRestore(tabs : readonly { groupId? : number }[], saved : readonly SavedTabGroup[] | undefined) : { group : SavedTabGroup, positions : number[] }[] {
+	if (!saved || !saved.length) return [];
+	const out : { group : SavedTabGroup, positions : number[] }[] = [];
+	for (const group of saved) {
+		const positions : number[] = [];
+		tabs.forEach((tab, i) => { if (tab.groupId === group.id) positions.push(i); });
+		if (positions.length) out.push({ group, positions });
+	}
+	return out;
+}
+
+// What to change after tabs were dropped in a window. `order`: the window's
+// tabs, left to right, as they are now; `moved`: the tabs that were dropped.
+// A dropped tab with a neighbour on each side (not dropped themselves) that are
+// in one group joins that group; any other lands outside every group.
+export function afterDrop(order : readonly { id : number, groupId? : number }[], moved : ReadonlySet<number>) : { join : Map<number, number[]>, leave : number[] } {
+	const join = new Map<number, number[]>();
+	const leave : number[] = [];
+	for (const tab of order) {
+		if (!moved.has(tab.id)) continue;
+		const at = order.indexOf(tab);
+		const before = [...order.slice(0, at)].reverse().find((t) => !moved.has(t.id));
+		const after = order.slice(at + 1).find((t) => !moved.has(t.id));
+		const target = before && after && before.groupId !== undefined && before.groupId !== NO_GROUP && before.groupId === after.groupId ? before.groupId : NO_GROUP;
+		const now = tab.groupId === undefined ? NO_GROUP : tab.groupId;
+		if (target === now) continue;
+		if (target === NO_GROUP) leave.push(tab.id);
+		else join.set(target, [...(join.get(target) ?? []), tab.id]);
+	}
+	return { join, leave };
 }
 
 // the events after which the groups are read again (none without tab groups)

@@ -8,6 +8,7 @@ import {RestoreTrace, appendRestoreLog, buildRestoreDiagnostic, RestoreDiagnosti
 import {windowFingerprint, windowSketch, sameSketch} from "@helpers/windows";
 import type {StoredPrint, WindowSketch} from "@helpers/windows";
 import {firefoxCanOpen} from "@helpers/aboutPages";
+import {groupsToRestore, groupTabs, updateTabGroup} from "@helpers/tabGroups";
 import {setWindowColor, setWindowName} from "@background/actions";
 import {holdWindow, releaseWindow} from "@background/limitHold";
 import {findPopout, popoutOpening} from "@ui/open";
@@ -145,6 +146,8 @@ export async function createWindowWithSessionTabs(session: ISavedSession, tabId:
 
 	// the tab limit leaves the tabs of a saved window alone (limitHold.ts)
 	holdWindow(newWindow.id);
+	// the tab each saved tab became, by its place in the saved window
+	const made = new Map<number, number>();
 	try {
 		for (let i = 0; i < session.tabs.length; i++) {
 			let newTab = Object.keys(session.tabs[i])
@@ -169,16 +172,20 @@ export async function createWindowWithSessionTabs(session: ISavedSession, tabId:
 				fTab.url = "";
 			}
 			try {
-				await browser.tabs.create(fTab).catch(function (error) {
+				const created = await browser.tabs.create(fTab).catch(function (error) {
 					console.error(error);
 					console.log(error);
 					console.log(error.message);
 				});
+				if (created && typeof created.id === "number") made.set(i, created.id);
 			} catch (e) {
 				console.log("couldn't restore tab");
 				console.error(e);
 			}
 		}
+		// the tab groups again, when the whole window is restored (one tab alone
+		// has no group to go back to)
+		if (tabId == null) await regroup(session, made);
 	} finally {
 		releaseWindow(newWindow.id);
 	}
@@ -197,6 +204,22 @@ export async function createWindowWithSessionTabs(session: ISavedSession, tabId:
 
 	await browser.windows.update(newWindow.id, {focused: true});
 	return newWindow.id;
+}
+
+// Groups the restored tabs as the saved window had them, with the group's name,
+// color and collapsed state. A group that cannot be made is logged and skipped:
+// its tabs stay, ungrouped.
+async function regroup(session : ISavedSession, made : Map<number, number>) {
+	for (const {group, positions} of groupsToRestore(session.tabs, session.tabGroups)) {
+		const ids = positions.map((p) => made.get(p)).filter((id) : id is number => id !== undefined);
+		if (!ids.length) continue;
+		try {
+			const groupId = await groupTabs(ids);
+			if (groupId !== undefined) await updateTabGroup(groupId, {title: group.title, color: group.color, collapsed: group.collapsed});
+		} catch (e) {
+			console.error("could not group the restored tabs", group.title, e);
+		}
+	}
 }
 
 // browser.windows for helpers/restoreMaximize.ts

@@ -414,3 +414,82 @@
 	border-bottom-left-radius: 0;
 	border-bottom-right-radius: 0;
 }
+
+/* The group's header: the color dot, the name, and the buttons that rename
+   the group, take the selected tabs in and the tabs out. The buttons show
+   while the pointer or the keyboard is on the header. */
+.tab-group-header {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	box-sizing: border-box;
+	min-width: 0;
+	padding: 0.1rem 0.4rem;
+	font-size: 0.75rem;
+	line-height: 1.1rem;
+	font-weight: bold;
+}
+.tab-group-header.in-box {
+	flex: 1 0 100%;
+	padding: 0.15rem 0.5rem 0;
+}
+.tab-group-header .group-dot {
+	flex: none;
+	width: 0.7rem;
+	height: 0.7rem;
+	border-radius: 50%;
+	background: var(--group-color);
+	cursor: pointer;
+}
+.tab-group-header .group-name {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.tab-group-header.unnamed .group-name {
+	font-weight: normal;
+	font-style: italic;
+}
+.tab-group-header .group-name-input {
+	flex: 1 1 auto;
+	min-width: 4rem;
+	font: inherit;
+}
+.tab-group-header .group-buttons {
+	display: flex;
+	gap: 0.3rem;
+	margin-left: auto;
+	opacity: 0;
+	font-weight: normal;
+	white-space: nowrap;
+}
+.tab-group-header:hover .group-buttons, .tab-group-header:focus-within .group-buttons {
+	opacity: 1;
+}
+.tab-group-header .group-button, .tabaction-text {
+	cursor: pointer;
+	padding: 0 0.3rem;
+	border: 1px solid var(--chip-solid-border);
+	border-radius: 3px;
+	font-size: 0.65rem;
+	line-height: 1rem;
+	background: var(--chip-solid-bg);
+}
+.tabaction-text {
+	display: inline-block;
+	margin-right: 0.4rem;
+	font-weight: normal;
+}
+/* the list: the header sits above the group's rows, level with their bar */
+.window.vertical .tab-group-header:not(.in-box) {
+	height: 1.4rem;
+	margin-top: 0.15rem;
+	border-bottom: 1px solid var(--divider);
+}
+/* a group collapsed in the browser's strip: its tabs still show, dimmed */
+.icon.tab.group-collapsed {
+	opacity: 0.55;
+}

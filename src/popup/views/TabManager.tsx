@@ -1,4 +1,4 @@
-import {groupEvents, loadTabGroups} from "@helpers/tabGroups";
+import {groupEvents, loadTabGroups, groupsSupported, afterDrop, ungroupTabs, groupTabs} from "@helpers/tabGroups";
 import {getLocalStorage, setLocalStorage, getLocalStorageMap} from "@helpers/storage";
 import {LiveStorage, LiveMark, idMap, idList} from "../liveStorage";
 import {LIVE_KEYS, LiveKey} from "../boot";
@@ -2192,7 +2192,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 				windowsInfo: info,
 				name: "",
 				incognito: group.incognito,
-				firefox: IS_FIREFOX
+				firefox: IS_FIREFOX,
+				groups: this.state.tabGroups
 			});
 			// nothing Firefox can restore in it
 			if (session.tabs.length === 0) continue;
@@ -3156,6 +3157,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 				for (const t of kinds.go) if (ids.has(t.id)) moved.add(t.id);
 			}
 		}
+		// a tab dropped between two tabs of a group joins it, any other leaves its group
+		if (index !== undefined && moved.size > 0) await this.regroupAfterDrop(windowId, moved);
 		if (moved.size < kinds.go.length) left.push({ reason: "move-refused", n: kinds.go.length - moved.size });
 		// a moved tab the search does not match stays selected, and so on
 		// screen (../searchPicks.ts movedLeaving); it is the user's now
@@ -3163,6 +3166,21 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		for (const id of moved) if (this.state.hiddenTabs.has(id)) this.searchPicks.touch(id);
 		this.leftOut("moved", "tab", asked, moved.size, left);
 		this.update();
+	}
+	// The window's tabs as they are now: the tabs that were dropped join the group
+	// they landed in the middle of (../../helpers/tabGroups.ts afterDrop) or
+	// come out of the one they were in. Does nothing where there are no groups.
+	private async regroupAfterDrop(windowId : number, moved : ReadonlySet<number>) {
+		if (!groupsSupported()) return;
+		try {
+			const there = await browser.tabs.query({ windowId });
+			const order = there.sort((a, b) => a.index - b.index).map((t) => ({ id: t.id!, groupId: (t as { groupId? : number }).groupId }));
+			const {join, leave} = afterDrop(order, moved);
+			await ungroupTabs(leave);
+			for (const [groupId, ids] of join) await groupTabs(ids, groupId);
+		} catch (e) {
+			console.error("could not regroup the dropped tabs", e);
+		}
 	}
 	// The tabs a drop took are done with: they leave the selection. Selected
 	// tabs it did not take (left out) stay selected.

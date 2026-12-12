@@ -3,7 +3,8 @@
 import {Tab} from "@views";
 import * as S from "@strings";
 import {LAYOUT, isBlockLayout} from "@helpers/settings";
-import {groupOf, groupColor} from "@helpers/tabGroups";
+import {groupOf, groupColor, groupTabs, groupsSupported, NO_GROUP} from "@helpers/tabGroups";
+import {TabGroupHeader} from "./TabGroupHeader";
 import * as React from "react";
 import {maybePluralize, timeAgo} from "@helpers/utils";
 import * as browser from 'webextension-polyfill';
@@ -187,9 +188,13 @@ export class Window extends React.Component<IWindow, IWindowState> {
 				/>
 			);
 		});
-		// the tile layouts frame a group's tiles in a box in the group's color;
-		// the list marks them with a bar down the rows (Tab.tsx, css/components/tab.css)
-		if (this.props.layout !== LAYOUT.list) {
+		// A group's header names it and holds its buttons (./TabGroupHeader.tsx).
+		// The tile layouts frame the group's tiles, header first, in a box in the
+		// group's color; the list puts the header above the group's rows, which
+		// carry a bar in the color (Tab.tsx, css/components/tab.css)
+		const inBox = this.props.layout !== LAYOUT.list;
+		const selectedHere = this.props.tabs.filter((t) => this.props.selection.has(t.id));
+		{
 			const nodes = tabs;
 			tabs = [];
 			for (let i = 0; i < nodes.length;) {
@@ -199,15 +204,30 @@ export class Window extends React.Component<IWindow, IWindowState> {
 				while (end < nodes.length && this.props.tabs[end].groupId === group.id) end++;
 				const members = this.props.tabs.slice(i, end);
 				const anyShown = members.some((t) => shown.includes(t));
-				tabs.push(
-					<div
-						key={"windowgroup_" + this.props.window.id + "_" + group.id}
-						className={"tab-group-box" + (anyShown ? "" : " hidden")}
-						style={{"--group-color": groupColor(group.color)} as React.CSSProperties}
-					>
-						{nodes.slice(i, end)}
-					</div>
-				);
+				const header = anyShown ? (
+					<TabGroupHeader
+						key={"windowgroupheader_" + this.props.window.id + "_" + group.id}
+						group={group}
+						tabIds={members.map((t) => t.id)}
+						addable={selectedHere.filter((t) => t.groupId !== group.id).map((t) => t.id)}
+						inBox={inBox}
+					/>
+				) : null;
+				if (inBox) {
+					tabs.push(
+						<div
+							key={"windowgroup_" + this.props.window.id + "_" + group.id}
+							className={"tab-group-box" + (anyShown ? "" : " hidden") + (group.collapsed ? " collapsed" : "")}
+							style={{"--group-color": groupColor(group.color)} as React.CSSProperties}
+						>
+							{header}
+							{nodes.slice(i, end)}
+						</div>
+					);
+				} else {
+					if (header) tabs.push(header);
+					tabs.push(...nodes.slice(i, end));
+				}
 				i = end;
 			}
 		}
@@ -240,6 +260,16 @@ export class Window extends React.Component<IWindow, IWindowState> {
 								)}
 								onClick={this.save}
 							/>
+						) : false}
+						{selectedHere.length > 0 && selectedHere.some((t) => t.groupId === undefined || t.groupId === NO_GROUP) && groupsSupported() ? (
+							<div
+								className="tabaction-text group-selected"
+								role="button"
+								{...ACTION_BUTTON}
+								aria-label="Group the selected tabs"
+								{...actionHelp("Group the selected tabs\nPuts " + maybePluralize(selectedHere.length, "selected tab") + " of this window in a new tab group")}
+								onClick={this.groupSelected}
+							>Group selected</div>
 						) : false}
 						<div
 							className={"icon tabaction add " + (isBlockLayout(this.props.layout) ? "" : "windowaction")}
@@ -532,7 +562,8 @@ export class Window extends React.Component<IWindow, IWindowState> {
 			autoName: this.state.auto_name,
 			color: this.state.color,
 			incognito: this.props.window.incognito,
-			firefox: IS_FIREFOX
+			firefox: IS_FIREFOX,
+			groups: this.props.tabGroups
 		});
 		// listed first among the saved windows, written by the manager after
 		// any other change to them (../sessionStore.ts)
@@ -548,6 +579,16 @@ export class Window extends React.Component<IWindow, IWindowState> {
 		setTimeout(() => {
 			this.context.scrollTo("session", session.id);
 		}, 150);
+	}
+	groupSelected = async (e) => {
+		this.stopProp(e);
+		const ids = this.props.tabs.filter((t) => this.props.selection.has(t.id)).map((t) => t.id);
+		try {
+			await groupTabs(ids);
+		} catch (err) {
+			console.error("could not group the tabs", err);
+			this.context.showError(refusedText("group the tabs", err));
+		}
 	}
 	minimize = async (e) => {
 		this.stopProp(e);

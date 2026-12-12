@@ -1,7 +1,8 @@
 # Tab groups: what is not done yet
 
-Tab groups are shown (a bar in the group's color on each grouped tab, the group's name in the hover card; Chrome and Edge only). Still to do:
+Done: groups are shown, with a header (collapse, rename, recolor, ungroup, add the selected tabs), a bar in the list and a box around the tiles; saved windows remember their groups and restoring regroups; a tab dropped between two tabs of a group joins it. Still to do:
 
-- [ ] **Save and restore.** "Save this window for later" does not record the groups, and restoring a saved window does not rebuild them. Record each tab's group name and color when saving; after restoring, group the tabs again with `tabs.group` and `tabGroups.update`. The saved format must stay readable for sessions saved before.
-- [ ] **Change groups from the popup.** Make, rename or ungroup a group, and drag a tab into or out of one.
-- [ ] **Collapsed groups.** `TabGroupInfo.collapsed` is read but nothing shows it.
+- [ ] **Saved tabs moved between saved windows.** A saved tab keeps its old group id; moved into another saved window it is no longer in a group there. Carry the group over (or drop the id) when a saved tab moves.
+- [ ] **Saved tabs opened in an open window** (dragged from a saved window onto an open one) open ungrouped.
+- [ ] **Collapsed groups** are only dimmed in the popup. Collapsing hides nothing there.
+- [ ] **Keyboard.** The header's buttons take Tab and Enter, but the arrow-key walk through the tabs skips the headers.
