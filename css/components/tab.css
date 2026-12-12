@@ -423,9 +423,10 @@
 	border-bottom-right-radius: 0;
 }
 
-/* The group's header: the color dot, the name, and the buttons that rename
-   the group, take the selected tabs in and the tabs out. The buttons show
-   while the pointer or the keyboard is on the header. */
+/* The group's header: the toggle (a filled circle with an arrow when the group
+   is collapsed, a ring when it is open, both in the group's color), the name,
+   and small icon buttons after it: rename, change the color, add the selected
+   tabs, ungroup. */
 .tab-group-header {
 	display: flex;
 	align-items: center;
@@ -441,12 +442,10 @@
 	padding: 0.15rem 0.5rem 0;
 	max-width: 100%;
 }
-.tab-group-header .group-dot {
+.tab-group-header .group-toggle {
 	flex: none;
-	width: 0.7rem;
-	height: 0.7rem;
-	border-radius: 50%;
-	background: var(--group-color);
+	display: inline-flex;
+	color: var(--group-color);
 	cursor: pointer;
 }
 .tab-group-header .group-name {
@@ -467,36 +466,26 @@
 	font: inherit;
 }
 .tab-group-header .group-buttons {
-	display: flex;
-	gap: 0.3rem;
-	margin-left: auto;
-	opacity: 0;
-	font-weight: normal;
-	white-space: nowrap;
-}
-/* in a box the buttons float above its top edge (on the box's hover), so they
-   neither widen the box nor cover the header's arrow and name */
-.tab-group-header.in-box .group-buttons {
-	position: absolute;
-	right: -2px;
-	bottom: 100%;
-	margin-bottom: 1px;
-	padding: 0.1rem 0.2rem;
-	background: var(--tile-bg);
-	border: 1px solid var(--tile-border);
-	border-radius: 4px;
-	pointer-events: none;
-	z-index: 5;
-}
-.tab-group-box:hover > .tab-group-header .group-buttons, .tab-group-header.in-box:focus-within .group-buttons {
-	opacity: 1;
-	pointer-events: auto;
-}
-.tab-group-header .group-chevron {
 	flex: none;
 	display: inline-flex;
+	gap: 0.15rem;
+	opacity: 0.6;
+}
+.tab-group-header:hover .group-buttons, .tab-group-header:focus-within .group-buttons {
+	opacity: 1;
+}
+.tab-group-header .group-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.1rem;
+	height: 1.1rem;
+	border-radius: 3px;
+	color: var(--group-color);
 	cursor: pointer;
-	opacity: 0.7;
+}
+.tab-group-header .group-button:hover, .tab-group-header .group-button:focus-visible {
+	background: color-mix(in srgb, var(--group-color) 20%, transparent);
 }
 .tab-group-header .group-count {
 	margin-left: 0.3rem;
@@ -512,10 +501,7 @@
 	display: inline-flex;
 	opacity: 0.7;
 }
-.tab-group-header:hover .group-buttons, .tab-group-header:focus-within .group-buttons {
-	opacity: 1;
-}
-.tab-group-header .group-button, .tabaction-text {
+.tabaction-text {
 	cursor: pointer;
 	padding: 0 0.3rem;
 	border: 1px solid var(--chip-solid-border);

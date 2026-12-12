@@ -79,25 +79,25 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, { editing :
 				onClick={(e) => e.stopPropagation()}
 			>
 				<span
-					className="group-chevron"
+					className={"group-toggle " + (collapsed ? "is-collapsed" : "is-open")}
 					role="button"
 					{...ACTION_BUTTON}
 					aria-label={(collapsed ? "Expand " : "Collapse ") + label}
-					{...actionHelp((collapsed ? "Expand the group\n" : "Collapse the group\n") + "Hides or shows its " + maybePluralize(tabIds.length, "tab") + " in this list")}
+					{...actionHelp((collapsed ? "Expand the group\n" : "Collapse the group\n") + (collapsed ? "Shows its " : "Hides its ") + maybePluralize(tabIds.length, "tab") + " in this list")}
 					onClick={this.collapse}
 				>
-					<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
-						<path d={collapsed ? "M3 1.5 L7 5 L3 8.5" : "M1.5 3 L5 7 L8.5 3"} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-					</svg>
+					{collapsed ? (
+						<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+							<circle cx="8" cy="8" r="7.5" fill="currentColor" />
+							<path d="M6.3 4.6 L10 8 L6.3 11.4" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+						</svg>
+					) : (
+						<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+							<circle cx="8" cy="8" r="6.7" fill="none" stroke="currentColor" strokeWidth="1.6" />
+							<path d="M4.9 6.7 L8 10 L11.1 6.7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+						</svg>
+					)}
 				</span>
-				<span
-					className="group-dot"
-					role="button"
-					{...ACTION_BUTTON}
-					aria-label="Change the group's color"
-					{...actionHelp("Change the group's color\nSteps to the next color of the browser's tab groups")}
-					onClick={this.recolor}
-				/>
 				{this.state.editing ? (
 					<input
 						className="group-name-input"
@@ -145,7 +145,24 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, { editing :
 						aria-label="Rename the group"
 						{...actionHelp("Rename the group")}
 						onClick={this.edit}
-					>Rename</span>
+					>
+						<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+							<path d="M2 10 L2.5 7.6 L8.2 1.9 L10.1 3.8 L4.4 9.5 Z M7.3 2.8 L9.2 4.7" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinejoin="round" />
+						</svg>
+					</span>
+					<span
+						className="group-button"
+						role="button"
+						{...ACTION_BUTTON}
+						aria-label="Change the group's color"
+						{...actionHelp("Change the group's color\nSteps to the next color of the browser's tab groups")}
+						onClick={this.recolor}
+					>
+						<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+							<circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" strokeWidth="1.1" />
+							<path d="M6 1.4 A4.6 4.6 0 0 1 6 10.6 Z" fill="currentColor" />
+						</svg>
+					</span>
 					{addable.length > 0 ? (
 						<span
 							className="group-button"
@@ -154,7 +171,11 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, { editing :
 							aria-label="Add the selected tabs to the group"
 							{...actionHelp("Add the selected tabs\nWill put " + maybePluralize(addable.length, "selected tab") + " in " + label)}
 							onClick={this.add}
-						>Add selected</span>
+						>
+							<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+								<path d="M6 2 V10 M2 6 H10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+							</svg>
+						</span>
 					) : null}
 					<span
 						className="group-button"
@@ -163,7 +184,11 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, { editing :
 						aria-label="Ungroup the tabs"
 						{...actionHelp("Ungroup\nTakes " + maybePluralize(tabIds.length, "tab") + " out of the group. The tabs stay open.")}
 						onClick={this.ungroup}
-					>Ungroup</span>
+					>
+						<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+							<path d="M3 3 L9 9 M9 3 L3 9" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+						</svg>
+					</span>
 				</span>
 			</div>
 		);
