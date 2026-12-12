@@ -85,28 +85,30 @@ describe("badgeStats", () => {
 describe("badgeHover", () => {
 	const zero = { asleep: 0, pinned: 0, audible: 0, muted: 0, incognito: 0, duplicates: 0 };
 	const s = { tabs: 45, windows: 3, perWindow: [24, 15, 6], asleep: 6, pinned: 3, audible: 1, muted: 0, incognito: 4, duplicates: 2 };
-	test("every stat, one per line, the details that are not 0", () => {
+	test("Chrome: three short lines, no name (Chrome shows it above the title)", () => {
 		assert.equal(badgeHover("window", s), [
-			"Tab Manager Plus", "45 tabs in 3 windows", "Per window: 24, 15, 6",
+			"45 tabs in 3 windows, largest 24",
 			"6 asleep · 3 pinned · 1 playing sound · 2 duplicates · 4 incognito",
 			"Number on the icon: the tabs of each window"].join("\n"));
+	});
+	test("no list of every window, however many there are", () => {
+		const many = { tabs: 130, windows: 9, perWindow: [45, 28, 13, 12, 10, 8, 8, 4, 2], ...zero };
+		assert.equal(badgeHover("tabs", many), "130 tabs in 9 windows, largest 45\nNumber on the icon: all tabs");
 	});
 	test("the last line says what the number counts", () => {
 		assert.match(badgeHover("tabs", s), /\nNumber on the icon: all tabs$/);
 		assert.match(badgeHover("windows", s), /\nNumber on the icon: windows$/);
 	});
-	test("one window: no per-window line; nothing special: no details line", () => {
+	test("one window: no largest; nothing special: no details line", () => {
 		assert.equal(badgeHover("tabs", { tabs: 1, windows: 1, perWindow: [1], ...zero }),
-			"Tab Manager Plus\n1 tab in 1 window\nNumber on the icon: all tabs");
+			"1 tab in 1 window\nNumber on the icon: all tabs");
 	});
-	test("Firefox says private", () => {
-		assert.match(badgeHover("tabs", { ...s, ...zero, incognito: 2 }, "private"), /\n2 private\n/);
+	test("Firefox: starts with the name (it shows the title alone) and says private", () => {
+		assert.equal(badgeHover("tabs", { ...s, ...zero, incognito: 2 }, true),
+			"Tab Manager Plus\n45 tabs in 3 windows, largest 24\n2 private\nNumber on the icon: all tabs");
 	});
-	test("one duplicate, and many windows are cut after ten", () => {
-		const many = { tabs: 12, windows: 12, perWindow: Array(12).fill(1), ...zero, duplicates: 1 };
-		const text = badgeHover("tabs", many);
-		assert.match(text, /Per window: 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, \.\.\./);
-		assert.match(text, /\n1 duplicate\n/);
+	test("one duplicate", () => {
+		assert.match(badgeHover("tabs", { ...s, ...zero, duplicates: 1 }), /\n1 duplicate\n/);
 	});
 });
 

@@ -130,7 +130,7 @@ export async function updateTabCount() {
 		const counts = badgeStats(counted);
 		await setWindowBadges(mode === "window" ? counted : undefined, result || []);
 		await browser.action.setBadgeText({text: badgeLabel(mode, counts)});
-		await browser.action.setTitle({title: badgeHover(mode, counts, IS_FIREFOX ? "private" : "incognito")});
+		await browser.action.setTitle({title: badgeHover(mode, counts, IS_FIREFOX)});
 		await browser.action.setBadgeBackgroundColor({color: "purple"});
 		const _to_remove : number[] = [];
 

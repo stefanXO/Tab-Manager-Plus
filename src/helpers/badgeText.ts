@@ -87,7 +87,6 @@ export function badgeStats(tabs : StatTab[]) : BadgeStats {
 	};
 }
 
-const PER_WINDOW_SHOWN = 10;
 const NUMBER_SHOWS : Record<BadgeCount, string> = {
 	tabs: "all tabs",
 	window: "the tabs of each window",
@@ -96,22 +95,20 @@ const NUMBER_SHOWS : Record<BadgeCount, string> = {
 
 // The icon's hover title: one for every window (Chrome cannot take a title
 // per tab back, so it is not set per window), on a few lines:
-//   Tab Manager Plus
-//   45 tabs in 3 windows
-//   Per window: 24, 15, 6
+//   130 tabs in 9 windows, largest 45
 //   6 asleep · 3 pinned · 1 playing sound · 2 duplicates · 4 incognito
 //   Number on the icon: the tabs of each window
-// The per-window line only with more than one window, a detail only when it
-// is not 0. `privateWord`: what the browser calls its private windows.
-export function badgeHover(mode : BadgeCount, s : BadgeStats, privateWord = "incognito") : string {
-	const lines = [ICON_TITLE, count(s.tabs, "tab") + " in " + count(s.windows, "window")];
-	if (s.perWindow.length > 1) {
-		const shown = s.perWindow.slice(0, PER_WINDOW_SHOWN).join(", ");
-		lines.push("Per window: " + shown + (s.perWindow.length > PER_WINDOW_SHOWN ? ", ..." : ""));
-	}
+// "largest" only with more than one window, a detail only when it is not 0.
+// Chrome puts the extension's name ("Tab Manager Plus for Chrome") above
+// the title by itself; Firefox shows the title alone, so there it starts
+// with the name, and its private windows are "private".
+export function badgeHover(mode : BadgeCount, s : BadgeStats, firefox = false) : string {
+	let all = count(s.tabs, "tab") + " in " + count(s.windows, "window");
+	if (s.perWindow.length > 1) all += ", largest " + s.perWindow[0];
+	const lines = firefox ? [ICON_TITLE, all] : [all];
 	const details = [
 		[s.asleep, "asleep"], [s.pinned, "pinned"], [s.audible, "playing sound"], [s.muted, "muted"],
-		[s.duplicates, s.duplicates === 1 ? "duplicate" : "duplicates"], [s.incognito, privateWord]
+		[s.duplicates, s.duplicates === 1 ? "duplicate" : "duplicates"], [s.incognito, firefox ? "private" : "incognito"]
 	].filter(([n]) => (n as number) > 0).map(([n, word]) => n + " " + word);
 	if (details.length) lines.push(details.join(" · "));
 	lines.push("Number on the icon: " + NUMBER_SHOWS[mode]);
