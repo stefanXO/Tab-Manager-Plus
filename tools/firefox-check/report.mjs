@@ -59,7 +59,7 @@ export function writeResults({results, env, started, OUT}) {
 	const lines = []
 	const mins = ((Date.now() - started) / 60000).toFixed(1)
 	lines.push('# Tab Manager Plus ' + env.buildVersion + ' on Firefox: automated Firefox pass', '')
-	lines.push('Firefox ' + env.version + ' (Windows), build/firefox ' + env.buildVersion + ', loaded as a temporary add-on (Marionette Addon:Install, as about:debugging does), fresh profile under tools/firefox-check/out/, add-on allowed in private windows (granted before install), run took ' + mins + ' min.', '')
+	lines.push((env.browser || 'Firefox') + ' ' + env.version + ' (' + (env.platform || 'unknown OS') + '), build/firefox ' + env.buildVersion + ', loaded as a temporary add-on (Marionette Addon:Install, as about:debugging does), fresh profile under tools/firefox-check/out/, add-on allowed in private windows (granted before install), run took ' + mins + ' min.', '')
 	lines.push('## Checklist ("## Firefox pass" in plans/sessions/TESTING.md)', '', '| # | item [patches] | result | evidence |', '|---|---|---|---|')
 	for (const [n, text, ids, note] of CHECKLIST) {
 		const rs = ids.map((i) => by.get(i)).filter(Boolean)

@@ -23,3 +23,27 @@ Exit code 1 if any check fails. A failing check is re-run once; "passed on the s
 Files: `run.mjs` (runner), `checks.mjs` (the checks), `upgrade.mjs` (5.2.4 to 7.0.0), `lib.mjs` (Firefox, fixtures, page driver),
 `marionette.mjs` (Marionette client; BiDi cannot screenshot or type into `moz-extension://` pages), `osmouse.mjs` (real mouse for drags),
 `report.mjs` (writes `out/results.md` and `results.json`; an optional `notes.md` next to it is appended to the report).
+
+## Other Gecko browsers (Waterfox)
+
+The harness drives any Firefox-based browser through Marionette: point `FIREFOX_PATH` at the binary and set `BROWSER_LABEL`
+(only used in the report heading). Nothing is installed; the profile is the throwaway one under `out/`.
+
+npm scripts: `npm run check:firefox`, `npm run check:waterfox` (finds Waterfox through `WATERFOX_PATH`, then the usual install places; options after `--`, e.g. `-- --headless --skip-upgrade`) and `npm run check:waterfox:294` (the probe below). The long form:
+
+```sh
+# Waterfox on macOS: mount the dmg, copy the app to a work folder, detach (no install)
+#   https://cdn.waterfox.com/waterfox/releases/<version>/Darwin_x86_64-aarch64/Waterfox%20<version>.dmg
+FIREFOX_PATH=~/work/Waterfox.app/Contents/MacOS/waterfox BROWSER_LABEL=Waterfox   node tools/firefox-check/run.mjs --headless --skip-upgrade
+```
+
+Waterfox has no zip or portable build; the Windows download is an installer only (needs 7-Zip to unpack without installing).
+The osmouse drag part is Windows only, so on macOS run with `--headless` and every drag check is MANUAL.
+`results.md` names the browser, its Gecko version and the OS.
+
+Run on 2026-12-11 (macOS 27, arm64, headless, Waterfox 6.7.10 = Gecko 153.9.0, build 7.1.0): 35 pass, 11 fail, 28 manual.
+Stock Firefox 158.0.1 on the same Mac: 37 pass, 9 fail, 28 manual. The 9 are shared (F12, F16, F21, F22, F23; not analysed, probably macOS key and headless differences); Waterfox additionally fails F15b and F24 (the exported file stays a
+`.json.part` in the download folder, both runs).
+
+`repro294.mjs` is a small probe for issue #294 (right click in the own tab view moves to the tab): it logs the mouse events
+the page gets for real right clicks and whether the browser moved focus. `FIREFOX_PATH=... node tools/firefox-check/repro294.mjs`.
