@@ -23,19 +23,23 @@ Opera_${V}_Setup_x64.exe --silent --installfolder=C:\tmp-work\browsers\opera --c
 `C:\tmp-work\browsers\opera\opera.exe` is then the executable. Every harness run uses its own throwaway
 `--user-data-dir`, never an Opera profile of yours.
 
+`npm run check:opera` (`tools/browser-targets/opera-check.mjs`) finds that copy (or `CHROME_PATH`, or a normal Opera
+install) and runs `click-check` and `drag-check` on it. `npm run check:opera -- --layouts blocks --only "saved tab -> open"`
+limits them (all layouts take about 10 min in Opera). `open-check` is left out because it cannot work here.
+
 ## Running the harnesses
 
 ```sh
 node build.mjs
 export CHROME_PATH='C:\tmp-work\browsers\opera\opera.exe'      # PowerShell: $env:CHROME_PATH = '...'
 node tools/click-check/check.mjs --layouts blocks              # 114 ok
-node tools/drag-check/check.mjs --only "saved tab -> open"     # 13 passed
+node tools/drag-check/check.mjs --only "saved tab -> open"     # 13 passed in some runs, 7 failed in others
 ```
 
 | harness | Opera 142, headless |
 |---|---|
 | `click-check` | 114 ok, 0 failed (Chrome for Testing 154: the same). Needed the two changes below |
-| `drag-check` | `--only` subsets pass (13 of 13 for `saved tab -> open`); the whole file once showed 14 failures that all pass when re-run alone, see below |
+| `drag-check` | flaky. `--only "saved tab -> open"` (13 checks): 13 of 13 in two runs, 7 failed in two others (a dropped saved tab missing from the open tab, 145 s against 85 s); Chrome for Testing 154: 13 of 13 each time. See below |
 | `open-check` | does not work: see below |
 
 ## What differs from Chrome (found while running)
@@ -67,7 +71,7 @@ other checks matched by the same `--only` text failed once in one pass and passe
 `blocks: open tab -> open tab`, `vertical: saved tab -> open tab in another Tab Manager page`,
 `action vertical: saved tab -> open tab` and a few more failed in one pass only). Chrome for Testing 154 passed
 the same checks. So no Opera-only drag bug was found, but Opera is timing-flaky here: expect an occasional
-failure that passes on a re-run, and run subsets with `--only`, not the whole file. One full clean run was not
+failure that passes on a re-run (the subset above failed in 2 of 4 runs), and run subsets with `--only`, not the whole file. One full clean run was not
 done. Kill leftovers with `Get-Process opera | Where Path -like '*browsers\opera*' | Stop-Process`.
 
 ## Not checked
