@@ -10,9 +10,7 @@
 	width: 1.4rem;
 	box-sizing: border-box;
 	border: 1px solid var(--tile-border);
-	/* the space between tiles is twice this (a group's bar crosses it) */
-	--tile-gap: 0.25rem;
-	margin: var(--tile-gap);
+	margin: 0.25rem;
 	border-radius: 3px;
 	background-size: 1rem 1rem;
 	background-repeat: no-repeat;
@@ -348,8 +346,7 @@
 }
 .compact .icon {
 	padding: 0.1rem;
-	--tile-gap: 0.1rem;
-	margin: var(--tile-gap);
+	margin: 0.1rem;
 }
 
 /* state chips at the end of a list row (their list look: layout/view-list.css) */
@@ -375,40 +372,36 @@
 	color: var(--chip-incognito-text);
 }
 
-/* A tab in one of the browser's tab groups (Chrome, Edge): a bar in the
-   group's color, set by Tab.tsx as --group-color. Along the bottom of a tile;
-   down the left edge of a list row. */
-.icon.tab.grouped > .tab-group {
+/* A tab in one of the browser's tab groups (Chrome, Edge). The tile layouts
+   frame the group's tiles in a box (Window.tsx), the list marks its rows with
+   a bar in the group's color, set by Tab.tsx as --group-color. */
+.tab-group-box {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	max-width: 100%;
+	box-sizing: border-box;
+	margin: 0.1rem;
+	border: 2px solid var(--group-color);
+	border-radius: 7px;
+	background: color-mix(in srgb, var(--group-color) 12%, transparent);
+}
+.tab-group-box.hidden {
+	display: none;
+}
+.icon.tab.grouped.full > .tab-group {
 	position: absolute;
 	background: var(--group-color);
 	pointer-events: none;
 	z-index: 2;
-	left: 0;
-	right: 0;
-	bottom: 0;
-	height: 3px;
-	border-radius: 0 0 2px 2px;
-}
-/* the next tile is in the same group: the bar runs across the gap to its bar
-   (the gap, and the two 1px borders), so a group reads as one line */
-.icon.tab.grouped.group-next > .tab-group {
-	right: calc(-2 * var(--tile-gap) - 2px);
-	border-bottom-right-radius: 0;
-}
-.icon.tab.grouped.group-prev > .tab-group {
-	border-bottom-left-radius: 0;
-}
-.icon.tab.grouped.full > .tab-group {
 	/* outside the row's 3px state edge (active, pinned, selected...), so the
 	   bar is one straight line down the list and the state edge sits right
 	   next to it, the same on every row. -7px: 3px edge + the bar's 4px */
 	left: -7px;
-	right: auto;
 	/* up and down over the row's own 1px border, so the bars of neighbouring
 	   rows of one group meet in a single line */
 	top: -1px;
 	bottom: -1px;
-	height: auto;
 	width: 4px;
 	border-radius: 2px;
 }

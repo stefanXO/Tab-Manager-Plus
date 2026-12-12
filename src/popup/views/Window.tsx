@@ -3,7 +3,7 @@
 import {Tab} from "@views";
 import * as S from "@strings";
 import {LAYOUT, isBlockLayout} from "@helpers/settings";
-import {groupOf} from "@helpers/tabGroups";
+import {groupOf, groupColor} from "@helpers/tabGroups";
 import * as React from "react";
 import {maybePluralize, timeAgo} from "@helpers/utils";
 import * as browser from 'webextension-polyfill';
@@ -187,6 +187,30 @@ export class Window extends React.Component<IWindow, IWindowState> {
 				/>
 			);
 		});
+		// the tile layouts frame a group's tiles in a box in the group's color;
+		// the list marks them with a bar down the rows (Tab.tsx, css/components/tab.css)
+		if (this.props.layout !== LAYOUT.list) {
+			const nodes = tabs;
+			tabs = [];
+			for (let i = 0; i < nodes.length;) {
+				const group = groupOf(this.props.tabs[i], this.props.tabGroups);
+				if (!group) { tabs.push(nodes[i]); i++; continue; }
+				let end = i + 1;
+				while (end < nodes.length && this.props.tabs[end].groupId === group.id) end++;
+				const members = this.props.tabs.slice(i, end);
+				const anyShown = members.some((t) => shown.includes(t));
+				tabs.push(
+					<div
+						key={"windowgroup_" + this.props.window.id + "_" + group.id}
+						className={"tab-group-box" + (anyShown ? "" : " hidden")}
+						style={{"--group-color": groupColor(group.color)} as React.CSSProperties}
+					>
+						{nodes.slice(i, end)}
+					</div>
+				);
+				i = end;
+			}
+		}
 		if (!hideWindow) {
 			if (!!this.props.lastActive) {
 				tabs.push(
