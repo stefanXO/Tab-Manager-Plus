@@ -461,7 +461,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.masonryTarget = wanted;
 		// PROTOTYPE (TAB349): list view only
 		this.columnDrag?.disconnect();
-		this.columnDrag = wanted && this.state.layout === LAYOUT.list ? attachColumnDrag(wanted) : null;
+		this.columnDrag = wanted && this.state.layout === LAYOUT.list ? attachColumnDrag(wanted, {afterWrite: () => this.masonry?.measureNow()}) : null;
 	}
 
 	async loadStorage() {

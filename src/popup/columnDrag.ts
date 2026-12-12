@@ -75,12 +75,27 @@ export function loadWidth() : ColumnWidth | null {
 	return v && n > 0 ? n : null;
 }
 
+// ?coldrag=, or localStorage "tmp-coldrag" for the toolbar popup (no query there)
 export function dragMode() : DragMode {
-	const m = new URLSearchParams(location.search).get("coldrag");
+	const m = new URLSearchParams(location.search).get("coldrag") || localStorage.getItem("tmp-coldrag");
 	return m === "live" || m === "ghost" ? m : "snap";
 }
 
-export function attachColumnDrag(container : HTMLElement, mode : DragMode = dragMode()) : ColumnDrag {
+export interface ColumnDragOptions {
+	mode? : DragMode
+	// right after a new width is written: the masonry spans the cards in the
+	// same frame, so the animation starts from their final places
+	afterWrite? : () => void
+}
+
+const MOVE_MS = 180;
+
+function motionOn() : boolean {
+	return !document.querySelector(".no-animations") && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+export function attachColumnDrag(container : HTMLElement, options : ColumnDragOptions = {}) : ColumnDrag {
+	const mode = options.mode || dragMode();
 	const saved = loadWidth();
 	if (saved != null) container.style.gridTemplateColumns = gridColumns(saved);
 
@@ -128,11 +143,41 @@ export function attachColumnDrag(container : HTMLElement, mode : DragMode = drag
 	let dragging = false, frame = 0, lastX = 0, lastCount = 0, current : ColumnWidth | null = saved;
 	let lastWritten = "";
 
+	// FLIP: the cards on screen glide from where they were to where the new
+	// column count puts them (transform only: no layout per animation frame).
+	// Their width changes at once; only the place moves.
+	let running : Animation[] = [];
 	function write(w : ColumnWidth) {
 		const css = gridColumns(w);
 		if (css === lastWritten) return;
 		lastWritten = css;
+		const countBefore = parseCount();
+		if (!motionOn()) {
+			container.style.gridTemplateColumns = css;
+			options.afterWrite?.();
+			return;
+		}
+		const view = container.getBoundingClientRect();
+		const before = new Map<HTMLElement, DOMRect>();
+		for (const el of Array.from(container.querySelectorAll<HTMLElement>(":scope > .window, :scope > .hrCont"))) {
+			const r = el.getBoundingClientRect();
+			if (r.bottom > view.top && r.top < view.bottom) before.set(el, r);
+		}
+		running.forEach((a) => a.cancel());
+		running = [];
 		container.style.gridTemplateColumns = css;
+		options.afterWrite?.();
+		if (parseCount() === countBefore) return;
+		for (const [el, r] of before) {
+			const n = el.getBoundingClientRect();
+			const dx = r.left - n.left, dy = r.top - n.top;
+			if (Math.abs(dx) + Math.abs(dy) < 1) continue;
+			running.push(el.animate([{transform: `translate(${dx}px, ${dy}px)`}, {transform: "none"}],
+				{duration: MOVE_MS, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)"}));
+		}
+	}
+	function parseCount() : number {
+		return getComputedStyle(container).gridTemplateColumns.split(" ").length;
 	}
 
 	function showGuides(count : number, w : ColumnWidth) {
