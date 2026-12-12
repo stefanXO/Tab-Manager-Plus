@@ -387,6 +387,10 @@
 	border-radius: 0 0 2px 2px;
 }
 .icon.tab.grouped.full > .tab-group {
+	/* outside the row's 3px state edge (active, pinned, selected...), so the
+	   bar is one straight line down the list and the state edge sits right
+	   next to it, the same on every row. -7px: 3px edge + the bar's 4px */
+	left: -7px;
 	right: auto;
 	/* up and down over the row's own 1px border, so the bars of neighbouring
 	   rows of one group meet in a single line */
@@ -394,12 +398,14 @@
 	bottom: -1px;
 	height: auto;
 	width: 4px;
-	border-radius: 2px 0 0 2px;
+	border-radius: 2px;
 }
 /* the run of one group: round only its first and its last end */
 .icon.tab.grouped.full.group-prev > .tab-group {
 	border-top-left-radius: 0;
+	border-top-right-radius: 0;
 }
 .icon.tab.grouped.full.group-next > .tab-group {
 	border-bottom-left-radius: 0;
+	border-bottom-right-radius: 0;
 }
