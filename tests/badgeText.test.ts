@@ -6,7 +6,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { badgeText, badgeTitle, badgeLabel, badgeHover, badgeWrites, windowBadges } from "../src/helpers/badgeText.ts";
+import { badgeText, badgeLabel, badgeHover, badgeStats, badgeWrites, windowBadges } from "../src/helpers/badgeText.ts";
 
 describe("badgeText", () => {
 	test("up to 999 is the plain number", () => {
@@ -45,13 +45,6 @@ describe("badgeText", () => {
 	});
 });
 
-describe("badgeTitle", () => {
-	test("carries the exact count", () => {
-		assert.equal(badgeTitle(1650), "Tab Manager Plus: 1650 tabs");
-		assert.equal(badgeTitle(1), "Tab Manager Plus: 1 tab");
-	});
-});
-
 // #258: the icon counts all tabs, each window's own tabs, or the windows
 describe("badgeLabel", () => {
 	const c = { tabs: 1650, windows: 3 };
@@ -69,18 +62,51 @@ describe("badgeLabel", () => {
 	});
 });
 
+describe("badgeStats", () => {
+	test("counts per window, asleep, pinned, sound, muted, incognito, duplicates", () => {
+		const tabs = [
+			{ id: 1, windowId: 1, url: "https://a.test/", discarded: true, pinned: true },
+			{ id: 2, windowId: 1, url: "https://a.test/", audible: true },
+			{ id: 3, windowId: 2, url: "https://b.test/", mutedInfo: { muted: true } },
+			{ id: 4, windowId: 2, url: "https://c.test/", discarded: true },
+			{ id: 5, windowId: 2, url: "https://a.test/" },
+			{ id: 6, windowId: 3, url: "https://d.test/", incognito: true },
+		];
+		assert.deepEqual(badgeStats(tabs), {
+			tabs: 6, windows: 3, perWindow: [3, 2, 1],
+			asleep: 2, pinned: 1, audible: 1, muted: 1, incognito: 1, duplicates: 2
+		});
+	});
+	test("no tabs", () => {
+		assert.deepEqual(badgeStats([]), { tabs: 0, windows: 0, perWindow: [], asleep: 0, pinned: 0, audible: 0, muted: 0, incognito: 0, duplicates: 0 });
+	});
+});
+
 describe("badgeHover", () => {
-	test("the default title is unchanged", () => {
-		assert.equal(badgeHover("tabs", { tabs: 45, windows: 3 }), "Tab Manager Plus: 45 tabs");
-		assert.equal(badgeHover("tabs", { tabs: 1650, windows: 3 }), badgeTitle(1650));
+	const zero = { asleep: 0, pinned: 0, audible: 0, muted: 0, incognito: 0, duplicates: 0 };
+	const s = { tabs: 45, windows: 3, perWindow: [24, 15, 6], asleep: 6, pinned: 3, audible: 1, muted: 0, incognito: 4, duplicates: 2 };
+	test("every stat, one per line, the details that are not 0", () => {
+		assert.equal(badgeHover("window", s), [
+			"Tab Manager Plus", "45 tabs in 3 windows", "Per window: 24, 15, 6",
+			"6 asleep · 3 pinned · 1 playing sound · 2 duplicates · 4 incognito",
+			"Number on the icon: the tabs of each window"].join("\n"));
 	});
-	test("this window: what the number counts, and every tab", () => {
-		assert.equal(badgeHover("window", { tabs: 45, windows: 3 }), "Tab Manager Plus: the number counts the tabs in this window. 45 tabs in 3 windows");
-		assert.equal(badgeHover("window", { tabs: 1, windows: 1 }), "Tab Manager Plus: the number counts the tabs in this window. 1 tab in 1 window");
+	test("the last line says what the number counts", () => {
+		assert.match(badgeHover("tabs", s), /\nNumber on the icon: all tabs$/);
+		assert.match(badgeHover("windows", s), /\nNumber on the icon: windows$/);
 	});
-	test("windows: the window count, then the tab count", () => {
-		assert.equal(badgeHover("windows", { tabs: 1650, windows: 3 }), "Tab Manager Plus: 3 windows, 1650 tabs");
-		assert.equal(badgeHover("windows", { tabs: 1, windows: 1 }), "Tab Manager Plus: 1 window, 1 tab");
+	test("one window: no per-window line; nothing special: no details line", () => {
+		assert.equal(badgeHover("tabs", { tabs: 1, windows: 1, perWindow: [1], ...zero }),
+			"Tab Manager Plus\n1 tab in 1 window\nNumber on the icon: all tabs");
+	});
+	test("Firefox says private", () => {
+		assert.match(badgeHover("tabs", { ...s, ...zero, incognito: 2 }, "private"), /\n2 private\n/);
+	});
+	test("one duplicate, and many windows are cut after ten", () => {
+		const many = { tabs: 12, windows: 12, perWindow: Array(12).fill(1), ...zero, duplicates: 1 };
+		const text = badgeHover("tabs", many);
+		assert.match(text, /Per window: 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, \.\.\./);
+		assert.match(text, /\n1 duplicate\n/);
 	});
 });
 
