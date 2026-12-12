@@ -19,5 +19,39 @@ export function badgeText(count : number) : string {
 }
 
 export function badgeTitle(count : number) : string {
-	return ICON_TITLE + ": " + count + (count === 1 ? " tab" : " tabs");
+	return badgeHover("tabs", { tabs: count, windows: 0 });
+}
+
+// What the number on the icon counts (#258): every tab (as before), the tabs
+// of the browser window you are in, or the open windows. One of them, never
+// two at once: the badge has room for about four characters.
+export const BADGE_COUNTS = ["tabs", "window", "windows"] as const;
+export type BadgeCount = typeof BADGE_COUNTS[number];
+
+// `tabs` and `windows` are every counted tab and window; `windowTabs` the
+// tabs of the browser window you are in, when there is one (without it
+// "window" falls back to every tab)
+export interface BadgeCounts {
+	tabs : number;
+	windows : number;
+	windowTabs? : number;
+}
+
+export function badgeLabel(mode : BadgeCount, c : BadgeCounts) : string {
+	if (mode === "windows") return badgeText(c.windows);
+	if (mode === "window" && c.windowTabs !== undefined) return badgeText(c.windowTabs);
+	return badgeText(c.tabs);
+}
+
+// The icon's hover title, with the exact numbers: "45 tabs",
+// "12 tabs in this window, 45 tabs in all", "3 windows, 45 tabs"
+export function badgeHover(mode : BadgeCount, c : BadgeCounts) : string {
+	let text = count(c.tabs, "tab");
+	if (mode === "windows") text = count(c.windows, "window") + ", " + text;
+	else if (mode === "window" && c.windowTabs !== undefined) text = count(c.windowTabs, "tab") + " in this window, " + text + " in all";
+	return ICON_TITLE + ": " + text;
+}
+
+function count(n : number, word : string) : string {
+	return n + " " + word + (n === 1 ? "" : "s");
 }

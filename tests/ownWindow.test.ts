@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { countedTabs, isOwnPage, isOwnWindow, lastActiveBrowserWindow, shownWindows } from "../src/helpers/ownWindow.ts";
+import { countedTabList, countedTabs, countedWindows, focusedBrowserWindow, isOwnPage, isOwnWindow, lastActiveBrowserWindow, shownWindows } from "../src/helpers/ownWindow.ts";
 
 const PAGE = "chrome-extension://abcdefghijklmnop/popup.html";
 const win = (...urls : (string | undefined)[]) => ({ tabs: urls.map((url) => ({ url })) });
@@ -74,4 +74,31 @@ test("the browser window that was active last, by the worker's record", () => {
 	// no record at all: no guess
 	assert.equal(lastActiveBrowserWindow(all, new Map(), PAGE), undefined);
 	assert.equal(lastActiveBrowserWindow([], record, PAGE), undefined);
+});
+
+test("the window count goes with the tab count (#258)", () => {
+	const tabs = [
+		{ windowId: 1, url: "https://a.example/" }, { windowId: 1, url: "https://b.example/" },
+		{ windowId: 2, url: PAGE + "?popout=true" },
+		{ windowId: 3, url: PAGE }, { windowId: 3, url: "https://c.example/" },
+	];
+	assert.equal(countedWindows(countedTabList(tabs, PAGE, true)), 2);
+	assert.equal(countedWindows(countedTabList(tabs, PAGE, false)), 3);
+	assert.equal(countedWindows([]), 0);
+	assert.deepEqual(countedTabList(tabs, PAGE, true).map((t) => t.windowId), [1, 1, 3, 3]);
+});
+
+test("the window the badge counts: the focused normal window, never the own window (#258)", () => {
+	assert.equal(focusedBrowserWindow({ id: 4, type: "normal", tabs: [{ url: "https://a.example/" }] }, PAGE), 4);
+	// Firefox answers with the pop-out window: ask the record of active windows
+	assert.equal(focusedBrowserWindow({ id: 5, type: "popup", tabs: [{ url: PAGE + "?popout=true" }] }, PAGE), undefined);
+	// the own tab alone in a normal window
+	assert.equal(focusedBrowserWindow({ id: 6, type: "normal", tabs: [{ url: PAGE }] }, PAGE), undefined);
+	assert.equal(focusedBrowserWindow(undefined, PAGE), undefined);
+	assert.equal(focusedBrowserWindow({ type: "normal", tabs: [] }, PAGE), undefined);
+});
+
+test("the icon counts as before by default (#258)", () => {
+	const settings = readFileSync(new URL("../src/helpers/settings.ts", import.meta.url), "utf8");
+	assert.match(settings, /^	badgeCount: "tabs",?$/m);
 });
