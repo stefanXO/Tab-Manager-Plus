@@ -130,8 +130,8 @@ describe("documentation.html", () => {
 		assert.match(read("src/popup/views/TabOptions.tsx"), /id="enable_tabHeight"[\s\S]*?max="600"/);
 		assert.match(read("src/service_worker/ui/context_menus.ts"), /Open in own tab/);
 		assert.match(read("src/service_worker/ui/context_menus.ts"), /Open sidebar/);
-		// "no tab groups yet": true while the code never touches them
-		assert.ok(!/tabGroups/.test(corpus), "the code uses tabGroups now: update the tab groups answer");
+		// the tab groups answer: true while the code reads the groups
+		assert.ok(/tabGroups/.test(corpus), "the code no longer reads tabGroups: update the tab groups answer");
 	});
 	test("every mouse glyph is a defined symbol with an allowed label, and its word right after it, and no bare right-/middle-click is left", () => {
 		const symbols = new Set([...html.matchAll(/<symbol id="(mouse-[\w-]+)"/g)].map((m) => m[1]));

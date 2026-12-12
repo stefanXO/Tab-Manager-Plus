@@ -13,7 +13,7 @@
 
 // permissions Chrome has and Firefox does not; Firefox warns about each of them.
 // Anything else dropped from the Firefox permissions is a mistake, see below.
-export const CHROME_ONLY_PERMISSIONS = ["favicon", "system.display"];
+export const CHROME_ONLY_PERMISSIONS = ["favicon", "system.display", "tabGroups"];
 
 /** True for a plain object, i.e. something to merge into rather than replace. */
 function isPlainObject(value) {

@@ -1,6 +1,7 @@
 import {Layout} from "../helpers/settings";
 import {SearchQuery} from "../popup/search";
 import * as browser from "webextension-polyfill";
+import type {TabGroupInfo} from "../helpers/tabGroups";
 
 export interface IWindow {
 	window?: browser.Windows.Window,
@@ -12,6 +13,8 @@ export interface IWindow {
 	// compact mode: the automatic name ends in "+ 3" instead of "& 3 more"
 	compact?: boolean,
 	tabs: browser.Tabs.Tab[],
+	// the browser's tab groups, by group id (none in Firefox)
+	tabGroups?: Map<number, TabGroupInfo>,
 	searchActive: boolean,
 	// the search, for the matched parts of a title (bold in List view)
 	query?: SearchQuery | null,

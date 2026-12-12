@@ -371,3 +371,25 @@
 .incognito .tab-pinned, .incognito .tab-highlighted, .incognito .tab-selected, .incognito .tab-audible, .incognito .tab-discarded {
 	color: var(--chip-incognito-text);
 }
+
+/* A tab in one of the browser's tab groups (Chrome, Edge): a bar in the
+   group's color, set by Tab.tsx as --group-color. Along the bottom of a tile;
+   down the left edge of a list row. */
+.icon.tab.grouped > .tab-group {
+	position: absolute;
+	background: var(--group-color);
+	pointer-events: none;
+	z-index: 2;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	height: 3px;
+	border-radius: 0 0 2px 2px;
+}
+.icon.tab.grouped.full > .tab-group {
+	right: auto;
+	top: 0;
+	height: auto;
+	width: 4px;
+	border-radius: 2px 0 0 2px;
+}

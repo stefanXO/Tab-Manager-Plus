@@ -3,6 +3,7 @@
 import {Tab} from "@views";
 import * as S from "@strings";
 import {LAYOUT, isBlockLayout} from "@helpers/settings";
+import {groupOf} from "@helpers/tabGroups";
 import * as React from "react";
 import {maybePluralize, timeAgo} from "@helpers/utils";
 import * as browser from 'webextension-polyfill';
@@ -163,6 +164,7 @@ export class Window extends React.Component<IWindow, IWindowState> {
 				<Tab
 					key={"windowtab_" + this.props.window.id + "_" + tab.id}
 					tabs={this.props.tabs}
+					group={groupOf(tab, this.props.tabGroups)}
 					onDragChange={this.refreshTabs}
 					window={this.props.window}
 					layout={this.props.layout}

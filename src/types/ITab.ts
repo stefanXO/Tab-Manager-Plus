@@ -3,6 +3,7 @@ import {SearchQuery} from "../popup/search";
 import * as browser from "webextension-polyfill";
 import {ISavedSession} from "./ISavedSession";
 import {MouseEvent} from "react";
+import type {TabGroupInfo} from "../helpers/tabGroups";
 
 export interface ITab {
 	tab: browser.Tabs.Tab,
@@ -20,6 +21,9 @@ export interface ITab {
 	query?: SearchQuery | null,
 	layout: Layout,
 	draggable: boolean,
+
+	// the browser tab group the tab is in, if any
+	group?: TabGroupInfo,
 
 	tabs?: browser.Tabs.Tab[],
 	onOpen?: (e : MouseEvent<HTMLDivElement>, index : number) => void | Promise<void>,

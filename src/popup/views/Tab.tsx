@@ -18,6 +18,7 @@ import {tabDropBefore} from "../tabDropSide";
 import {batchedTimeout} from "../batchedTimer";
 import {privateIcon} from "../privateIcon";
 import {cssUrl} from "../cssUrl";
+import {groupColor, groupLabel} from "@helpers/tabGroups";
 
 export class Tab extends React.Component<ITab, ITabState> {
 	static contextType = ManagerContext;
@@ -121,12 +122,19 @@ export class Tab extends React.Component<ITab, ITabState> {
 			}
 		}
 
+		// the browser tab group the tab is in: a bar in the group's color
+		// (css/components/tab.css .tab-group), its name in the hover
+		const group = this.props.group;
+		if (group) {
+			children.push(<div key={"tab-group-" + this.props.tab.id} className="tab-group" />);
+		}
 		var tabDom : React.HTMLAttributes<HTMLDivElement> & { "data-hover"?: string } = {
 			className:
 				"icon tab " +
 				(this.props.selected ? "selected " : "") +
 				(this.props.keyCursor ? "key-cursor " : "") +
 				(this.props.tab.pinned ? "pinned " : "") +
+				(group ? "grouped " : "") +
 				(this.props.tab.highlighted ? "highlighted " : "") +
 				(this.props.hidden ? "hidden " : "") +
 				((this.props.tab.mutedInfo && this.props.tab.mutedInfo.muted) ? "muted " : "") +
@@ -146,13 +154,14 @@ export class Tab extends React.Component<ITab, ITabState> {
 			style: {
 				...(this.props.layout === LAYOUT.list ? {} : this.favIconStyle()),
 				// position in the window, staggers the entrance animation
-				"--i": this.props.tab.index
+				"--i": this.props.tab.index,
+				...(group ? {"--group-color": groupColor(group.color)} : {})
 			} as React.CSSProperties,
 			id: this.props.id,
 			onClick: this.click,
 			onMouseDown: this.onMouseDown,
 			// the header shows both lines: no "user:password@", the host in Unicode (../safeUrl.ts)
-			"data-hover": stripUserinfo(this.props.tab.title) + "\n" + shownUrl(this.props.tab.url || this.props.tab.pendingUrl),
+			"data-hover": stripUserinfo(this.props.tab.title) + "\n" + shownUrl(this.props.tab.url || this.props.tab.pendingUrl) + (group ? "\nGroup: " + groupLabel(group) : ""),
 		};
 
 		if (!!this.props.draggable) {

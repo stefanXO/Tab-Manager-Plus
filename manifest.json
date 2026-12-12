@@ -22,6 +22,7 @@
 		"unlimitedStorage",
 		"favicon",
 		"alarms",
+		"tabGroups",
 		"system.display"
 	],
 	"incognito": "spanning",

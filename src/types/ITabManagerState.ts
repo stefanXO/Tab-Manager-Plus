@@ -4,6 +4,7 @@ import {Theme} from "../helpers/theme";
 import {WindowOrder} from "../helpers/windowOrder";
 import {SearchQuery} from "../popup/search";
 ﻿import * as browser from "webextension-polyfill";
+import type {TabGroupInfo} from "../helpers/tabGroups";
 import { ISavedSession} from "@types";
 import { Window } from "@views";
 import * as React from "react";
@@ -42,6 +43,8 @@ export interface ITabManagerState {
 
 	windows: browser.Windows.Window[],
 	lastActive: Map<number, number>,
+	// the browser's tab groups, by group id: read with the windows in update()
+	tabGroups: Map<number, TabGroupInfo>,
 	// the names and colors the user gave open windows, by window id: as
 	// storage has them (popup/liveStorage.ts), replaced, never changed in place
 	windowNames: Map<number, string>,

@@ -28,7 +28,7 @@ The project site has the [Help](https://stefanxo.github.io/Tab-Manager-Plus/help
 * **Hover cards.** When you rest the mouse on a tab, a card shows when you last used it and what state it is in. A window's card also adds a small map of your monitors that shows where the window sits.
 * **Faster.** The popup now opens with its final layout already in place, so nothing jumps around or fills in after it appears.
 
-One limit remains for now: the browser's tab groups are not supported yet.
+* **Tab groups.** In Chrome and Edge, a tab in a tab group shows a bar in the group's color, and its hover card names the group. Firefox has no tab groups.
 
 The [changelog](./CHANGELOG.md) lists every change in this version and in all the earlier ones.
 
