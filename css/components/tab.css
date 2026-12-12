@@ -394,6 +394,12 @@
 	align-items: center;
 	max-width: 100%;
 }
+/* The tile layouts lay the tiles and the group boxes out in flex rows. An item
+   shrinks by default, which squashed a tile when a row filled up (a flat icon
+   between two boxes): they wrap instead. */
+.icon.tab:not(.full), .tab-group-box {
+	flex-shrink: 0;
+}
 .tab-group-box.hidden {
 	display: none;
 }
