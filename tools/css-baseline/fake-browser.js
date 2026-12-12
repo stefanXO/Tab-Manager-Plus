@@ -249,5 +249,23 @@ globalThis.__fake = { storage, sessions: clone(sessions) };
 // across runs whatever else draws random numbers first.
 Math.random = () => 0.4218;
 // headless Chrome already defines window.chrome (without .runtime), so merge
-globalThis.chrome = Object.assign({}, globalThis.chrome, { runtime: { id: "demo" }, permissions, system: { display: { async getInfo() { return clone(displays); } } } });
+// Tab groups, only for a state that asks for them (shoot.mjs `fake.groups`: id,
+// title, color, collapsed, tabIds). Without, no tab has a group and the
+// browser has no tabGroups API, so every other shot is unchanged.
+const fakeGroups = globalThis.__fakeGroups || null;
+const chromeExtra = {};
+if (fakeGroups) {
+	for (const t of all) {
+		const g = fakeGroups.find((x) => x.tabIds.includes(t.id));
+		t.groupId = g ? g.id : -1;
+	}
+	const noEvent = { addListener() {}, removeListener() {} };
+	chromeExtra.tabGroups = {
+		async query() { return clone(fakeGroups.map(({ tabIds, ...g }) => g)); },
+		async update(id, props) { Object.assign(fakeGroups.find((g) => g.id === id) || {}, props); },
+		onCreated: noEvent, onUpdated: noEvent, onRemoved: noEvent,
+	};
+	chromeExtra.tabs = { async group() { return 1; }, async ungroup() {} };
+}
+globalThis.chrome = Object.assign({}, globalThis.chrome, { runtime: { id: "demo" }, permissions, ...chromeExtra, system: { display: { async getInfo() { return clone(displays); } } } });
 export default { storage, windows, tabs, runtime, permissions, action, extension, commands };

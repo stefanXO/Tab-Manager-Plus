@@ -354,6 +354,13 @@ export class Window extends React.Component<IWindow, IWindowState> {
 				if (!tab) {
 					// not a tile (the newliner and the actions bar): flush the tiles first
 					if (tabs[j].key.startsWith("windowtab_")) continue;
+					// a tab group's box or header goes in with the tiles: cut out of
+					// them it would split the wrapper in two (the strip view gives the
+					// part after a box almost no width)
+					if (tabs[j].key.startsWith("windowgroup")) {
+						tiles.push(tabs[j]);
+						continue;
+					}
 					if (tiles.length) {
 						children.push(<div key={"tabs_" + this.props.window.id} className="tabs">{tiles}</div>);
 						tiles = [];

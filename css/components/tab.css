@@ -383,7 +383,9 @@
 	align-items: flex-start;
 	max-width: 100%;
 	box-sizing: border-box;
-	margin: 0.1rem;
+	/* the same margin as a tile, so a box is as far from the tile or the box
+	   next to it as two tiles are from each other */
+	margin: 0.25rem;
 	border: 2px solid var(--group-color);
 	border-radius: 7px;
 	background: color-mix(in srgb, var(--group-color) 12%, transparent);
@@ -451,6 +453,8 @@
 .tab-group-header .group-toggle {
 	flex: none;
 	display: inline-flex;
+	width: 16px;
+	height: 16px;
 	color: var(--group-color);
 	cursor: pointer;
 }
@@ -495,7 +499,15 @@
 }
 .tab-group-header .group-count {
 	flex: none;
-	padding: 0 0.3rem;
+	/* a circle as big as the toggle (16px), wider only for two digits */
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	min-width: 16px;
+	height: 16px;
+	padding: 0 0.25rem;
+	line-height: 1;
 	border-radius: 8px;
 	font-weight: normal;
 	font-size: 0.65rem;
@@ -534,4 +546,7 @@
 /* a group collapsed in the list: only its header shows */
 .tab-group-box.collapsed > .tab-group-tiles {
 	display: none;
+}
+.compact .tab-group-box {
+	margin: 0.1rem;
 }

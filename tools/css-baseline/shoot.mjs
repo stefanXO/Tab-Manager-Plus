@@ -120,7 +120,19 @@ const RTL = {
 	seed: {windowNames: {101: 'نافذة العمل مع اسم طويل جدا لا يتسع في عنوان النافذة أبدا مهما كانت عريضة، ونهايته هنا', 102: 'חלון', 103: 'Research'}},
 }
 
+// the tab groups states load with (fake-browser.js reads window.__fakeGroups): a
+// blue group of three tabs, and a cyan one collapsed in the browser
+const GROUPS = {
+	groups: [
+		{id: 1, title: 'Tab Management Tools', color: 'blue', collapsed: false, tabIds: [2, 3, 4]},
+		{id: 2, title: 'SideStore 安装与 JIT', color: 'cyan', collapsed: true, tabIds: [5, 6]},
+	],
+}
+
 const STATES = [
+	// the browser's tab groups (src/popup/views/TabGroupHeader.tsx): open, and the blue one collapsed in the list
+	{name: 'tab-groups', layouts: LAYOUTS, scaleLayouts: [], widths: ['800x600', '380x900'], themes: ['light'], fake: GROUPS, apply: {}},
+	{name: 'tab-groups-collapsed', layouts: LAYOUTS, scaleLayouts: [], widths: ['800x600'], themes: ['light'], fake: GROUPS, apply: {clicks: [{sel: '.tab-group-header .group-toggle'}]}},
 	// the short popup (SHORT): the frame, the search box, the options screen and the list scrolled to its end
 	{name: 'short', short: true, layouts: LAYOUTS, scaleLayouts: LAYOUTS, apply: {}},
 	{name: 'short-search', short: true, layouts: LAYOUTS, scaleLayouts: LAYOUTS, apply: {search: 'github'}},
@@ -1173,6 +1185,7 @@ async function newPage(size, scale = DPR1, seed = null, staleWorker = false, mac
 	// a state's own tab titles and stored values, read by fake-browser.js on load
 	if (fake) await page.evaluateOnNewDocument((f) => {
 		window.__fakeTitles = f.titles || null
+		window.__fakeGroups = f.groups || null
 		window.__fakeSeed = {...(window.__fakeSeed || {}), ...(f.seed || {})}
 	}, fake)
 	if (seed) await page.evaluateOnNewDocument((s) => {
@@ -1186,6 +1199,14 @@ const closePage = (page) => page.browserContext().close()
 async function shoot(page, name) {
 	const file = join(OUT, name + '.png')
 	await page.screenshot({path: file, captureBeyondViewport: false})
+	// DUMP_RECTS=<selector>: print the boxes of the matching elements (a debugging aid, off by default)
+	if (process.env.DUMP_RECTS) {
+		const rects = await page.evaluate((sel) => [...document.querySelectorAll(sel)].map((e) => {
+			const r = e.getBoundingClientRect()
+			return `${(e.className || e.tagName).toString().slice(0, 40).padEnd(40)} x ${r.x.toFixed(1)}..${(r.x + r.width).toFixed(1)} y ${r.y.toFixed(1)}..${(r.y + r.height).toFixed(1)}`
+		}), process.env.DUMP_RECTS)
+		console.log('\n' + name + '\n' + rects.join('\n'))
+	}
 	shot++
 	if (shot % 10 === 0) console.log('  ' + shot + ' shots')
 }

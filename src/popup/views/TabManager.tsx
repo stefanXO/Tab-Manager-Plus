@@ -3205,7 +3205,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		const next = new Set(this.state.collapsedGroups);
 		if (!next.delete(group.id)) next.add(group.id);
 		this.setState({collapsedGroups: next});
-		browser.storage.session?.set({[COLLAPSED_GROUPS]: [...next]}).catch((err) => console.error("could not keep the collapsed groups", err));
+		Promise.resolve(browser.storage.session?.set({[COLLAPSED_GROUPS]: [...next]})).catch((err) => console.error("could not keep the collapsed groups", err));
 	}
 	private async loadCollapsedGroups() {
 		try {
