@@ -29,10 +29,21 @@ export function shownWindows<W extends WindowLike>(windows : W[], page : string,
 // The toolbar badge's number: every open tab, less the tabs of Tab Manager
 // Plus's own windows while they are hidden from the list
 export function countedTabs(tabs : (TabLike & { windowId? : number })[], page : string, hideOwnWindow : boolean) : number {
-	if (!hideOwnWindow) return tabs.length;
+	return countedTabList(tabs, page, hideOwnWindow).length;
+}
+
+// the tabs countedTabs counts
+export function countedTabList<T extends TabLike & { windowId? : number }>(tabs : T[], page : string, hideOwnWindow : boolean) : T[] {
+	if (!hideOwnWindow) return tabs;
 	const perWindow = new Map<number | undefined, number>();
 	for (const t of tabs) perWindow.set(t.windowId, (perWindow.get(t.windowId) || 0) + 1);
-	return tabs.filter((t) => !(perWindow.get(t.windowId) === 1 && isOwnPage(t.url || t.pendingUrl, page))).length;
+	return tabs.filter((t) => !(perWindow.get(t.windowId) === 1 && isOwnPage(t.url || t.pendingUrl, page)));
+}
+
+// The toolbar badge's window count ("The icon counts: Windows"): the windows that hold
+// a counted tab, so Tab Manager Plus's own window goes with the tab count
+export function countedWindows(tabs : { windowId? : number }[]) : number {
+	return new Set(tabs.map((t) => t.windowId)).size;
 }
 
 // The browser window "Close current Tab" means in the pop-out window, when

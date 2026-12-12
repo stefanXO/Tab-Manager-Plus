@@ -296,6 +296,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			sortReverse: s.sortReverse,
 			separateMinimized: s.separateMinimized,
 			badge: badge,
+			badgeCount: s.badgeCount,
 			hideWindows: hideWindows,
 			sessionsFeature: sessionsFeature,
 			supportLinks: supportLinks,
@@ -471,7 +472,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		const st = this.state;
 		return {
 			layout: st.layout, tabLimit: st.tabLimit, tabWidth: st.tabWidth, tabHeight: st.tabHeight,
-			animations: st.animations, windowTitles: st.windowTitles, tabactions: st.tabactions, badge: st.badge,
+			animations: st.animations, windowTitles: st.windowTitles, tabactions: st.tabactions, badge: st.badge, badgeCount: st.badgeCount,
 			openInOwnTab: st.openInOwnTab, compact: st.compact, theme: st.theme, sessionsFeature: st.sessionsFeature,
 			hideWindows: st.hideWindows, supportLinks: st.supportLinks, "filter-tabs": st.filterTabs,
 			tabCard: st.tabCard, windowCard: st.windowCard, hideOwnWindow: st.hideOwnWindow, openInOwnWindow: st.openInOwnWindow,
@@ -507,6 +508,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			sortReverse: s.sortReverse,
 			separateMinimized: s.separateMinimized,
 			badge: s.badge,
+			badgeCount: s.badgeCount,
 			hideWindows: s.hideWindows,
 			sessionsFeature: s.sessionsFeature,
 			supportLinks: s.supportLinks,
@@ -861,6 +863,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						hideOwnWindow={this.state.hideOwnWindow}
 						openInOwnWindow={this.state.openInOwnWindow}
 						badge={this.state.badge}
+						badgeCount={this.state.badgeCount}
 						hideWindows={this.state.hideWindows}
 						sortOrder={this.state.sortOrder}
 						sortReverse={this.state.sortReverse}

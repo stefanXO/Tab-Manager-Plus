@@ -57,6 +57,7 @@ export class Harness {
 		await this.m.connect()
 		const caps = await this.m.newSession()
 		this.version = caps.capabilities?.browserVersion
+		this.platform = caps.capabilities?.platformName
 		if (install) await this.install(this.extPath)
 		return this
 	}

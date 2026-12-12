@@ -34,13 +34,14 @@ const profile = join(OUT, 'profile-main')
 rmSync(profile, {recursive: true, force: true})
 
 const h = new Harness({profile, extPath: buildDir, headless})
-const env = {version: null, buildVersion: JSON.parse(readFileSync(join(buildDir, 'manifest.json'), 'utf8')).version}
+const env = {version: null, platform: null, browser: process.env.BROWSER_LABEL || 'Firefox', buildVersion: JSON.parse(readFileSync(join(buildDir, 'manifest.json'), 'utf8')).version}
 try {
 	await h.start({install: false})
 	// the checklist sets Run in Private Windows: Allow; granted before the install so the add-on starts with it
 	await h.chrome(`return (async () => { const {ExtensionPermissions} = ChromeUtils.importESModule('resource://gre/modules/ExtensionPermissions.sys.mjs'); await ExtensionPermissions.add(arguments[0], {permissions: ['internal:privateBrowsingAllowed'], origins: []}); return 1 })()`, GECKO_ID)
 	await h.install(h.extPath)
 	env.version = h.version
+	env.platform = h.platform
 	await h.openControl()
 	await h.api(`await B.storage.local.clear()`)
 	if (!headless) {

@@ -1,13 +1,14 @@
 ﻿"use strict";
 
-import {getLocalStorage} from "@helpers/storage";
+import {getLocalStorage, setLocalStorage} from "@helpers/storage";
 import {trackLastTab} from "@background/actions"
 import {globalTabsActive, tabsActiveLoaded, persistTabsActive, forgetTab, sessionStarted} from '@context';
 import {debounce} from "@helpers/utils";
 import {checkWindow, createWindowWithTabs} from '@background/windows';
 import {retryRestoreMatch} from '@background/tracking';
-import {countedTabs} from "@helpers/ownWindow";
-import {badgeText, badgeTitle} from "@helpers/badgeText";
+import {countedTabList} from "@helpers/ownWindow";
+import {badgeLabel, badgeHover, badgeStats, badgeWrites, windowBadges} from "@helpers/badgeText";
+import * as S from "@strings";
 import * as browser from 'webextension-polyfill';
 import {getSetting} from "@helpers/settings";
 import {openTabsAt, ISavedTabOpen} from "@helpers/openTabs";
@@ -122,13 +123,14 @@ export async function updateTabCount() {
 
 	if (run) {
 		let result = await browser.tabs.query({});
-		let count = 0;
-		if (!!result && !!result.length) {
-			// without Tab Manager Plus's own window while the list hides it (helpers/ownWindow.ts)
-			count = countedTabs(result, browser.runtime.getURL("popup.html"), await getSetting("hideOwnWindow"));
-		}
-		await browser.action.setBadgeText({text: badgeText(count)});
-		await browser.action.setTitle({title: badgeTitle(count)});
+		const page = browser.runtime.getURL("popup.html");
+		// without Tab Manager Plus's own window while the list hides it (helpers/ownWindow.ts)
+		const counted = !!result && !!result.length ? countedTabList(result, page, await getSetting("hideOwnWindow")) : [];
+		const mode = await getSetting("badgeCount");
+		const counts = badgeStats(counted);
+		await setWindowBadges(mode === "window" ? counted : undefined, result || []);
+		await browser.action.setBadgeText({text: badgeLabel(mode, counts)});
+		await browser.action.setTitle({title: badgeHover(mode, counts, IS_FIREFOX)});
 		await browser.action.setBadgeBackgroundColor({color: "purple"});
 		const _to_remove : number[] = [];
 
@@ -156,6 +158,7 @@ export async function updateTabCount() {
 		if (pruned) persistTabsActive();
 
 	} else {
+		await setWindowBadges(undefined, await browser.tabs.query({}));
 		await browser.action.setBadgeText({text: ""});
 		// an empty title brings back the default hover text (the extension's name) in Chrome and in Firefox;
 		// null does that only in Firefox, Chrome rejects it
@@ -165,6 +168,52 @@ export async function updateTabCount() {
 
 function tabCountChanged() {
 	updateTabCountDebounce();
+}
+
+// "The icon counts: Per window" (#258): each window's icon shows its own
+// tab count, also with two windows side by side. Firefox takes a badge per
+// window, Chrome only per tab (helpers/badgeText.ts windowBadges). `counted`
+// undefined: no badges of their own, the ones set are taken back. What is set
+// is remembered here, so an update only writes what changed; a flag in
+// storage tells a restarted worker that some may still be set.
+const windowBadgesSet = new Map<number, string>();
+let windowBadgesStored : boolean | undefined;
+
+// one update after the other: two at once would each write from the same memory
+let windowBadgesQueue : Promise<void> = Promise.resolve();
+function setWindowBadges(counted : browser.Tabs.Tab[] | undefined, all : browser.Tabs.Tab[]) : Promise<void> {
+	windowBadgesQueue = windowBadgesQueue.then(() => writeWindowBadges(counted, all)).catch((e) => console.error("window badges", e));
+	return windowBadgesQueue;
+}
+
+async function writeWindowBadges(counted : browser.Tabs.Tab[] | undefined, all : browser.Tabs.Tab[]) {
+	const perTab = !IS_FIREFOX;
+	if (counted === undefined) {
+		if (windowBadgesStored === undefined) windowBadgesStored = !!(await getLocalStorage(S.badgePerWindow, false));
+		if (!windowBadgesStored && windowBadgesSet.size === 0) return;
+	} else if (windowBadgesStored !== true) {
+		windowBadgesStored = true;
+		await setLocalStorage(S.badgePerWindow, true);
+	}
+	const want = counted === undefined ? new Map<number, string>() : windowBadges(counted, perTab);
+	const alive = new Set<number>(all.map((t) => (perTab ? t.id : t.windowId) as number));
+	// after a restart nothing is remembered: take back every open one
+	const have = counted === undefined && windowBadgesSet.size === 0 ? new Map([...alive].map((k) => [k, "?"] as [number, string])) : windowBadgesSet;
+	for (const [key, text] of badgeWrites(want, have, alive)) {
+		try {
+			await browser.action.setBadgeText(perTab ? {tabId: key, text: text} : {windowId: key, text: text});
+		} catch (e) {
+			// the tab or window closed meanwhile
+		}
+		if (text === null) windowBadgesSet.delete(key);
+		else windowBadgesSet.set(key, text);
+	}
+	for (const key of [...windowBadgesSet.keys()]) if (!alive.has(key)) windowBadgesSet.delete(key);
+	if (counted === undefined) {
+		windowBadgesSet.clear();
+		windowBadgesStored = false;
+		await setLocalStorage(S.badgePerWindow, false);
+	}
 }
 
 export const updateTabCountDebounce = debounce(updateTabCount, 250);

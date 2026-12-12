@@ -7,6 +7,7 @@ import {readWindowOrder, WindowOrder} from "./windowOrder";
 import {mayHoldOldSessionsDefault, upgradeSessionsFeature} from "./sessionsUpgrade";
 import {storedNumber, repairedNumbers} from "../popup/numberField";
 import {POPUP_MIN_HEIGHT, POPUP_MAX_HEIGHT} from "./popup_size";
+import type {BadgeCount} from "./badgeText";
 
 // The four layouts, by their storage value. The user-facing names live in
 // TabManager.readablelayout().
@@ -34,6 +35,9 @@ export interface Settings {
 	windowTitles : boolean;
 	tabactions : boolean;
 	badge : boolean;
+	// what the icon's number counts (#258): every tab, the tabs of the
+	// browser window you are in, or the open windows (./badgeText.ts)
+	badgeCount : BadgeCount;
 	openInOwnTab : boolean;
 	compact : boolean;
 	// "system" | "light" | "dark", see ./theme.ts
@@ -74,6 +78,7 @@ export const SETTING_DEFAULTS : Settings = {
 	windowTitles: true,
 	tabactions: true,
 	badge: true,
+	badgeCount: "tabs",
 	openInOwnTab: false,
 	compact: false,
 	theme: "system",

@@ -45,6 +45,8 @@ export const windowOrphaned = "windowOrphaned";
 // per named or colored window: short tab hashes and its place (helpers/windows.ts WindowSketch)
 export const windowSketches = "windowSketches";
 export const windowLastActive = "windowLastActive";
+// true while badges per tab or per window are set ("The icon counts: Per window"), so a restarted worker still takes them back
+export const badgePerWindow = "badgePerWindow";
 export const windowColors = "windowColors";
 export const windowNames = "windowNames";
 export const windowAge = "windowAge";

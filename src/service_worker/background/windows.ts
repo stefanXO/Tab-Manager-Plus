@@ -73,6 +73,27 @@ export async function createWindowWithTabs(tabs : browser.Tabs.Tab[], isIncognit
 	await browser.windows.update(w.id, {focused: true});
 }
 
+// Edge refuses to close its own new tab page while it is the active tab
+// ("Cannot remove NTP tab."), which left an extra new tab in every restored
+// window whose saved tabs were not active. Then another tab of the window is
+// made active first and the new tab page closed.
+async function removeEmptyTab(tabId : number, windowId : number) : Promise<void> {
+	try {
+		await browser.tabs.remove(tabId);
+		return;
+	} catch (error) {
+		console.error(error);
+	}
+	try {
+		const others = (await browser.tabs.query({windowId})).filter((t) => t.id !== tabId);
+		if (others.length === 0) return;
+		await browser.tabs.update(others[0].id, {active: true});
+		await browser.tabs.remove(tabId);
+	} catch (error) {
+		console.error(error);
+	}
+}
+
 // resolves with the id of the new window, so the popup can scroll to it
 // `displays`: the list the popup's landing preview went by (see windowGeometry)
 export async function createWindowWithSessionTabs(session: ISavedSession, tabId: number, screen? : IScreenBounds, displays? : IScreenBounds[]) : Promise<number | undefined> {
@@ -162,11 +183,7 @@ export async function createWindowWithSessionTabs(session: ISavedSession, tabId:
 		releaseWindow(newWindow.id);
 	}
 
-	await browser.tabs.remove(emptyTab).catch(function (error) {
-		console.error(error);
-		console.log(error);
-		console.log(error.message);
-	});
+	await removeEmptyTab(emptyTab, newWindow.id);
 
 	if (customName) {
 		console.log("setting name");
