@@ -33,7 +33,8 @@
     "store:list": "node tools/store-shots/shoot.mjs --list",
     "clips": "node tools/clips/render.mjs",
     "icons:css": "node scripts/icons-css.mjs",
-    "icons:sheet": "node tools/icons/sheet.mjs muted"
+    "icons:sheet": "node tools/icons/sheet.mjs muted",
+    "check:opera": "node tools/browser-targets/opera-check.mjs"
   },
   "repository": {
     "type": "git",
