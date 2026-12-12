@@ -70,3 +70,23 @@
 .window-container.column-easing {
 	overflow-x: hidden;
 }
+/* follow mode: where each card on screen lands on release, behind the list
+   (painted before the positioned list, above the page background) */
+.column-targets {
+	position: fixed;
+	left: 0;
+	top: 0;
+	width: 0;
+	height: 0;
+	z-index: -1;
+	pointer-events: none;
+}
+.column-targets > div {
+	position: absolute;
+	left: 0;
+	top: 0;
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--text) 9%, transparent);
+	outline: 1px dashed color-mix(in srgb, var(--text) 22%, transparent);
+	outline-offset: -1px;
+}

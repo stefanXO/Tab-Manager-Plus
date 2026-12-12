@@ -11,7 +11,9 @@
 // Two ways to show the drag, picked by ?coldrag= or localStorage "tmp-coldrag":
 //   follow (default) - every column is exactly as wide as the pointer says,
 //           written once per frame; a gap opens at the right until one more
-//           column fits. On release the columns ease out to fill the width.
+//           column fits. Grey boxes behind the cards on screen show where
+//           each will end up (the same row and column, the filled width). On
+//           release the columns ease out to fill the width.
 //   ease  - the columns always fill the row; when the count changes, their
 //           width eases from the old to the new one (150 ms)
 //   ghost - nothing moves under the pointer; guide lines show where the
@@ -111,7 +113,10 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 	const label = document.createElement("div");
 	label.className = "column-label";
 	guides.appendChild(label);
-	document.body.append(handle, guides);
+	// follow: the cards' final places, behind them (a pool of boxes, reused)
+	const targets = document.createElement("div");
+	targets.className = "column-targets";
+	document.body.append(handle, guides, targets);
 
 	// read once per gesture (or on a new width): the grid's geometry in viewport
 	// px. The handle's top and bottom are the list's, in the stylesheet
@@ -198,6 +203,40 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 		}, () => container.classList.remove("column-easing"));
 	}
 
+	// Where the cards on screen land on release: the column count while
+	// dragging is the final one and the grid places row-major, so a card
+	// keeps its row and column; only the tracks widen to fill the row. Reads
+	// the cards' boxes right after the write (the layout this frame needs
+	// anyway), then moves pooled boxes (fixed, behind the list).
+	function showTargets(w : ColumnWidth, count : number) {
+		const track = w === "one" ? grid.avail : w;
+		const fill = filled(count);
+		const view = container.getBoundingClientRect();
+		const boxes : [number, number, number, number][] = [];
+		for (const el of Array.from(container.children) as HTMLElement[]) {
+			const wide = el.classList.contains("hrCont");
+			if (!wide && !el.classList.contains("window")) continue;
+			const r = el.getBoundingClientRect();
+			if (r.bottom < view.top || r.top > view.bottom || r.height === 0) continue;
+			if (wide) continue;
+			const col = Math.round((r.left - left) / (track + grid.gap));
+			boxes.push([left + col * (fill + grid.gap), r.top, fill, r.height]);
+		}
+		while (targets.children.length < boxes.length) targets.appendChild(document.createElement("div"));
+		Array.from(targets.children).forEach((el, i) => {
+			const box = (el as HTMLElement).style;
+			const b = boxes[i];
+			if (!b) { box.display = "none"; return; }
+			box.display = "";
+			box.transform = `translate(${b[0]}px, ${b[1]}px)`;
+			box.width = b[2] + "px";
+			box.height = b[3] + "px";
+		});
+	}
+	function hideTargets() {
+		targets.replaceChildren();
+	}
+
 	function showGuides(count : number, w : ColumnWidth) {
 		if (mode === "ghost" && count !== lastCount) {
 			lastCount = count;
@@ -225,7 +264,10 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 		// on the first column's edge: the pointer, held at the narrowest column
 		const edge = w === "one" ? Math.min(lastX, left + grid.avail) : left + w;
 		handle.style.transform = `translateX(${edge - 4}px)`;
-		if (mode === "follow") write(followColumns(w));
+		if (mode === "follow") {
+			write(followColumns(w));
+			showTargets(w, count);
+		}
 		else if (mode === "ease" && lastCount && count !== lastCount) {
 			// the tracks' width right now, before the new count is written
 			const now = parseFloat(getComputedStyle(container).gridTemplateColumns) || filled(lastCount);
@@ -260,6 +302,7 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 		if (frame) { cancelAnimationFrame(frame); frameStep(); }
 		guides.classList.remove("on");
 		handle.classList.remove("dragging");
+		hideTargets();
 		guides.querySelectorAll(".column-guide").forEach((g) => g.remove());
 		if (current != null) {
 			settle(current);
@@ -296,6 +339,7 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 			settling?.cancel();
 			handle.remove();
 			guides.remove();
+			targets.remove();
 		}
 	};
 }
