@@ -66,3 +66,7 @@
 	font-weight: 600;
 	white-space: nowrap;
 }
+/* while the column width eases to more columns, the start overflows the row */
+.window-container.column-easing {
+	overflow-x: hidden;
+}

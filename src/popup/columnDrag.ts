@@ -12,6 +12,8 @@
 //   follow (default) - every column is exactly as wide as the pointer says,
 //           written once per frame; a gap opens at the right until one more
 //           column fits. On release the columns ease out to fill the width.
+//   ease  - the columns always fill the row; when the count changes, their
+//           width eases from the old to the new one (150 ms)
 //   ghost - nothing moves under the pointer; guide lines show where the
 //           columns will be and the count, applied on release
 //
@@ -20,7 +22,7 @@
 // The grid's geometry is read once, on pointerdown, never in pointermove.
 
 export type ColumnWidth = number | "one";   // px, or one column at any width
-export type DragMode = "follow" | "ghost";
+export type DragMode = "follow" | "ease" | "ghost";
 
 export const MIN_COLUMN = 240;              // px: titles stay readable
 
@@ -79,7 +81,7 @@ export function loadWidth() : ColumnWidth | null {
 // ?coldrag=, or localStorage "tmp-coldrag" for the toolbar popup (no query there)
 export function dragMode() : DragMode {
 	const m = new URLSearchParams(location.search).get("coldrag") || localStorage.getItem("tmp-coldrag");
-	return m === "ghost" ? m : "follow";
+	return m === "ghost" || m === "ease" ? m : "follow";
 }
 
 export interface ColumnDragOptions {
@@ -162,14 +164,21 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 	// length, so both ends are written as n explicit px tracks. The masonry
 	// spans the cards on every frame of it.
 	let settling : Animation | null = null;
+	const filled = (count : number) => (grid.avail - (count - 1) * grid.gap) / count;
 	function settle(w : ColumnWidth) {
-		const final = gridColumns(w);
 		const count = w === "one" ? 1 : countFor(grid, w);
-		const from = w === "one" ? grid.avail : w;
-		const to = (grid.avail - (count - 1) * grid.gap) / count;
+		const from = mode === "follow" ? (w === "one" ? grid.avail : w) : filled(count);
+		easeTracks(gridColumns(w), count, from);
+	}
+	// writes the final columns, then animates count tracks from `from` px to
+	// filling the row. Going to more columns the start overflows the row for
+	// a moment: the list clips sideways while it runs (.column-easing)
+	function easeTracks(final : string, count : number, from : number) {
+		const to = filled(count);
 		settling?.cancel();
 		write(final);
 		if (!motionOn() || Math.abs(to - from) < 1) return;
+		container.classList.add("column-easing");
 		const list = (px : number) => Array(count).fill(px.toFixed(2) + "px").join(" ");
 		const anim = container.animate([{gridTemplateColumns: list(from)}, {gridTemplateColumns: list(to)}],
 			{duration: SETTLE_MS, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)"});
@@ -180,7 +189,13 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 			if (anim.playState === "running") requestAnimationFrame(tick);
 		};
 		requestAnimationFrame(tick);
-		anim.finished.then(() => { if (settling === anim) { settling = null; options.afterWrite?.(); place(); } }, () => {});
+		anim.finished.then(() => {
+			if (settling !== anim) return;
+			settling = null;
+			container.classList.remove("column-easing");
+			options.afterWrite?.();
+			if (!dragging) place();
+		}, () => container.classList.remove("column-easing"));
 	}
 
 	function showGuides(count : number, w : ColumnWidth) {
@@ -198,6 +213,7 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 		// a text write lays the label out, even with the same text
 		const text = w === "one" ? "One column" : count === 1 ? "1 column" : count + " columns";
 		if (label.textContent !== text) label.textContent = text;
+		lastCount = count;
 	}
 
 	function frameStep() {
@@ -210,6 +226,11 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 		const edge = w === "one" ? Math.min(lastX, left + grid.avail) : left + w;
 		handle.style.transform = `translateX(${edge - 4}px)`;
 		if (mode === "follow") write(followColumns(w));
+		else if (mode === "ease" && lastCount && count !== lastCount) {
+			// the tracks' width right now, before the new count is written
+			const now = parseFloat(getComputedStyle(container).gridTemplateColumns) || filled(lastCount);
+			easeTracks(gridColumns(w), count, now);
+		}
 		showGuides(count, w);
 	}
 
