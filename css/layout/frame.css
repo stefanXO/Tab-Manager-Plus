@@ -179,3 +179,10 @@ html.action-popup::-webkit-scrollbar {
 .compact .windowcontainer {
 	padding: 0.2rem !important;
 }
+
+/* A tab of a group collapsed in the list: hidden. Here, in the layout layer,
+   because the list row's and the tile's own display are set there and a
+   later layer beats an earlier one whatever the selectors. */
+.window .icon.tab.grouped.group-hidden {
+	display: none;
+}

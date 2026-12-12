@@ -540,10 +540,6 @@
 	opacity: 0.55;
 }
 /* a group collapsed in the list: only its header shows */
-.window .icon.tab.grouped.group-hidden {
-	/* more specific than the list row's and the tile's own display */
-	display: none;
-}
 .tab-group-box.collapsed > .tab-group-tiles {
 	display: none;
 }
