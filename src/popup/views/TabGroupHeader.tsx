@@ -121,7 +121,6 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, { editing :
 						onDoubleClick={this.edit}
 					>
 						{label}
-						{collapsed ? <span className="group-count">{tabIds.length}</span> : null}
 					</span>
 				)}
 				{group.collapsed ? (
@@ -190,6 +189,14 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, { editing :
 						</svg>
 					</span>
 				</span>
+				{collapsed ? (
+					<span
+						className="group-count"
+						role="img"
+						aria-label={maybePluralize(tabIds.length, "tab") + " hidden"}
+						{...actionHelp("Collapsed\n" + maybePluralize(tabIds.length, "tab") + " hidden in this list")}
+					>{tabIds.length}</span>
+				) : null}
 			</div>
 		);
 	}

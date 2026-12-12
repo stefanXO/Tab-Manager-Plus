@@ -494,7 +494,7 @@
 	background: color-mix(in srgb, var(--group-color) 20%, transparent);
 }
 .tab-group-header .group-count {
-	margin-left: 0.3rem;
+	flex: none;
 	padding: 0 0.3rem;
 	border-radius: 8px;
 	font-weight: normal;
@@ -505,7 +505,7 @@
 .tab-group-header .group-browser-collapsed {
 	flex: none;
 	display: inline-flex;
-	opacity: 0.7;
+	color: var(--group-color);
 }
 .tabaction-text {
 	cursor: pointer;
