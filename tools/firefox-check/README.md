@@ -29,6 +29,8 @@ Files: `run.mjs` (runner), `checks.mjs` (the checks), `upgrade.mjs` (5.2.4 to 7.
 The harness drives any Firefox-based browser through Marionette: point `FIREFOX_PATH` at the binary and set `BROWSER_LABEL`
 (only used in the report heading). Nothing is installed; the profile is the throwaway one under `out/`.
 
+npm scripts: `npm run check:firefox`, `npm run check:waterfox` (finds Waterfox through `WATERFOX_PATH`, then the usual install places; options after `--`, e.g. `-- --headless --skip-upgrade`) and `npm run check:waterfox:294` (the probe below). The long form:
+
 ```sh
 # Waterfox on macOS: mount the dmg, copy the app to a work folder, detach (no install)
 #   https://cdn.waterfox.com/waterfox/releases/<version>/Darwin_x86_64-aarch64/Waterfox%20<version>.dmg
