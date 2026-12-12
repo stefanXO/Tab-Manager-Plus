@@ -48,6 +48,7 @@ const HELP = {
 	sortOrder: "The order the open windows are listed in. Only Last active moves a window when you switch to it. Default : Last active",
 	sortReverse: "Lists the open windows in the chosen order's other direction. Default : off",
 	separateMinimized: "Lists minimized windows after the others, under their own heading. Default : on",
+	syncGroupCollapse: "Collapsing a tab group here collapses it in the browser too, and the other way round. Default : off",
 	supportLinks: "Shows the Donate and Rate buttons at the top of the popup. Default : on",
 	sessions: "Allows you to save/restore windows into sessions. ( Tab History will be lost ) Default : on",
 	exportSessions: "Allows you to export your saved windows to an external sessions file",
@@ -76,7 +77,7 @@ type HelpKey = keyof typeof HELP;
 
 // The settings the options screen changes through store(); the on/off ones
 // through toggle().
-type SwitchSetting = "animations" | "windowTitles" | "supportLinks" | "compact" | "tabactions" | "badge" | "openInOwnTab" | "sessionsFeature" | "hideWindows" | "tabCard" | "windowCard" | "hideOwnWindow" | "openInOwnWindow" | "sortReverse" | "separateMinimized";
+type SwitchSetting = "animations" | "windowTitles" | "supportLinks" | "compact" | "tabactions" | "badge" | "openInOwnTab" | "sessionsFeature" | "hideWindows" | "tabCard" | "windowCard" | "hideOwnWindow" | "openInOwnWindow" | "sortReverse" | "separateMinimized" | "syncGroupCollapse";
 type OptionSetting = SwitchSetting | "theme" | "sortOrder" | "badgeCount" | "tabLimit" | "tabWidth" | "tabHeight";
 
 // each choice's icon: the system theme, a sun, a moon (the last two are
@@ -466,6 +467,15 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 						onChange={() => this.toggle("separateMinimized", "separateMinimized")}
 						description={"Minimized windows are listed after all the others, under the heading \"Minimized windows\". Turned off, they stay in their place in the window order."}
 						notes={["By default: enabled"]}
+					/>
+					<SwitchOption
+						id="sync_group_collapse"
+						help={this.help("syncGroupCollapse")}
+						label="Collapse tab groups in the browser too"
+						checked={p.syncGroupCollapse}
+						onChange={() => this.toggle("syncGroupCollapse", "syncGroupCollapse")}
+						description={"Collapsing a tab group in this list collapses it in the browser's tab strip too, and collapsing it in the strip collapses it here. Turned off, the list keeps its own collapsed groups, and the tabs of a group collapsed in the browser only show dimmed."}
+						notes={["By default: disabled"]}
 					/>
 					<SwitchOption
 						id="hide_own_window"

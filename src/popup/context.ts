@@ -3,13 +3,14 @@ import * as browser from "webextension-polyfill";
 import {ITabManagerState, ISavedSession} from "@types";
 import {SessionEdit} from "./sessionEdit";
 import type {TabDrag} from "./dragPayload";
+import type {TabGroupInfo} from "../helpers/tabGroups";
 
 // Settings that live in TabManager state and can be changed from the options screen
 export type ISettings = Pick<ITabManagerState,
 	"layout" | "animations" | "windowTitles" | "tabLimit" | "openInOwnTab" |
 	"tabWidth" | "tabHeight" | "compact" | "theme" | "tabactions" | "badge" | "badgeCount" |
 	"hideWindows" | "sessionsFeature" | "filterTabs" | "supportLinks" | "tabCard" | "windowCard" | "hideOwnWindow" | "openInOwnWindow" |
-	"sortOrder" | "sortReverse" | "separateMinimized">;
+	"sortOrder" | "sortReverse" | "separateMinimized" | "syncGroupCollapse">;
 
 // What child views may ask the TabManager to do. Children get this through
 // ManagerContext instead of a reference to the component instance, so they
@@ -28,6 +29,8 @@ export interface ITabManagerActions {
 	// drags, or nothing readable)
 	drop(id : number, before : boolean, dragged : TabDrag | null) : void;
 	dropWindow(windowId : number, dragged : TabDrag | null) : void;
+	// a tab group's header was clicked: collapse or expand it in the list
+	toggleGroupCollapsed(group : TabGroupInfo) : void;
 	dragFavicon(icon? : string) : string;
 	// a drag ended, dropped or not
 	dragEnd() : void;

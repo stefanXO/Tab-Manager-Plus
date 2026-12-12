@@ -4,6 +4,7 @@ import * as React from "react";
 import {groupColor, groupLabel, nextColor, updateTabGroup, ungroupTabs, groupTabs} from "@helpers/tabGroups";
 import type {TabGroupInfo} from "@helpers/tabGroups";
 import {maybePluralize} from "@helpers/utils";
+import {ManagerContext, ITabManagerActions} from "../context";
 import {actionHelp} from "../actionHelp";
 import {ACTION_BUTTON} from "../buttonKeys";
 
@@ -13,6 +14,8 @@ export interface ITabGroupHeader {
 	tabIds : number[],
 	// the selected tabs of the same window that are not in the group
 	addable : number[],
+	// the group is collapsed in the list: its tabs are hidden
+	collapsed : boolean,
 	// in a tile layout the header is the first item of the group's box
 	inBox : boolean
 }
@@ -22,6 +25,8 @@ export interface ITabGroupHeader {
 // it), and the buttons that take the selected tabs in and the tabs out. The
 // changes go to the browser, whose events bring them back here.
 export class TabGroupHeader extends React.Component<ITabGroupHeader, { editing : boolean, name : string }> {
+	static contextType = ManagerContext;
+	declare context : ITabManagerActions;
 	state = { editing: false, name: "" };
 
 	private stop(e : React.SyntheticEvent) {
@@ -37,7 +42,8 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, { editing :
 	}
 	collapse = (e : React.SyntheticEvent) => {
 		this.stop(e);
-		this.run("collapse the group", updateTabGroup(this.props.group.id, {collapsed: !this.props.group.collapsed}));
+		// in the list, and in the browser too with the sync setting (TabManager)
+		this.context.toggleGroupCollapsed(this.props.group);
 	}
 	edit = (e : React.SyntheticEvent) => {
 		this.stop(e);
@@ -64,14 +70,26 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, { editing :
 	}
 
 	render() {
-		const {group, tabIds, addable, inBox} = this.props;
+		const {group, tabIds, addable, inBox, collapsed} = this.props;
 		const label = groupLabel(group);
 		return (
 			<div
-				className={"tab-group-header" + (inBox ? " in-box" : "") + (group.collapsed ? " collapsed" : "") + (group.title ? "" : " unnamed")}
+				className={"tab-group-header" + (inBox ? " in-box" : "") + (collapsed ? " collapsed" : "") + (group.title ? "" : " unnamed")}
 				style={{"--group-color": groupColor(group.color)} as React.CSSProperties}
 				onClick={(e) => e.stopPropagation()}
 			>
+				<span
+					className="group-chevron"
+					role="button"
+					{...ACTION_BUTTON}
+					aria-label={(collapsed ? "Expand " : "Collapse ") + label}
+					{...actionHelp((collapsed ? "Expand the group\n" : "Collapse the group\n") + "Hides or shows its " + maybePluralize(tabIds.length, "tab") + " in this list")}
+					onClick={this.collapse}
+				>
+					<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
+						<path d={collapsed ? "M3 1.5 L7 5 L3 8.5" : "M1.5 3 L5 7 L8.5 3"} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+					</svg>
+				</span>
 				<span
 					className="group-dot"
 					role="button"
@@ -97,14 +115,28 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, { editing :
 						dir="auto"
 						role="button"
 						{...ACTION_BUTTON}
-						aria-label={(group.collapsed ? "Expand " : "Collapse ") + label}
-						{...actionHelp((group.collapsed ? "Expand the group\n" : "Collapse the group\n") + "In the browser's tab strip. " + maybePluralize(tabIds.length, "tab") + " in " + label)}
+						aria-label={(collapsed ? "Expand " : "Collapse ") + label}
+						{...actionHelp((collapsed ? "Expand the group\n" : "Collapse the group\n") + maybePluralize(tabIds.length, "tab") + " in " + label + ". Double-click to rename.")}
 						onClick={this.collapse}
 						onDoubleClick={this.edit}
 					>
-						{label}{group.collapsed ? " (collapsed)" : ""}
+						{label}
+						{collapsed ? <span className="group-count">{tabIds.length}</span> : null}
 					</span>
 				)}
+				{group.collapsed ? (
+					<span
+						className="group-browser-collapsed"
+						role="img"
+						aria-label="Collapsed in the browser"
+						{...actionHelp("Collapsed in the browser\nIts tabs are hidden in the browser's tab strip, so they show dimmed here")}
+					>
+						<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+							<rect x="1" y="3" width="10" height="6" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.2" />
+							<path d="M4 6 H8" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+						</svg>
+					</span>
+				) : null}
 				<span className="group-buttons">
 					<span
 						className="group-button"

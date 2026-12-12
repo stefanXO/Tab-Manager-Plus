@@ -170,6 +170,7 @@ export class Window extends React.Component<IWindow, IWindowState> {
 					key={"windowtab_" + this.props.window.id + "_" + tab.id}
 					tabs={this.props.tabs}
 					group={groupOf(tab, this.props.tabGroups)}
+					groupHidden={this.props.collapsedGroups?.has(tab.groupId as number) && !!groupOf(tab, this.props.tabGroups)}
 					groupJoinsPrev={at > 0 && sameGroup(shown[at - 1], tab)}
 					groupJoinsNext={at >= 0 && sameGroup(shown[at + 1], tab)}
 					onDragChange={this.refreshTabs}
@@ -210,6 +211,7 @@ export class Window extends React.Component<IWindow, IWindowState> {
 						group={group}
 						tabIds={members.map((t) => t.id)}
 						addable={selectedHere.filter((t) => t.groupId !== group.id).map((t) => t.id)}
+						collapsed={!!this.props.collapsedGroups?.has(group.id)}
 						inBox={inBox}
 					/>
 				) : null;
@@ -217,11 +219,13 @@ export class Window extends React.Component<IWindow, IWindowState> {
 					tabs.push(
 						<div
 							key={"windowgroup_" + this.props.window.id + "_" + group.id}
-							className={"tab-group-box" + (anyShown ? "" : " hidden") + (group.collapsed ? " collapsed" : "")}
+							className={"tab-group-box" + (anyShown ? "" : " hidden") + (this.props.collapsedGroups?.has(group.id) ? " collapsed" : "")}
 							style={{"--group-color": groupColor(group.color)} as React.CSSProperties}
 						>
 							{header}
-							{nodes.slice(i, end)}
+							<div className="tab-group-tiles">
+								{nodes.slice(i, end)}
+							</div>
 						</div>
 					);
 				} else {

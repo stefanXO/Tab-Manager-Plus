@@ -25,6 +25,8 @@ export interface ITab {
 	// the browser tab group the tab is in, if any
 	group?: TabGroupInfo,
 	// the row above / below is in the same group: the group's bar runs on into it
+	// the group is collapsed in the list: the tab is hidden
+	groupHidden?: boolean,
 	groupJoinsPrev?: boolean,
 	groupJoinsNext?: boolean,
 

@@ -27,6 +27,7 @@ export interface ITabOptions {
 	sortOrder: WindowOrder,
 	sortReverse: boolean,
 	separateMinimized: boolean,
+	syncGroupCollapse: boolean,
 	windowTitles: boolean,
 	sessions: ISavedSession[],
 	// the open windows and tabs, for the debug export's note

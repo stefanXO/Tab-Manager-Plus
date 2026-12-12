@@ -77,6 +77,7 @@ export const SETTING_RULES : { [K in keyof Settings] : SettingRule } = {
 	sortOrder: { label: "Window order", choices: WINDOW_ORDERS },
 	sortReverse: { label: "Reverse the window order" },
 	separateMinimized: { label: "Separate minimized windows" },
+	syncGroupCollapse: { label: "Collapse tab groups in the browser too" },
 };
 
 const NEEDS_PERMISSION = "needs permission, turn it on in the options";

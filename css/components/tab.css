@@ -376,15 +376,23 @@
    frame the group's tiles in a box (Window.tsx), the list marks its rows with
    a bar in the group's color, set by Tab.tsx as --group-color. */
 .tab-group-box {
+	position: relative;
+	/* the header on top, the tiles under it: as wide as the tiles, no wider */
 	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
+	flex-direction: column;
+	align-items: flex-start;
 	max-width: 100%;
 	box-sizing: border-box;
 	margin: 0.1rem;
 	border: 2px solid var(--group-color);
 	border-radius: 7px;
 	background: color-mix(in srgb, var(--group-color) 12%, transparent);
+}
+.tab-group-tiles {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	max-width: 100%;
 }
 .tab-group-box.hidden {
 	display: none;
@@ -430,8 +438,8 @@
 	font-weight: bold;
 }
 .tab-group-header.in-box {
-	flex: 1 0 100%;
 	padding: 0.15rem 0.5rem 0;
+	max-width: 100%;
 }
 .tab-group-header .group-dot {
 	flex: none;
@@ -466,6 +474,39 @@
 	font-weight: normal;
 	white-space: nowrap;
 }
+/* in a box the buttons float over the header's end, so they do not widen the box */
+.tab-group-header.in-box .group-buttons {
+	position: absolute;
+	right: 0.3rem;
+	top: 0.1rem;
+	padding-left: 0.3rem;
+	background: var(--tile-bg);
+	border-radius: 3px;
+	pointer-events: none;
+}
+.tab-group-header.in-box:hover .group-buttons, .tab-group-header.in-box:focus-within .group-buttons {
+	pointer-events: auto;
+}
+.tab-group-header .group-chevron {
+	flex: none;
+	display: inline-flex;
+	cursor: pointer;
+	opacity: 0.7;
+}
+.tab-group-header .group-count {
+	margin-left: 0.3rem;
+	padding: 0 0.3rem;
+	border-radius: 8px;
+	font-weight: normal;
+	font-size: 0.65rem;
+	background: var(--group-color);
+	color: #fff;
+}
+.tab-group-header .group-browser-collapsed {
+	flex: none;
+	display: inline-flex;
+	opacity: 0.7;
+}
 .tab-group-header:hover .group-buttons, .tab-group-header:focus-within .group-buttons {
 	opacity: 1;
 }
@@ -492,4 +533,11 @@
 /* a group collapsed in the browser's strip: its tabs still show, dimmed */
 .icon.tab.group-collapsed {
 	opacity: 0.55;
+}
+/* a group collapsed in the list: only its header shows */
+.icon.tab.group-hidden {
+	display: none;
+}
+.tab-group-box.collapsed > .tab-group-tiles {
+	display: none;
 }

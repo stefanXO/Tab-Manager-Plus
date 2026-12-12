@@ -63,6 +63,9 @@ export interface Settings {
 	sortOrder : WindowOrder;
 	sortReverse : boolean;
 	separateMinimized : boolean;
+	// a tab group collapsed in the list is collapsed in the browser too, and the
+	// other way round (otherwise the list keeps its own collapsed groups)
+	syncGroupCollapse : boolean;
 }
 
 // A self-built extension may change these in defaults.local.json: build.mjs lays them over
@@ -93,7 +96,8 @@ export const SETTING_DEFAULTS : Settings = {
 	openInOwnWindow: false,
 	sortOrder: "age",
 	sortReverse: false,
-	separateMinimized: true
+	separateMinimized: true,
+	syncGroupCollapse: false
 };
 
 // 6.x kept the theme as a boolean `dark`; it is only read, for the move to

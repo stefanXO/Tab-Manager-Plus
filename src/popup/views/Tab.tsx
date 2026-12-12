@@ -136,6 +136,7 @@ export class Tab extends React.Component<ITab, ITabState> {
 				(this.props.tab.pinned ? "pinned " : "") +
 				(group ? "grouped " : "") +
 				(group && group.collapsed ? "group-collapsed " : "") +
+				(group && this.props.groupHidden ? "group-hidden " : "") +
 				(group && this.props.groupJoinsPrev ? "group-prev " : "") +
 				(group && this.props.groupJoinsNext ? "group-next " : "") +
 				(this.props.tab.highlighted ? "highlighted " : "") +

@@ -37,6 +37,10 @@ export interface ITabManagerState {
 	sortOrder: WindowOrder,
 	sortReverse: boolean,
 	separateMinimized: boolean,
+	syncGroupCollapse: boolean,
+	// the tab groups collapsed in the list itself (without the sync setting),
+	// by group id; kept in storage.session
+	collapsedGroups: Set<number>,
 	// the header's "Window order" menu is open
 	sortMenuOpen?: boolean,
 	windowTitles: boolean,
