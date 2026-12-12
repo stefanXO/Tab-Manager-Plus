@@ -1,5 +1,7 @@
 "use strict";
 
+import { findDuplicates } from "../popup/duplicates.ts";
+
 // The toolbar badge fits about 4 characters, so a big tab count is cut off.
 // Up to 999 the number is shown as it is; 1000 to 9999 as one decimal ("1.6k");
 // 10000 and more as whole thousands ("12k"). Always rounded down, so the badge
@@ -16,10 +18,6 @@ export function badgeText(count : number) : string {
 		return decimal === 0 ? whole + "k" : whole + "." + decimal + "k";
 	}
 	return Math.floor(count / 1000) + "k";
-}
-
-export function badgeTitle(count : number) : string {
-	return badgeHover("tabs", { tabs: count, windows: 0 });
 }
 
 // What the number on the icon counts (#258): every tab (as before), the
@@ -43,14 +41,81 @@ export function badgeLabel(mode : BadgeCount, c : BadgeCounts) : string {
 	return badgeText(c.tabs);
 }
 
-// The icon's hover title, with the exact numbers: "45 tabs", "3 windows,
-// 45 tabs". With "window" the title is the same in every window (Chrome
-// cannot take a title per tab back), so it says what the number counts.
-export function badgeHover(mode : BadgeCount, c : BadgeCounts) : string {
-	let text = count(c.tabs, "tab");
-	if (mode === "windows") text = count(c.windows, "window") + ", " + text;
-	else if (mode === "window") text = "the number counts the tabs in this window. " + text + " in " + count(c.windows, "window");
-	return ICON_TITLE + ": " + text;
+// What the icon's hover title tells (helpers/badgeText.ts badgeHover): every
+// count the worker knows from the open tabs, without asking for more.
+export interface BadgeStats extends BadgeCounts {
+	// the tabs of each window, the largest first
+	perWindow : number[];
+	asleep : number;
+	pinned : number;
+	audible : number;
+	muted : number;
+	incognito : number;
+	// copies of a tab with the same url, as Highlight Duplicates counts them
+	duplicates : number;
+}
+
+export interface StatTab {
+	id? : number;
+	windowId? : number;
+	url? : string;
+	lastAccessed? : number;
+	discarded? : boolean;
+	pinned? : boolean;
+	audible? : boolean;
+	mutedInfo? : { muted : boolean };
+	incognito? : boolean;
+}
+
+// the stats of the counted tabs
+export function badgeStats(tabs : StatTab[]) : BadgeStats {
+	const perWindow = new Map<number | undefined, number>();
+	let asleep = 0, pinned = 0, audible = 0, muted = 0, incognito = 0;
+	for (const t of tabs) {
+		perWindow.set(t.windowId, (perWindow.get(t.windowId) || 0) + 1);
+		if (t.discarded) asleep++;
+		if (t.pinned) pinned++;
+		if (t.audible) audible++;
+		if (t.mutedInfo && t.mutedInfo.muted) muted++;
+		if (t.incognito) incognito++;
+	}
+	return {
+		tabs: tabs.length, windows: perWindow.size,
+		perWindow: [...perWindow.values()].sort((a, b) => b - a),
+		asleep, pinned, audible, muted, incognito,
+		duplicates: findDuplicates(tabs).duplicates.size
+	};
+}
+
+const PER_WINDOW_SHOWN = 10;
+const NUMBER_SHOWS : Record<BadgeCount, string> = {
+	tabs: "all tabs",
+	window: "the tabs of each window",
+	windows: "windows"
+};
+
+// The icon's hover title: one for every window (Chrome cannot take a title
+// per tab back, so it is not set per window), on a few lines:
+//   Tab Manager Plus
+//   45 tabs in 3 windows
+//   Per window: 24, 15, 6
+//   6 asleep · 3 pinned · 1 playing sound · 2 duplicates · 4 incognito
+//   Number on the icon: the tabs of each window
+// The per-window line only with more than one window, a detail only when it
+// is not 0. `privateWord`: what the browser calls its private windows.
+export function badgeHover(mode : BadgeCount, s : BadgeStats, privateWord = "incognito") : string {
+	const lines = [ICON_TITLE, count(s.tabs, "tab") + " in " + count(s.windows, "window")];
+	if (s.perWindow.length > 1) {
+		const shown = s.perWindow.slice(0, PER_WINDOW_SHOWN).join(", ");
+		lines.push("Per window: " + shown + (s.perWindow.length > PER_WINDOW_SHOWN ? ", ..." : ""));
+	}
+	const details = [
+		[s.asleep, "asleep"], [s.pinned, "pinned"], [s.audible, "playing sound"], [s.muted, "muted"],
+		[s.duplicates, s.duplicates === 1 ? "duplicate" : "duplicates"], [s.incognito, privateWord]
+	].filter(([n]) => (n as number) > 0).map(([n, word]) => n + " " + word);
+	if (details.length) lines.push(details.join(" · "));
+	lines.push("Number on the icon: " + NUMBER_SHOWS[mode]);
+	return lines.join("\n");
 }
 
 function count(n : number, word : string) : string {

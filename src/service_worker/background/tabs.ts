@@ -6,8 +6,8 @@ import {globalTabsActive, tabsActiveLoaded, persistTabsActive, forgetTab, sessio
 import {debounce} from "@helpers/utils";
 import {checkWindow, createWindowWithTabs} from '@background/windows';
 import {retryRestoreMatch} from '@background/tracking';
-import {countedTabList, countedWindows} from "@helpers/ownWindow";
-import {BadgeCounts, badgeLabel, badgeHover, badgeWrites, windowBadges} from "@helpers/badgeText";
+import {countedTabList} from "@helpers/ownWindow";
+import {badgeLabel, badgeHover, badgeStats, badgeWrites, windowBadges} from "@helpers/badgeText";
 import * as S from "@strings";
 import * as browser from 'webextension-polyfill';
 import {getSetting} from "@helpers/settings";
@@ -127,10 +127,10 @@ export async function updateTabCount() {
 		// without Tab Manager Plus's own window while the list hides it (helpers/ownWindow.ts)
 		const counted = !!result && !!result.length ? countedTabList(result, page, await getSetting("hideOwnWindow")) : [];
 		const mode = await getSetting("badgeCount");
-		const counts : BadgeCounts = { tabs: counted.length, windows: countedWindows(counted) };
+		const counts = badgeStats(counted);
 		await setWindowBadges(mode === "window" ? counted : undefined, result || []);
 		await browser.action.setBadgeText({text: badgeLabel(mode, counts)});
-		await browser.action.setTitle({title: badgeHover(mode, counts)});
+		await browser.action.setTitle({title: badgeHover(mode, counts, IS_FIREFOX ? "private" : "incognito")});
 		await browser.action.setBadgeBackgroundColor({color: "purple"});
 		const _to_remove : number[] = [];
 
