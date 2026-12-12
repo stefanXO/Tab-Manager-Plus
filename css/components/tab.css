@@ -10,7 +10,9 @@
 	width: 1.4rem;
 	box-sizing: border-box;
 	border: 1px solid var(--tile-border);
-	margin: 0.25rem;
+	/* the space between tiles is twice this (a group's bar crosses it) */
+	--tile-gap: 0.25rem;
+	margin: var(--tile-gap);
 	border-radius: 3px;
 	background-size: 1rem 1rem;
 	background-repeat: no-repeat;
@@ -346,7 +348,8 @@
 }
 .compact .icon {
 	padding: 0.1rem;
-	margin: 0.1rem;
+	--tile-gap: 0.1rem;
+	margin: var(--tile-gap);
 }
 
 /* state chips at the end of a list row (their list look: layout/view-list.css) */
@@ -385,6 +388,15 @@
 	bottom: 0;
 	height: 3px;
 	border-radius: 0 0 2px 2px;
+}
+/* the next tile is in the same group: the bar runs across the gap to its bar
+   (the gap, and the two 1px borders), so a group reads as one line */
+.icon.tab.grouped.group-next > .tab-group {
+	right: calc(-2 * var(--tile-gap) - 2px);
+	border-bottom-right-radius: 0;
+}
+.icon.tab.grouped.group-prev > .tab-group {
+	border-bottom-left-radius: 0;
 }
 .icon.tab.grouped.full > .tab-group {
 	/* outside the row's 3px state edge (active, pinned, selected...), so the
