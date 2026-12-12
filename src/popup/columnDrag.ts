@@ -8,9 +8,10 @@
 // Dragging the handle to the right edge of the list stores "one column",
 // which stays one column at any width (#302).
 //
-// Three ways to show the drag, picked by ?coldrag= for the experiment (default snap):
-//   live  - --card-min follows the pointer, written once per frame
-//   snap  - --card-min is written only when the column count changes
+// Two ways to show the drag, picked by ?coldrag= or localStorage "tmp-coldrag":
+//   follow (default) - every column is exactly as wide as the pointer says,
+//           written once per frame; a gap opens at the right until one more
+//           column fits. On release the columns ease out to fill the width.
 //   ghost - nothing moves under the pointer; guide lines show where the
 //           columns will be and the count, applied on release
 //
@@ -19,7 +20,7 @@
 // The grid's geometry is read once, on pointerdown, never in pointermove.
 
 export type ColumnWidth = number | "one";   // px, or one column at any width
-export type DragMode = "live" | "snap" | "ghost";
+export type DragMode = "follow" | "ghost";
 
 export const MIN_COLUMN = 240;              // px: titles stay readable
 
@@ -78,17 +79,17 @@ export function loadWidth() : ColumnWidth | null {
 // ?coldrag=, or localStorage "tmp-coldrag" for the toolbar popup (no query there)
 export function dragMode() : DragMode {
 	const m = new URLSearchParams(location.search).get("coldrag") || localStorage.getItem("tmp-coldrag");
-	return m === "live" || m === "ghost" ? m : "snap";
+	return m === "ghost" ? m : "follow";
 }
 
 export interface ColumnDragOptions {
 	mode? : DragMode
 	// right after a new width is written: the masonry spans the cards in the
-	// same frame, so the animation starts from their final places
+	// same frame, so a card never overlaps the next one for a frame
 	afterWrite? : () => void
 }
 
-const MOVE_MS = 180;
+const SETTLE_MS = 150;
 
 function motionOn() : boolean {
 	return !document.querySelector(".no-animations") && !matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -98,6 +99,7 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 	const mode = options.mode || dragMode();
 	const saved = loadWidth();
 	if (saved != null) container.style.gridTemplateColumns = gridColumns(saved);
+	let lastWritten = container.style.gridTemplateColumns;
 
 	const handle = document.createElement("div");
 	handle.className = "column-handle";
@@ -141,47 +143,48 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 	sizes.observe(container);
 
 	let dragging = false, frame = 0, lastX = 0, lastCount = 0, current : ColumnWidth | null = saved;
-	let lastWritten = "";
 
-	// FLIP: the cards on screen glide from where they were to where the new
-	// column count puts them (transform only: no layout per animation frame).
-	// Their width changes at once; only the place moves.
-	let running : Animation[] = [];
-	function write(w : ColumnWidth) {
-		const css = gridColumns(w);
+	function write(css : string) {
 		if (css === lastWritten) return;
 		lastWritten = css;
-		const countBefore = parseCount();
-		if (!motionOn()) {
-			container.style.gridTemplateColumns = css;
-			options.afterWrite?.();
-			return;
-		}
-		const view = container.getBoundingClientRect();
-		const before = new Map<HTMLElement, DOMRect>();
-		for (const el of Array.from(container.querySelectorAll<HTMLElement>(":scope > .window, :scope > .hrCont"))) {
-			const r = el.getBoundingClientRect();
-			if (r.bottom > view.top && r.top < view.bottom) before.set(el, r);
-		}
-		running.forEach((a) => a.cancel());
-		running = [];
 		container.style.gridTemplateColumns = css;
 		options.afterWrite?.();
-		if (parseCount() === countBefore) return;
-		for (const [el, r] of before) {
-			const n = el.getBoundingClientRect();
-			const dx = r.left - n.left, dy = r.top - n.top;
-			if (Math.abs(dx) + Math.abs(dy) < 1) continue;
-			running.push(el.animate([{transform: `translate(${dx}px, ${dy}px)`}, {transform: "none"}],
-				{duration: MOVE_MS, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)"}));
-		}
 	}
-	function parseCount() : number {
-		return getComputedStyle(container).gridTemplateColumns.split(" ").length;
+
+	// follow: the columns exactly at the pointer's width (the "one" zone: the
+	// whole width), as many as fit; the rest of the row stays empty
+	function followColumns(w : ColumnWidth) : string {
+		return w === "one" ? grid.avail + "px" : `repeat(auto-fill, ${w}px)`;
+	}
+
+	// On release the columns go from the pointer's width to filling the row:
+	// grid-template-columns interpolates between two track lists of the same
+	// length, so both ends are written as n explicit px tracks. The masonry
+	// spans the cards on every frame of it.
+	let settling : Animation | null = null;
+	function settle(w : ColumnWidth) {
+		const final = gridColumns(w);
+		const count = w === "one" ? 1 : countFor(grid, w);
+		const from = w === "one" ? grid.avail : w;
+		const to = (grid.avail - (count - 1) * grid.gap) / count;
+		settling?.cancel();
+		write(final);
+		if (!motionOn() || Math.abs(to - from) < 1) return;
+		const list = (px : number) => Array(count).fill(px.toFixed(2) + "px").join(" ");
+		const anim = container.animate([{gridTemplateColumns: list(from)}, {gridTemplateColumns: list(to)}],
+			{duration: SETTLE_MS, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)"});
+		settling = anim;
+		const tick = () => {
+			if (settling !== anim) return;
+			options.afterWrite?.();
+			if (anim.playState === "running") requestAnimationFrame(tick);
+		};
+		requestAnimationFrame(tick);
+		anim.finished.then(() => { if (settling === anim) { settling = null; options.afterWrite?.(); place(); } }, () => {});
 	}
 
 	function showGuides(count : number, w : ColumnWidth) {
-		if (count !== lastCount) {
+		if (mode === "ghost" && count !== lastCount) {
 			lastCount = count;
 			// rebuild the lines only when the count changes
 			guides.querySelectorAll(".column-guide").forEach((g) => g.remove());
@@ -203,9 +206,10 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 		const w = widthAt(grid, offset);
 		const count = w === "one" ? 1 : countFor(grid, w);
 		current = w;
-		handle.style.transform = `translateX(${Math.min(lastX, left + grid.avail) - 4}px)`;
-		if (mode === "live") write(w);
-		else if (mode === "snap") { if (count !== lastCount) write(w); }
+		// on the first column's edge: the pointer, held at the narrowest column
+		const edge = w === "one" ? Math.min(lastX, left + grid.avail) : left + w;
+		handle.style.transform = `translateX(${edge - 4}px)`;
+		if (mode === "follow") write(followColumns(w));
 		showGuides(count, w);
 	}
 
@@ -215,6 +219,8 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 		read();
 		dragging = true;
 		lastCount = 0;
+		settling?.cancel();
+		settling = null;
 		lastWritten = container.style.gridTemplateColumns;
 		handle.setPointerCapture(e.pointerId);
 		guides.classList.add("on");
@@ -235,15 +241,17 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 		handle.classList.remove("dragging");
 		guides.querySelectorAll(".column-guide").forEach((g) => g.remove());
 		if (current != null) {
-			write(current);
+			settle(current);
 			localStorage.setItem(STORE_KEY, String(current));
 		}
-		requestAnimationFrame(place);
+		if (!settling) requestAnimationFrame(place);
 	}
 	// double click: back to the default width
 	function onReset() {
 		localStorage.removeItem(STORE_KEY);
 		current = null;
+		settling?.cancel();
+		settling = null;
 		lastWritten = "";
 		container.style.gridTemplateColumns = "";
 		requestAnimationFrame(place);
@@ -264,6 +272,7 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 		disconnect() {
 			sizes.disconnect();
 			if (frame) cancelAnimationFrame(frame);
+			settling?.cancel();
 			handle.remove();
 			guides.remove();
 		}
