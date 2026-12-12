@@ -36,7 +36,7 @@ prints the browser it launched (`chrome: Edg/158...`); check it before comparing
 | --- | --- |
 | `click-check` | 396 ok, 0 failed |
 | `open-check` | ok |
-| `drag-check` | 3 failed: `title`, `title small`, `title action` `vertical: a click on a saved window title ...`. They fail the same on Chrome for Testing 154 on this machine, with or without the Edge fix below, so they are not an Edge difference (see Open). |
+| `drag-check` | all 262 passed (also on Chrome for Testing 154) |
 | `css-baseline`, Edge vs Chrome for Testing 154, 920 shots | 568 differ at tolerance 0, 175 at `--tolerance 50`, worst 321 px (0.07 %): text anti-aliasing of the newer engine, no layout shift. |
 
 `perf-check`, `store-shots` and `clips` were not run on Edge.
@@ -59,8 +59,11 @@ prints the browser it launched (`chrome: Edg/158...`); check it before comparing
   updates itself, so text pixels differ from the pinned build. Compare Edge runs
   only against Edge runs (see `css-baseline/README.md`, "Chrome version").
 
-## Open
+## Fixed on the way
 
-- `drag-check` `title * vertical` fails on Chrome for Testing too on this
-  machine (it passed in an earlier run the same day): flaky or
-  environment-bound, not investigated.
+- `drag-check` `title * vertical` ("a click on a saved window title ..."): its
+  last step clicked 3 px inside the card edge and expected the window to restore.
+  Since #152 a click within 10 px of a tile does nothing (`TILE_MARGIN`,
+  `src/popup/cardClick.ts`), and in the list view the tiles are 4 px from the
+  edge, so the check failed on every browser. It now clicks the free spot of the
+  card farthest from the tiles. Not an Edge difference; the test was stale.
