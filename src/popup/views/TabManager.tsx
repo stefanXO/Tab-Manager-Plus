@@ -25,6 +25,7 @@ import * as browser from 'webextension-polyfill';
 import {ICommand, ITabManager, ITabManagerState, ISavedSession} from "@types";
 import {ManagerContext, ITabManagerActions, ISettings} from "../context";
 import {attachMasonry, Masonry} from "../masonry";
+import {attachColumnDrag, ColumnDrag} from "../columnDrag";
 import {sizePopup, popupScreen, hidesTopBar} from "@helpers/popup_size";
 import {restoreDisplays} from "../restoreDisplays";
 import {scheduleWorkerCheck, requiredWorkerVersion, staleWorkerText} from "../workerCheck";
@@ -95,6 +96,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// row-span packing for the block layouts, attached to whatever container is mounted
 	private masonry : Masonry | null = null;
 	private masonryTarget : HTMLElement | null = null;
+	private columnDrag : ColumnDrag | null = null;
 	// The whole `sessions` object as storage has it (../sessionStore.ts tidied
 	// it), and every change to it, one after the other (../savedWrites.ts)
 	private readonly savedWrites = new SavedWrites<ISavedSession>({
@@ -412,6 +414,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.freshTimer.clear();
 		document.removeEventListener("mousedown", this.searchHelpOutside);
 		this.masonry?.disconnect();
+		this.columnDrag?.disconnect();
 		this.stopWorkerCheck?.();
 
 		browser.tabs.onCreated.removeListener(this.runUpdate);
@@ -456,6 +459,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.masonry?.disconnect();
 		this.masonry = wanted ? attachMasonry(wanted) : null;
 		this.masonryTarget = wanted;
+		// PROTOTYPE (TAB349): list view only
+		this.columnDrag?.disconnect();
+		this.columnDrag = wanted && this.state.layout === LAYOUT.list ? attachColumnDrag(wanted, {afterWrite: () => this.masonry?.measureNow()}) : null;
 	}
 
 	async loadStorage() {

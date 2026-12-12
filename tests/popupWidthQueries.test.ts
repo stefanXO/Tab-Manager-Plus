@@ -60,7 +60,9 @@ test("the popup's container queries answer containers inside the frame's fixed w
 		for (const m of text.matchAll(/([^{}]+)\{[^}]*container-type:\s*(?!normal)[\w-]+/g)) containers.push(file + " " + m[1].replace(/\/\*[\s\S]*?\*\//g, "").trim());
 		queries += [...text.matchAll(/@container\s+[^{]*width[^{]*\{/g)].length;
 	}
-	assert.deepEqual(containers, ["components/options.css .options-row"], "the containers of the popup's stylesheet");
+	// .window.vertical: the list view's cards, inside .window-container (the
+	// frame's fixed width), as wide as their column (src/popup/columnDrag.ts)
+	assert.deepEqual(containers, ["components/options.css .options-row", "layout/view-list.css .window-container.vertical .window.vertical"], "the containers of the popup's stylesheet");
 	assert.ok(queries > 0, "the options rows' query is still found");
 	const tsx = readFileSync(new URL("../src/popup/views/TabManager.tsx", import.meta.url), "utf8");
 	assert.match(tsx, /optionsActive && <div className=\{"options-container"\}>/, "the options screen renders inside .options-container");

@@ -1,6 +1,6 @@
 // perf-check: what a mouse move costs in the real action popup, with many tabs.
 //
-// node tools/perf-check/check.mjs [--only tiles|buttons] [--layout blocks|list]
+// node tools/perf-check/check.mjs [--only tiles|buttons|drag] [--layout blocks|list]
 //                                 [--width <px>] [--json <file>] [--keep] [--ext <dir>]
 //
 // Starts its own headless Chrome for Testing (~/.cache/puppeteer, or CHROME_PATH),
@@ -40,13 +40,13 @@ const MAX_VS_TAB = 3              // popup median ms <= this x the same page as 
 const TAB_FLOOR_RESTYLE_MS = 2    // ... counted as at least this much
 const TAB_FLOOR_LAYOUT_MS = 1.5
 
-const MOVES = {tiles: 40, buttons: 20}
+const MOVES = {tiles: 40, buttons: 20, drag: 40}
 const WAIT_MS = 60              // after each move, for the frame to be drawn
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const argv = process.argv.slice(2)
 let only = null, layoutOnly = null, jsonFile = null, keep = false, extDir = join(root, 'build', 'chrome'), popupWidth = 800
-const usage = () => { console.error('usage: node tools/perf-check/check.mjs [--only tiles|buttons] [--layout blocks|list] [--width <px>] [--json <file>] [--keep] [--ext <dir>]'); process.exit(2) }
+const usage = () => { console.error('usage: node tools/perf-check/check.mjs [--only tiles|buttons|drag] [--layout blocks|list] [--width <px>] [--json <file>] [--keep] [--ext <dir>]'); process.exit(2) }
 for (let i = 0; i < argv.length; i++) {
 	if (argv[i] === '--only') only = argv[++i]
 	else if (argv[i] === '--layout') layoutOnly = argv[++i]
@@ -188,6 +188,16 @@ try {
 
 	// the points to move to: the tiles on screen, or the buttons at the bottom
 	async function points(p, part) {
+		// the list view's column handle (TAB349 prototype): a sweep left and right with the button down
+		if (part === 'drag') {
+			const h = await p.$eval('.column-handle', (e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + 200] }).catch(() => null)
+			if (!h) return []
+			const w = await p.evaluate(() => innerWidth)
+			const xs = [h[0]]
+			for (let i = 1; i <= 20; i++) xs.push(h[0] + (260 - h[0]) * i / 20)
+			for (let i = 1; i <= 20; i++) xs.push(260 + (w - 30 - 260) * i / 20)
+			return xs.map((x) => [x, h[1]])
+		}
 		if (part === 'tiles') {
 			return p.$$eval('.window:not(.session) .tab', (els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.x + Math.min(r.width / 2, 100), r.y + r.height / 2, r.width] })
 				.filter(([x, y, w]) => w > 0 && y > 60 && y < innerHeight - 70 && x < innerWidth).map(([x, y]) => [x, y]))
@@ -204,10 +214,11 @@ try {
 		const met = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]))
 		await p.mouse.move(pts[0][0], pts[0][1])
 		await sleep(300)
+		if (part === 'drag') await p.mouse.down()
 		const out = {mode, layout: layoutName, part, targets: pts.length, restyles: [], layouts: [], restyleMs: [], layoutMs: []}
 		for (let i = 0; i < MOVES[part]; i++) {
 			// far-apart targets in turn, so that every move changes the hover
-			const at = pts[(i * 7 + 1) % pts.length]
+			const at = part === 'drag' ? pts[(i + 1) % pts.length] : pts[(i * 7 + 1) % pts.length]
 			const m0 = await met()
 			await p.mouse.move(at[0], at[1], {steps: 2})
 			await sleep(WAIT_MS)
@@ -217,6 +228,7 @@ try {
 			out.restyleMs.push((m1.RecalcStyleDuration - m0.RecalcStyleDuration) * 1000)
 			out.layoutMs.push((m1.LayoutDuration - m0.LayoutDuration) * 1000)
 		}
+		if (part === 'drag') { await p.mouse.up(); await p.evaluate(() => localStorage.removeItem('tmp-listColumnWidth')) }
 		await cdp.detach().catch(() => {})
 		results.push(out)
 	}
@@ -229,7 +241,7 @@ try {
 			const p = await openPopup(mode)
 			const size = await p.evaluate(() => [innerWidth, innerHeight, document.querySelectorAll('.tab').length])
 			console.log(mode + ' ' + layoutName + ': ' + size[0] + 'x' + size[1] + ', ' + size[2] + ' tiles')
-			for (const part of ['tiles', 'buttons']) if (!only || only === part) await measure(p, mode, layoutName, part)
+			for (const part of ['tiles', 'buttons', 'drag']) if ((!only && part !== 'drag') || only === part) await measure(p, mode, layoutName, part)
 			if (mode === 'tab') await p.close()
 		}
 	}
