@@ -43,6 +43,19 @@ export function widthAt(grid : Grid, offset : number, min = LIST_MIN, one = true
 	return Math.max(min, Math.round(Math.min(offset, grid.avail)));
 }
 
+// The same for the k-th column's right edge (1: the first): k columns and
+// k-1 gaps lie left of the pointer. The right edge's one-column zone belongs
+// to the first column's handle only; a later one stops at the whole width.
+export function widthAtEdge(grid : Grid, offset : number, k : number, min = LIST_MIN, one = true) : ColumnWidth {
+	if (k <= 1) return widthAt(grid, offset, min, one);
+	return widthAt(grid, (offset - (k - 1) * grid.gap) / k, min, false);
+}
+
+// where the k-th column's right edge is, from the content's left edge
+export function edgeAt(grid : Grid, w : number, k : number) : number {
+	return k * w + (k - 1) * grid.gap;
+}
+
 // the value written to --card-min. "one" is 100%: min(100%, 100%) in the
 // grid's minmax leaves room for exactly one track at any width
 export function cssWidth(w : ColumnWidth) : string {
@@ -90,16 +103,33 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 	if (saved != null) container.style.gridTemplateColumns = gridColumns(saved);
 	let lastWritten = saved != null ? gridColumns(saved) : "";
 
-	const handle = document.createElement("div");
-	handle.className = "column-handle";
-	handle.title = "Drag to change the column width";
+	// one handle on every gap between two columns (one column: on its right
+	// edge), each knows which column's edge it is. A pool, reused
+	const handles : HTMLElement[] = [];
+	function handleAt(i : number) : HTMLElement {
+		while (handles.length <= i) {
+			const h = document.createElement("div");
+			h.className = "column-handle";
+			h.title = "Drag to change the column width";
+			h.dataset.edge = String(handles.length + 1);
+			h.addEventListener("pointerdown", onDown);
+			h.addEventListener("pointermove", onMove);
+			h.addEventListener("pointerup", onUp);
+			h.addEventListener("pointercancel", onUp);
+			h.addEventListener("dblclick", onReset);
+			h.addEventListener("wheel", onWheel, { passive: true });
+			document.body.appendChild(h);
+			handles.push(h);
+		}
+		return handles[i];
+	}
 	// the count while dragging: "3 columns"
 	const label = document.createElement("div");
 	label.className = "column-label";
 	// the cards' final places, behind them (a pool of boxes, reused)
 	const targets = document.createElement("div");
 	targets.className = "column-targets";
-	document.body.append(handle, label, targets);
+	document.body.append(label, targets);
 
 	// read once per gesture (or on a new width): the grid's geometry in viewport
 	// px. The handle's top and bottom are the list's, in the stylesheet
@@ -110,16 +140,21 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 		const padL = parseFloat(cs.paddingLeft), padR = parseFloat(cs.paddingRight);
 		left = r.left + padL;
 		grid = { avail: container.clientWidth - padL - padR, gap: parseFloat(cs.columnGap) || 8 };
-		const first = parseFloat(cs.gridTemplateColumns) || grid.avail;
-		return first;
+		const tracks = cs.gridTemplateColumns.split(" ");
+		return { first: parseFloat(tracks[0]) || grid.avail, count: Math.max(1, tracks.length) };
 	}
 	function place() {
-		const first = read();
+		const { first, count } = read();
 		// no room for two columns (the narrow popup): nothing to drag
-		handle.hidden = grid.avail < 2 * min + grid.gap;
-		handle.style.transform = `translateX(${left + first + grid.gap / 2 - 4}px)`;
+		const none = grid.avail < 2 * min + grid.gap;
+		const shown = none ? 0 : Math.max(1, count - 1);
+		for (let i = 0; i < Math.max(shown, handles.length); i++) {
+			const h = handleAt(i);
+			h.hidden = i >= shown;
+			if (i < shown) h.style.transform = `translateX(${left + edgeAt(grid, first, i + 1) + grid.gap / 2 - 4}px)`;
+		}
+		if (shown === 0 && handles.length === 0) handleAt(0).hidden = true;
 	}
-	place();
 	// own tab and pop-out window: the container follows the viewport. In the
 	// action popup it is --popup-width, so Chrome's 25px sizing pass does not
 	// reach this observer
@@ -135,6 +170,8 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 	sizes.observe(container);
 
 	let dragging = false, frame = 0, lastX = 0, current : ColumnWidth | null = saved;
+	// the handle being dragged, and which column's edge it is
+	let handle : HTMLElement | null = null, edgeK = 1;
 
 	function write(css : string) {
 		if (css === lastWritten) return;
@@ -225,12 +262,12 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 	function frameStep() {
 		frame = 0;
 		const offset = lastX - left;
-		const w = widthAt(grid, offset, min, one);
+		const w = widthAtEdge(grid, offset, edgeK, min, one);
 		const count = w === "one" ? 1 : countFor(grid, w);
 		current = w;
-		// on the first column's edge: the pointer, held at the narrowest column
-		const edge = w === "one" ? Math.min(lastX, left + grid.avail) : left + w;
-		handle.style.transform = `translateX(${edge - 4}px)`;
+		// on its column's edge: the pointer, held at the narrowest column
+		const edge = w === "one" ? Math.min(lastX, left + grid.avail) : left + Math.min(edgeAt(grid, w, edgeK), grid.avail);
+		handle?.style.setProperty("transform", `translateX(${edge - 4}px)`);
 		write(followColumns(w));
 		showTargets(w, count);
 		showCount(count, w);
@@ -247,8 +284,12 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 		downX = e.clientX;
 		settling?.cancel();
 		settling = null;
+		handle = e.currentTarget as HTMLElement;
+		edgeK = Number(handle.dataset.edge) || 1;
 		handle.setPointerCapture(e.pointerId);
 		handle.classList.add("dragging");
+		// the others would stand where the columns were
+		for (const h of handles) if (h !== handle) h.classList.add("column-handle-away");
 	}
 	function onMove(e : PointerEvent) {
 		if (!dragging) return;
@@ -263,7 +304,8 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 	function onUp() {
 		if (!dragging) return;
 		dragging = false;
-		handle.classList.remove("dragging");
+		handle?.classList.remove("dragging");
+		for (const h of handles) h.classList.remove("column-handle-away");
 		if (!moved) { requestAnimationFrame(place); return; }
 		if (frame) { cancelAnimationFrame(frame); frameStep(); }
 		label.classList.remove("on");
@@ -297,12 +339,7 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 		container.scrollBy({ top: e.deltaY, left: 0 });
 	}
 
-	handle.addEventListener("pointerdown", onDown);
-	handle.addEventListener("pointermove", onMove);
-	handle.addEventListener("pointerup", onUp);
-	handle.addEventListener("pointercancel", onUp);
-	handle.addEventListener("dblclick", onReset);
-	handle.addEventListener("wheel", onWheel, { passive: true });
+	place();
 
 	return {
 		set,
@@ -310,7 +347,7 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 			sizes.disconnect();
 			if (frame) cancelAnimationFrame(frame);
 			settling?.cancel();
-			handle.remove();
+			for (const h of handles) h.remove();
 			label.remove();
 			targets.remove();
 		}

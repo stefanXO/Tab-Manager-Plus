@@ -74,3 +74,7 @@
 	outline: 1px dashed color-mix(in srgb, var(--text) 22%, transparent);
 	outline-offset: -1px;
 }
+/* while one handle is dragged, the others are where the old columns were */
+.column-handle.column-handle-away {
+	display: none;
+}

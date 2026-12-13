@@ -5,7 +5,7 @@
 
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {countFor, widthAt, cssWidth, gridColumns} from "../src/popup/columnDrag.ts";
+import {countFor, widthAt, widthAtEdge, edgeAt, cssWidth, gridColumns} from "../src/popup/columnDrag.ts";
 import {MIN_COLUMN, readListColumns, readColumnWidth, columnWidthOf, columnSettings} from "../src/helpers/listColumns.ts";
 
 const popup = {avail: 768, gap: 8};    // the 800px popup: 8px padding each side, 16px scrollbar
@@ -75,4 +75,18 @@ test("columnSettings: what a drag and a double click store", () => {
 	assert.deepEqual(columnSettings(400, 320), {listColumns: "auto", listColumnWidth: 400});
 	// a double click
 	assert.deepEqual(columnSettings(null, 320), {listColumns: "auto", listColumnWidth: 0});
+});
+
+test("widthAtEdge: any column's edge, k columns and k-1 gaps left of the pointer", () => {
+	// the first edge is widthAt
+	assert.equal(widthAtEdge(wide, 300, 1), 300);
+	assert.equal(widthAtEdge(wide, 1567, 1), "one");
+	// the second edge at 608: two 300 columns and one gap
+	assert.equal(widthAtEdge(wide, 608, 2), 300);
+	assert.equal(edgeAt(wide, 300, 2), 608);
+	assert.equal(widthAtEdge(wide, 3 * 400 + 2 * 8, 3), 400);
+	// no one-column zone past the first edge, the minimum still holds
+	assert.equal(widthAtEdge(wide, 1567, 2), 780);
+	assert.equal(widthAtEdge(wide, 100, 3), 240);
+	assert.equal(widthAtEdge(wide, 100, 3, 160, false), 160);
 });

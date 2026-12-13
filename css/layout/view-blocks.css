@@ -71,6 +71,24 @@
 	float: none;
 	margin: 0.25rem 0 0 auto;
 }
+/* when the window was last active: in the actions line, left of the buttons,
+   not laid over them (components/window.css places it absolutely). It keeps
+   its whole text; with no room left the buttons go to a line of their own.
+   order puts it after the line break in an open window's card, where the
+   markup has it before (views/Window.tsx; a saved card has it after) */
+.window.block .newliner {
+	order: 1;
+}
+.window.block .window-age {
+	order: 2;
+	position: static;
+	flex: 1 0 auto;
+	margin: 0.25rem 0.5rem 0 0;
+	align-self: center;
+}
+.window.block .window-actions {
+	order: 3;
+}
 /* the newliner before the actions bar becomes a real line break; the tiles never carry one now */
 .window.block .newliner {
 	flex: 1 1 100%;
