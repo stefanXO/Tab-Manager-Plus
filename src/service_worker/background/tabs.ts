@@ -14,10 +14,13 @@ import {getSetting} from "@helpers/settings";
 import {openTabsAt, ISavedTabOpen} from "@helpers/openTabs";
 import {tabLimiter} from "@helpers/tabLimit";
 import {holdWindow, releaseWindow, isHeld} from "@background/limitHold";
+import {POPUP_PORT} from "@helpers/popupPort";
 
 // must stay synchronous: it runs during the service worker's first event loop
 // turn so that the events that woke the worker are not missed
 export function setupTabListeners() {
+	browser.runtime.onConnect.removeListener(popupConnected);
+	browser.runtime.onConnect.addListener(popupConnected);
 	browser.tabs.onCreated.removeListener(tabAdded);
 	browser.tabs.onUpdated.removeListener(tabPageChanged);
 	browser.tabs.onRemoved.removeListener(tabCountChanged);
@@ -130,7 +133,8 @@ export async function updateTabCount() {
 		const counts = badgeStats(counted);
 		await setWindowBadges(mode === "window" ? counted : undefined, result || []);
 		await browser.action.setBadgeText({text: badgeLabel(mode, counts)});
-		await browser.action.setTitle({title: badgeHover(mode, counts, IS_FIREFOX)});
+		hoverTitle = badgeHover(mode, counts, IS_FIREFOX);
+		await writeHoverTitle();
 		await browser.action.setBadgeBackgroundColor({color: "purple"});
 		const _to_remove : number[] = [];
 
@@ -160,9 +164,8 @@ export async function updateTabCount() {
 	} else {
 		await setWindowBadges(undefined, await browser.tabs.query({}));
 		await browser.action.setBadgeText({text: ""});
-		// an empty title brings back the default hover text (the extension's name) in Chrome and in Firefox;
-		// null does that only in Firefox, Chrome rejects it
-		await browser.action.setTitle({title: ""});
+		hoverTitle = "";
+		await writeHoverTitle();
 	}
 }
 
@@ -222,6 +225,29 @@ async function writeWindowBadges(counted : browser.Tabs.Tab[] | undefined, all :
 }
 
 export const updateTabCountDebounce = debounce(updateTabCount, 250);
+
+// The icon's hover title as updateTabCount last made it, and the popups that
+// show right now (helpers/popupPort.ts): while one shows the title is empty.
+// An empty title brings back the default hover text (the extension's name)
+// in Chrome and in Firefox; null does that only in Firefox, Chrome rejects it.
+// A worker that starts while a popup shows has no port yet and writes the
+// full title once; the popup connects again and it is emptied.
+let hoverTitle = "";
+const popupsOpen = new Set<browser.Runtime.Port>();
+
+async function writeHoverTitle() {
+	await browser.action.setTitle({title: popupsOpen.size > 0 ? "" : hoverTitle});
+}
+
+function popupConnected(port : browser.Runtime.Port) {
+	if (port.name !== POPUP_PORT) return;
+	popupsOpen.add(port);
+	port.onDisconnect.addListener(() => {
+		popupsOpen.delete(port);
+		writeHoverTitle().catch((e) => console.error(e));
+	});
+	writeHoverTitle().catch((e) => console.error(e));
+}
 
 // "Limit Tabs Per Window" (helpers/tabLimit.ts has the rules)
 const tabLimit = tabLimiter({
