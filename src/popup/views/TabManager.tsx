@@ -1,6 +1,7 @@
 import {getLocalStorage, setLocalStorage, getLocalStorageMap} from "@helpers/storage";
 import {LiveStorage, LiveMark, idMap, idList} from "../liveStorage";
 import {LIVE_KEYS, LiveKey} from "../boot";
+import {TabGroup, loadGroups, groupEvents, groupsAvailable, GROUPS_PERMISSION, readCollapsed, writeCollapsed} from "@helpers/tabGroups";
 import {readSettings, writeBootCache, SETTING_DEFAULTS, Settings, Layout, LAYOUT, saveSetting} from "@helpers/settings";
 import {sortWindows} from "@helpers/windows";
 import {pickWindowOrder, boundsSignature, BOUNDS_POLL_MS, WindowOrder, WINDOW_ORDER_LABELS, WINDOW_ORDER_DIRECTIONS} from "@helpers/windowOrder";
@@ -298,6 +299,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			hideWindows: hideWindows,
 			sessionsFeature: sessionsFeature,
 			supportLinks: supportLinks,
+			tabGroups: boot ? boot.tabGroups : new Map<number, TabGroup>(),
+			collapsedGroups: boot ? boot.collapsed : new Set<number>(),
 			lastOpenWindow: -1,
 			windows: [],
 			lastActive: idMap<number>(this.live.get(S.windowLastActive)),
@@ -346,6 +349,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			selectTo: (id, tabs) => this.selectTo(id, tabs),
 			cursorTo: (id) => this.setState({keyCursor: id, keyCursorShown: false}),
 			deleteTab: (id) => this.deleteTab(id),
+			toggleGroupCollapsed: (groupId) => this.toggleGroupCollapsed(groupId),
 			drag: (e, id) => this.drag(e, id),
 			drop: (id, before, dragged) => { this.drop(id, before, dragged); },
 			dropWindow: (windowId, dragged) => { this.dropWindow(windowId, dragged); },
@@ -427,6 +431,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.boundsEvent()?.removeListener(this.onBoundsChanged);
 		browser.windows.onCreated.removeListener(this.runUpdate);
 		browser.windows.onRemoved.removeListener(this.runUpdate);
+		this.unsubscribeGroups();
+		browser.permissions.onAdded?.removeListener(this.onGroupsPermission);
+		browser.permissions.onRemoved?.removeListener(this.onGroupsPermission);
 
 		browser.runtime.onMessage.removeListener(this.onRuntimeMessage);
 
@@ -751,6 +758,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 								key={"window" + window.id}
 								window={window}
 								tabs={window.tabs}
+								tabGroups={this.state.tabGroups}
+								collapsedGroups={this.state.collapsedGroups}
 								incognito={window.incognito}
 								layout={this.state.layout}
 								selection={this.state.selection}
@@ -791,6 +800,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 								key={"window" + window.id}
 								window={window}
 								tabs={window.tabs}
+								tabGroups={this.state.tabGroups}
+								collapsedGroups={this.state.collapsedGroups}
 								incognito={window.incognito}
 								layout={this.state.layout}
 								selection={this.state.selection}
@@ -1140,6 +1151,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		if (!boot) {
 			browser.storage.onChanged.addListener(this.live.onChanged);
 			this.update();
+			readCollapsed().then((collapsedGroups) => { if (!this.unmounted) this.setState({ collapsedGroups }); });
 		}
 		this.unwatchLive = this.live.watch(this.onLive);
 		this.syncMasonry();
@@ -1179,6 +1191,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.syncBoundsPoll();
 		browser.windows.onCreated.addListener(this.runUpdate);
 		browser.windows.onRemoved.addListener(this.runUpdate);
+		this.subscribeGroups();
+		browser.permissions.onAdded?.addListener(this.onGroupsPermission);
+		browser.permissions.onRemoved?.addListener(this.onGroupsPermission);
 
 		browser.runtime.onMessage.addListener(this.onRuntimeMessage);
 
@@ -1998,11 +2013,50 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			colors: s.sortOrder === "color" ? idMap<string>(this.live.get(S.windowColors)) : undefined
 		});
 	}
+	// The tab group events, as subscribed (the objects are kept to unsubscribe
+	// them; the browser has them only once the permission is granted)
+	private groupEventList : ReturnType<typeof groupEvents> = [];
+	private subscribeGroups() {
+		this.unsubscribeGroups();
+		this.groupEventList = groupEvents();
+		for (const event of this.groupEventList) event.addListener(this.runSlowUpdate);
+	}
+	private unsubscribeGroups() {
+		for (const event of this.groupEventList) event.removeListener(this.runSlowUpdate);
+		this.groupEventList = [];
+	}
+	// A permission was granted or taken back. Chrome shows the tabGroups API
+	// only to a page opened after the grant: when it is still missing, this page
+	// opens again.
+	private readonly onGroupsPermission = async () => {
+		if (this.unmounted) return;
+		let granted = false;
+		try {
+			granted = await browser.permissions.contains(GROUPS_PERMISSION);
+		} catch {
+			// treated as not granted
+		}
+		if (this.unmounted) return;
+		if (granted && !groupsAvailable()) {
+			window.location.reload();
+			return;
+		}
+		this.subscribeGroups();
+		this.runUpdate();
+	};
+	// fold or unfold a group; the choice is kept for this browser session
+	toggleGroupCollapsed(groupId : number) {
+		const next = new Set(this.state.collapsedGroups);
+		if (!next.delete(groupId)) next.add(groupId);
+		this.setState({ collapsedGroups: next });
+		void writeCollapsed(next);
+	}
 	update = async () => {
 		// the order (windowAge) and when each window was last active are the
-		// worker's records, followed in `live`: only the windows are asked for
-		const windows = await browser.windows.getAll({ populate: true });
-		const patch = this.windowState(this.sorted(windows, this.state));
+		// worker's records, followed in `live`: only the windows (and the tab
+		// groups, which go with them) are asked for
+		const [windows, tabGroups] = await Promise.all([browser.windows.getAll({ populate: true }), loadGroups()]);
+		const patch = { ...this.windowState(this.sorted(windows, this.state)), tabGroups };
 		for (let id of this.state.selection.keys()) {
 			// saved tabs are never in tabsbyid (sessionSync drops the ones that are gone)
 			if (!isSavedTabKey(id) && !this.state.tabsbyid.has(id)) {

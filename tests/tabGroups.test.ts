@@ -7,7 +7,7 @@ import { test, describe, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import {
 	groupRuns, dropRegroup, savedGroups, restorePlan, nextColor, groupLabel, groupsAvailable,
-	loadGroups, regroupMoved, groupsOptional, groupCss, groupNew, groupInto, ungroupAll, updateGroup,
+	loadGroups, regroupMoved, groupsOptional, groupCss, groupNew, groupInto, ungroupAll, updateGroup, collapsedFromStored, readCollapsed, writeCollapsed,
 	type TabGroup, type SavedTabGroup,
 } from "../src/helpers/tabGroups.ts";
 
@@ -185,4 +185,17 @@ test("groupsOptional reads the manifest", () => {
 test("groupCss gives a colour, and grey for an unknown one", () => {
 	assert.match(groupCss("red"), /^#[0-9a-f]{6}$/);
 	assert.equal(groupCss("nope" as never), groupCss("grey"));
+});
+
+describe("folded groups", () => {
+	test("collapsedFromStored keeps numbers from a list", () => {
+		assert.deepEqual([...collapsedFromStored([3, "x", 5, null, 3])], [3, 5]);
+	});
+	test("collapsedFromStored: anything but a list is empty", () => {
+		for (const v of [undefined, null, 4, "3", { 0: 3 }]) assert.equal(collapsedFromStored(v).size, 0);
+	});
+	test("without storage.session they read empty and write nothing", async () => {
+		assert.equal((await readCollapsed()).size, 0);
+		await writeCollapsed(new Set([1]));
+	});
 });

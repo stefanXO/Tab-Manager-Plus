@@ -1,5 +1,6 @@
 import {Layout} from "../helpers/settings";
 import type {BadgeCount} from "../helpers/badgeText";
+import type {TabGroup} from "../helpers/tabGroups";
 import {Theme} from "../helpers/theme";
 import {WindowOrder} from "../helpers/windowOrder";
 import {SearchQuery} from "../popup/search";
@@ -42,6 +43,10 @@ export interface ITabManagerState {
 
 	windows: browser.Windows.Window[],
 	lastActive: Map<number, number>,
+	// the browser's tab groups by id, read together with `windows`
+	tabGroups: Map<number, TabGroup>,
+	// the groups the user folded in the popup
+	collapsedGroups: Set<number>,
 	// the names and colors the user gave open windows, by window id: as
 	// storage has them (popup/liveStorage.ts), replaced, never changed in place
 	windowNames: Map<number, string>,

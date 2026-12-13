@@ -90,6 +90,46 @@ export function groupEvents() : { addListener : (listener : () => void) => void,
 	return [tabGroups.onCreated, tabGroups.onUpdated, tabGroups.onRemoved, tabGroups.onMoved].filter(Boolean);
 }
 
+// The groups the user folded in the popup, kept for this browser session
+export const COLLAPSED_KEY = "collapsedTabGroups";
+
+/** The folded group ids from what storage gave; empty for anything but a list. */
+export function collapsedFromStored(v : unknown) : Set<number> {
+	if (!Array.isArray(v)) return new Set();
+	return new Set(v.filter((id) : id is number => typeof id === "number"));
+}
+
+// storage.session of the browser object that has it, or undefined
+/* eslint-disable @typescript-eslint/no-explicit-any */
+function sessionStorage() : any {
+	for (const root of roots()) if (root.storage?.session) return root.storage.session;
+	return undefined;
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+/** The folded group ids; empty when storage.session is missing or fails. */
+export async function readCollapsed() : Promise<Set<number>> {
+	const area = sessionStorage();
+	if (!area) return new Set();
+	try {
+		return collapsedFromStored((await area.get(COLLAPSED_KEY))[COLLAPSED_KEY]);
+	} catch (error) {
+		console.error("Could not read the folded tab groups", error);
+		return new Set();
+	}
+}
+
+/** Keeps the folded group ids; a failure is logged. */
+export async function writeCollapsed(ids : ReadonlySet<number>) : Promise<void> {
+	const area = sessionStorage();
+	if (!area) return;
+	try {
+		await area.set({ [COLLAPSED_KEY]: [...ids] });
+	} catch (error) {
+		console.error("Could not keep the folded tab groups", error);
+	}
+}
+
 export function nextColor(color : GroupColor) : GroupColor {
 	return GROUP_COLORS[(GROUP_COLORS.indexOf(color) + 1) % GROUP_COLORS.length];
 }
