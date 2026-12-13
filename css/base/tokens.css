@@ -313,4 +313,18 @@
 	--win-23: #e3c4ff; --win-23-hover: #d6b7fc;   /* violet strong */
 	--win-24: #ffbae3; --win-24-hover: #f7add6;   /* pink strong */
 	--win-25: #dedede; --win-25-hover: #d1d1d1;   /* grey */
+
+	/* text (the options' Text size and Text weight, src/helpers/textStyle.ts).
+	   --tmp-font-size is a factor, not a length: every text size in the popup
+	   is written calc(<its size> * var(--tmp-font-size)), so at 1 nothing
+	   moves. Sizes of boxes and tiles stay in rem and px and do not follow it.
+	   --tmp-font-weight is the weight of plain text; text that is bold on
+	   purpose (700: search hits, selected tabs, labels) stays heavier than it. */
+	--tmp-font-size: 1;
+	--tmp-font-weight: 400;
 }
+
+/* the two settings, as attributes on <html> like the theme (data-theme) */
+html[data-text-size="small"] { --tmp-font-size: 0.9; }
+html[data-text-size="large"] { --tmp-font-size: 1.15; }
+html[data-text-weight="bold"] { --tmp-font-weight: 600; }

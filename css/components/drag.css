@@ -19,7 +19,7 @@
 	left: -10000px;
 	width: calc(var(--tile-w) + (var(--layers) - 1) * var(--step) + 2 * var(--pad));
 	height: calc(var(--tile-h) + (var(--layers) - 1) * var(--step) + 2 * var(--pad) + 24px);
-	font-size: 12px;
+	font-size: calc(12px * var(--tmp-font-size));
 	line-height: 1.2;
 	color: var(--text);
 	pointer-events: none;

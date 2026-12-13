@@ -1,3 +1,7 @@
+7.2.0
+=====
+- New options "Text size" (Small, Normal, Large) and "Text weight" (Normal, Bold) under Window style: make the tab titles, window names and all other text in Tab Manager Plus smaller, larger or bold. Icons and tiles keep their size, and the choice is part of the settings backup (#99)
+
 7.1.0 (2026-12-10)
 =====
 Your Tabs In Their Own Window

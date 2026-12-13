@@ -24,7 +24,7 @@
 	cursor: pointer;
 	text-align: left;
 	font-weight: bold;
-	font-size: 0.8rem;
+	font-size: calc(0.8rem * var(--tmp-font-size));
 	padding: 0.5rem 0;
 }
 /* the text label next to a switch sits on the switch's line, centred on it */
@@ -103,7 +103,7 @@
 	background-color: var(--tile-bg);
 	color: var(--text);
 	font: inherit;
-	font-size: 0.8rem;
+	font-size: calc(0.8rem * var(--tmp-font-size));
 	cursor: pointer;
 }
 .option-select + .textlabel {
@@ -147,7 +147,7 @@
 	gap: 0.3125rem;
 	padding: 0 0.625rem;
 	border-radius: 0.5rem;
-	font-size: 0.75rem;
+	font-size: calc(0.75rem * var(--tmp-font-size));
 	line-height: 1rem;
 	color: var(--choice-text);
 	/* a choice of two words ("Own window") stays on one line in a narrow pop-out window */
