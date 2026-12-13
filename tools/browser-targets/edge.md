@@ -15,7 +15,7 @@ node tools/click-check/check.mjs                     # smoke: real clicks, 396 c
 node tools/open-check/check.mjs                      # smoke: opens the real popup
 node tools/drag-check/check.mjs                      # real drags and keys
 
-npm run check:edge   # the three smoke checks in a row on the installed Edge
+npm run check:edge   # the three smoke checks and restore-active in a row on the installed Edge
                      # (tools/browser-targets/edge-check.mjs, finds msedge itself)
 ```
 
@@ -49,10 +49,19 @@ prints the browser it launched (`chrome: Edg/158...`); check it before comparing
   (restoring selected saved tabs), the removal failed and the restored window
   kept a stray `edge://newtab/` tab. Found by `drag-check` (the three
   `Enter, saved tabs selected ...` checks in both layouts). Retrying later did
-  not help. Fixed in `removeEmptyTab`
-  (`src/service_worker/background/windows.ts`): if the removal fails, another
+  not help. Fixed in `closeEmptyTab` (`src/helpers/restoreActive.ts`, called
+  from `src/service_worker/background/windows.ts`): if the removal fails, one
   tab of the window is made active and the removal is repeated. Chrome never
   reaches that path.
+- **The refusal does not depend on which tab is active.** On Edge 159
+  (2026-12-13, macOS, headless) the removal also failed when a saved tab had
+  been created as the active one; it works once the extension has called
+  `tabs.update(..., {active: true})` on a tab of the window. The first fix made
+  the window's first tab active, so every restored window opened on its first
+  tab. Now the tab the saved window had active is made active (the last tab
+  when none was, which is what Chrome shows). Checked by
+  `restore-active.mjs` in this folder, part of `npm run check:edge`: seven
+  restores, same result on Edge 159 and Chrome 158.
 - The new tab page is `edge://newtab/` (already in the list in
   `src/helpers/windows.ts`).
 - Edge 158 is four versions ahead of the pinned Chrome for Testing 154 and
