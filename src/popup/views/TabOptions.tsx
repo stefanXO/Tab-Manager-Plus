@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import * as browser from 'webextension-polyfill';
-import type {Permissions} from 'webextension-polyfill';
 import { ICommand, ISavedSession, ITabOptions, ITabOptionsState } from "@types";
 import {ManagerContext, ITabManagerActions, ISettings} from "../context";
 import {getLocalStorageMap} from "@helpers/storage";
@@ -123,7 +122,7 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 			this.setState({ groupsOptional: true });
 			browser.permissions.onAdded?.addListener(this.checkGroupAccess);
 			browser.permissions.onRemoved?.addListener(this.checkGroupAccess);
-			await this.checkGroupAccess();
+			this.checkGroupAccess();
 		}
 		if (!IS_FIREFOX) {
 			// "Show all monitors": a setting of its own next to the system.display
@@ -157,14 +156,14 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 	}
 	// "Show tab groups" is the permission itself: on while it is granted
 	checkGroupAccess = async () => {
-		const groupAccess = await browser.permissions.contains(GROUPS_PERMISSION as Permissions.Permissions).catch(() => false);
+		const groupAccess = await browser.permissions.contains(GROUPS_PERMISSION).catch(() => false);
 		if (this.unmounted) return;
 		if (groupAccess !== this.state.groupAccess) this.setState({ groupAccess });
 	}
 	toggleGroups = async () => {
 		try {
-			if (this.state.groupAccess) await browser.permissions.remove(GROUPS_PERMISSION as Permissions.Permissions);
-			else await browser.permissions.request(GROUPS_PERMISSION as Permissions.Permissions);
+			if (this.state.groupAccess) await browser.permissions.remove(GROUPS_PERMISSION);
+			else await browser.permissions.request(GROUPS_PERMISSION);
 		} catch (err) {
 			console.error(err);
 			this.context.showError(refusedText("change the tab groups permission", err));

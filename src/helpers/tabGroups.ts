@@ -1,5 +1,7 @@
 "use strict";
 
+import type {Permissions} from "webextension-polyfill";
+
 // Browser tab groups. Chrome has them as chrome.tabGroups, Firefox (140 and up)
 // as browser.tabGroups. Chrome only shows the API after the user grants the
 // optional "tabGroups" permission, so it is looked up again on every call and
@@ -29,7 +31,7 @@ export interface SavedTabGroup {
 // The groupId of a tab that is in no group
 export const NO_GROUP = -1;
 
-export const GROUPS_PERMISSION = { permissions: ["tabGroups"] };
+export const GROUPS_PERMISSION : Permissions.Permissions = { permissions: ["tabGroups"] };
 
 // The parts of the browser objects used here, read from the globals at call time
 /* eslint-disable @typescript-eslint/no-explicit-any */
