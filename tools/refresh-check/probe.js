@@ -157,7 +157,6 @@
 				tilesChanged: tilesChanged.size,
 				tiles: document.querySelectorAll(".tab").length,
 				openTiles: document.querySelectorAll(".window:not(.session) .tab").length,
-				cards: document.querySelectorAll(".window:not(.session)").length,
 				longtasks,
 			};
 		},

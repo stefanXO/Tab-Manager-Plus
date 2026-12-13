@@ -194,7 +194,7 @@ function row(p, m0, m1) {
 		layoutMs: (m1.LayoutDuration - m0.LayoutDuration) * 1000,
 		restyleMs: (m1.RecalcStyleDuration - m0.RecalcStyleDuration) * 1000,
 		longTasks: p.longtasks.length,
-		openTiles: p.openTiles, tiles: p.tiles, cards: p.cards,
+		openTiles: p.openTiles, tiles: p.tiles,
 		calls: p.calls, renders: p.renders, mounts: p.mounts,
 	}
 }
@@ -330,12 +330,12 @@ try {
 			events: use.length ? use[use.length - 1].events : {}, last: use[use.length - 1] || null}
 	})
 	const size = results.find((r) => r.last)?.last
-	console.log('\nmedian of ' + opt.runs + ' runs' + (size ? '; the popup shows ' + size.openTiles + ' open tabs in ' + size.cards + ' windows and ' + (size.tiles - size.openTiles) + ' saved tabs' : ''))
+	console.log('\nmedian of ' + opt.runs + ' runs' + (size ? '; the popup shows ' + size.openTiles + ' open tabs and ' + (size.tiles - size.openTiles) + ' saved tabs' : ''))
 	const w = [14, ...COLS.map(([, name]) => Math.max(name.length, 6) + 2)]
 	console.log('scenario'.padEnd(w[0]) + COLS.map(([, name], i) => name.padStart(w[i + 1])).join(''))
 	for (const r of results) console.log(r.name.padEnd(w[0]) + COLS.map(([k], i) => (r.last ? f(r.median[k]) : 'n/a').padStart(w[i + 1])).join(''))
 	console.log('\nevents that reached the popup, last run:')
-	for (const r of results) console.log('  ' + r.name.padEnd(12) + (Object.entries(r.events).map(([k, n]) => k.replace(/^tabs\.|^windows\./, (m) => m) + (n > 1 ? ' x' + n : '')).join(', ') || '(none)'))
+	for (const r of results) console.log('  ' + r.name.padEnd(12) + (Object.entries(r.events).map(([k, n]) => k + (n > 1 ? ' x' + n : '')).join(', ') || '(none)'))
 	for (const n of notes) console.log('note: ' + n)
 
 	const failures = []
