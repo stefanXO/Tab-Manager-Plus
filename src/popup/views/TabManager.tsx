@@ -3212,7 +3212,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			}
 		}
 		// moved tabs between two tabs of a group join it, the others leave theirs
-		if (index !== undefined) await regroupMoved(windowId, moved);
+		if (moved.size > 0) await regroupMoved(windowId, moved);
 		if (moved.size < kinds.go.length) left.push({ reason: "move-refused", n: kinds.go.length - moved.size });
 		// a moved tab the search does not match stays selected, and so on
 		// screen (../searchPicks.ts movedLeaving); it is the user's now

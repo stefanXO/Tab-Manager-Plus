@@ -100,7 +100,7 @@ export class Session extends React.Component<ISession, ISessionState> {
 					selected={isSelected}
 					hidden={isHidden}
 					faded={isFaded}
-					group={saved ? { ...saved, windowId: -1 } : undefined}
+					group={saved ? { ...saved, windowId: -1, collapsed: false } : undefined}
 					draggable={false}
 					searchActive={this.props.searchActive}
 					query={this.props.query}
