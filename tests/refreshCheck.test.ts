@@ -26,10 +26,11 @@ test("the harness has its scenarios, each with caps in the budget and the other 
 
 test("the caps are counts the harness reports, in sane bounds", () => {
 	for (const [name, caps] of Object.entries(budget.max)) {
-		assert.deepEqual(Object.keys(caps).sort(), ["commits", "refreshes", "tilePasses"], name);
+		// a tab that keeps changing also has a cap on how long the list may stay behind
+		assert.deepEqual(Object.keys(caps).sort(), name === "titleTicks" ? ["commits", "firstRefreshMs", "refreshes", "tilePasses"] : ["commits", "refreshes", "tilePasses"], name);
 		for (const [k, cap] of Object.entries(caps)) {
 			assert.ok(scenarioFile.includes("['" + k + "', "), k + " is a column of the table");
-			assert.ok(typeof cap === "number" && cap >= 0 && cap <= 100, name + "." + k + " = " + cap);
+			assert.ok(typeof cap === "number" && cap >= 0 && cap <= (k === "firstRefreshMs" ? 2000 : 100), name + "." + k + " = " + cap);
 		}
 		assert.ok(Number.isInteger(caps.refreshes) && Number.isInteger(caps.commits), name + ": whole counts");
 	}

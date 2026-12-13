@@ -211,7 +211,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// saved tabs that a move (../savedMove.ts) just numbered anew, from the
 	// change until the write shows it (showSessions carries the selection over)
 	private renumbered : SavedTabMove[] | null = null;
-	private readonly runSlowUpdate = debounce(this.runUpdate, 250);
+	// Updates of a tab come in runs (a page load: four): they wait 250 ms for
+	// more. A tab that never stops (a title that ticks) holds the list back
+	// no longer than a second.
+	private readonly runSlowUpdate = debounce(this.runUpdate, 250, false, 1000);
 	private readonly onRuntimeMessage = (message : unknown) => {
 		const request = message as ICommand;
 

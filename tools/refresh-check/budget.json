@@ -3,7 +3,7 @@
 	"max": {
 		"idle": { "refreshes": 0, "commits": 0, "tilePasses": 0 },
 		"title": { "refreshes": 1, "commits": 2, "tilePasses": 1 },
-		"titleTicks": { "refreshes": 3, "commits": 5, "tilePasses": 3 },
+		"titleTicks": { "refreshes": 4, "commits": 6, "tilePasses": 4, "firstRefreshMs": 1600 },
 		"favicon": { "refreshes": 1, "commits": 2, "tilePasses": 1 },
 		"soundStart": { "refreshes": 1, "commits": 4, "tilePasses": 1 },
 		"soundPlays": { "refreshes": 0, "commits": 2, "tilePasses": 0 },
@@ -30,7 +30,7 @@
 		"title, favicon, mute, activate, soundStop": "1 event, 1 refresh, 1 commit, every tile once (tilePasses 1); before 2026-12-13: 2 commits, every tile twice",
 		"soundStart": "1 event, 1 refresh, up to 3 commits, tilePasses 1",
 		"soundPlays": "nothing (0 to 1 commits)",
-		"titleTicks": "20 events, 1 refresh, and that one 2.3 s after the first change: the 250 ms wait starts again with every event",
+		"titleTicks": "20 events, 2 refreshes, the first 1.1 s after the first change (firstRefreshMs, the one cap that is a time: the wait for more updates ends after a second at the latest; before, 1 refresh 2.3 s late)",
 		"load": "4 events (status+url, title, status, favIconUrl), 1 refresh (the updates are collected for 250 ms), 2 commits, tilePasses 1.2",
 		"pin, move, sleep, close": "1 to 5 events, 1 refresh, 2 or 3 commits, tilePasses 1.2",
 		"open": "5 events, 2 refreshes (one for the new tab at once, one for its updates), 5 commits, tilePasses 2.41",
