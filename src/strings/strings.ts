@@ -17,6 +17,8 @@ export const restore_diagnostic = "restore_diagnostic";
 export const worker_version = "worker_version";
 export const close_tabs = "close_tabs";
 export const open_saved_tabs = "open_saved_tabs";
+export const undo_close = "undo_close";
+export const undo_close_answered = "undo_close_answered";
 export const switch_to_previous_active_tab = "switch_to_previous_active_tab";
 export const refresh_windows = "refresh_windows";
 export const open_popout = "open_popout";
@@ -53,3 +55,5 @@ export const windowAge = "windowAge";
 // the pop-out window's place and size of last time (helpers/popout.ts)
 export const popoutBounds = "popoutBounds";
 export const sessions = "sessions";
+// true once the Undo of a close asked for the "sessions" permission (helpers/closeUndo.ts)
+export const closeUndoAsked = "closeUndoAsked";

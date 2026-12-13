@@ -37,7 +37,8 @@
     "clips": "node tools/clips/render.mjs",
     "icons:css": "node scripts/icons-css.mjs",
     "icons:sheet": "node tools/icons/sheet.mjs muted",
-    "check:opera": "node tools/browser-targets/opera-check.mjs"
+    "check:opera": "node tools/browser-targets/opera-check.mjs",
+    "undo:check": "node tools/close-undo-check/check.mjs"
   },
   "repository": {
     "type": "git",

@@ -24,6 +24,9 @@
 		"alarms",
 		"system.display"
 	],
+	"optional_permissions": [
+		"sessions"
+	],
 	"incognito": "spanning",
 	"background": {
 		"service_worker": "dist/service_worker/service_worker.js"

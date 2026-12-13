@@ -478,7 +478,7 @@ export class Window extends React.Component<IWindow, IWindowState> {
 	}
 	close = async (e) => {
 		this.stopProp(e);
-		await browser.windows.remove(this.props.window.id);
+		await this.context.closeWindow(this.props.window.id);
 	}
 	save = async (e) => {
 		this.stopProp(e);

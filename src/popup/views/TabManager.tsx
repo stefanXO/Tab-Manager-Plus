@@ -54,6 +54,8 @@ import {splitByKind, planMove, planAdd, whyUnsavable, dropErrorText, openMoveVer
 import {SavedWrites, SavedChange} from "../savedWrites";
 import {stampUpdated} from "../savedUpdated";
 import {moveUndoRecord, undoMove, emptiedText, undoneText, UndoOffers, MoveUndo} from "../moveUndo";
+import {SESSIONS_PERMISSION, closeStep, joinClose, closedText, notReopenedText, asksForSessions} from "@helpers/closeUndo";
+import type {CloseRecord, CloseUndoResult} from "@helpers/closeUndo";
 import type {SavedTabRef} from "../sessionKeys";
 import {stackTiles, stackKind, encodeSaved, encodeIds, TabDrag, isOwnDrag, isTextField} from "../dragPayload";
 import {setStackImage, StackTile} from "../dragImage";
@@ -135,6 +137,18 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		delay: UNDO_MS,
 		onChange: () => { if (!this.unmounted) this.forceUpdate(); }
 	});
+	// open tabs and windows closed from here, offered to be brought back for
+	// a while (an Undo notice each; closes that follow each other share one;
+	// @helpers/closeUndo.ts). The close itself is not held back.
+	private readonly closeOffers = new UndoOffers<{ record : CloseRecord, text : string }>({
+		delay: UNDO_MS,
+		onChange: () => { if (!this.unmounted) this.forceUpdate(); }
+	});
+	// Whether the browser's recently closed list may be used for that (the
+	// optional "sessions" permission), and whether the Undo already asked for
+	// it. Read at the first close; until then the Undo does not ask.
+	private sessionsGranted = false;
+	private sessionsAsked = true;
 	// the order the Undo notices came up in: they stack, Ctrl+Z takes back
 	// the newest first, and a fourth Undo notice makes the oldest go
 	// (../notices.ts)
@@ -345,7 +359,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			select: (id) => this.select(id),
 			selectTo: (id, tabs) => this.selectTo(id, tabs),
 			cursorTo: (id) => this.setState({keyCursor: id, keyCursorShown: false}),
-			deleteTab: (id) => this.deleteTab(id),
+			deleteTab: (id) => { void this.deleteTab(id); },
+			closeWindow: (id) => this.closeWindow(id),
 			drag: (e, id) => this.drag(e, id),
 			drop: (id, before, dragged) => { this.drop(id, before, dragged); },
 			dropWindow: (windowId, dragged) => { this.dropWindow(windowId, dragged); },
@@ -447,6 +462,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.pending.flush(true);
 		this.board.closeAll();
 		this.moveOffers.clear();
+		this.closeOffers.clear();
 	}
 
 	syncMasonry() {
@@ -1742,6 +1758,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		return this.order.sort([
 			...this.pending.groups.map((g) => ({ source: "delete" as const, key: g.key, text: noticeText(g.items), runs: g.runs })),
 			...this.moveOffers.items.map((o) => ({ source: "move" as const, key: o.key, text: o.value.text, runs: o.runs })),
+			...this.closeOffers.items.map((o) => ({ source: "close" as const, key: o.key, text: o.value.text, runs: o.runs })),
 		]);
 	}
 	// The newest Undo notice, when it is a batch of deletes: a delete made
@@ -1754,6 +1771,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private noticeAlive(ref : NoticeRef) : boolean {
 		if (ref.source === "delete") return this.pending.has(ref.key);
 		if (ref.source === "move") return this.moveOffers.has(ref.key);
+		if (ref.source === "close") return this.closeOffers.has(ref.key);
 		return this.board.has(ref.key);
 	}
 	// A notice came up (or started over): it is the newest; a fourth one
@@ -1766,22 +1784,25 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private undoNotice(ref : NoticeRef) {
 		if (ref.source === "delete") this.undoDelete(ref.key);
 		else if (ref.source === "move") void this.undoMove(ref.key);
+		else if (ref.source === "close") this.undoClose(ref.key);
 	}
 	// A notice's close button, or it made room for a newer one: a delete
-	// stands and is written now, a move stands (it is stored), an error or
-	// info goes
+	// stands and is written now, a move stands (it is stored), a close
+	// stands, an error or info goes
 	private endNotice(ref : NoticeRef) {
 		if (ref.source === "delete") this.pending.flush(false, ref.key);
 		else if (ref.source === "move") this.moveOffers.clear(ref.key);
+		else if (ref.source === "close") this.closeOffers.clear(ref.key);
 		else this.board.close(ref.key);
 	}
 	private holdNotice(ref : NoticeRef, held : boolean) {
 		if (ref.source === "delete") this.pending.hold(held, ref.key);
 		else if (ref.source === "move") this.moveOffers.hold(held, ref.key);
+		else if (ref.source === "close") this.closeOffers.hold(held, ref.key);
 		else this.board.hold(ref.key, held);
 	}
 	private noticeCount() : number {
-		return this.board.items.length + this.pending.groups.length + this.moveOffers.items.length;
+		return this.board.items.length + this.pending.groups.length + this.moveOffers.items.length + this.closeOffers.items.length;
 	}
 	// Starting an import: the notices go, what is pending is written first (the
 	// import's own write is queued after it, savedWrites.ts)
@@ -1789,6 +1810,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.pending.flush();
 		this.board.closeAll();
 		this.moveOffers.clear();
+		this.closeOffers.clear();
 	}
 	// Removes saved windows (or some of their tabs) from storage. The state
 	// changes before the promise resolves (the ids stop being hidden right
@@ -2107,14 +2129,91 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		}
 		const tabs = this.selectedTabs();
 		if (tabs.length) {
+			await this.noteClose(tabs.map((t) => t.id));
 			browser.runtime.sendMessage<ICommand>({command: S.close_tabs, tabs: tabs});
 		} else {
 			const t = await this.currentTab();
-			if (t) await browser.tabs.remove(t.id);
+			if (!t) return;
+			await this.noteClose([t.id]);
+			await browser.tabs.remove(t.id);
 		}
 	}
-	deleteTab(tabId : number) {
-		browser.tabs.remove(tabId);
+	// middle click on an open tab
+	async deleteTab(tabId : number) {
+		await this.noteClose([tabId]);
+		await browser.tabs.remove(tabId);
+	}
+	// a window's close button
+	async closeWindow(windowId : number) {
+		const w = this.state.windows.find((w) => w.id === windowId);
+		await this.noteClose((w?.tabs || []).map((t) => t.id), windowId);
+		await browser.windows.remove(windowId);
+	}
+	// Open tabs (or the whole window `windowId`) are about to be closed from
+	// here: what they are is noted for the Undo notice, which comes up at
+	// once. Read from the browser, not from the list, which may be a moment
+	// behind (a tab's place after the close before it). A close right after
+	// another joins its notice: one Undo for both.
+	private async noteClose(ids : number[], windowId? : number) {
+		// whatever goes wrong here, the close itself still happens
+		try {
+			await this.noteClose_(ids, windowId);
+		} catch (e) {
+			console.error(e);
+		}
+	}
+	private async noteClose_(ids : number[], windowId? : number) {
+		let windows : browser.Windows.Window[] = this.state.windows;
+		try {
+			windows = await browser.windows.getAll({ populate: true });
+		} catch (e) {
+			console.error(e);
+		}
+		const whole = windowId === undefined ? undefined : windows.find((w) => w.id === windowId);
+		const want = new Set(ids);
+		const tabs = whole ? (whole.tabs || []) : windows.flatMap((w) => w.tabs || []).filter((t) => want.has(t.id));
+		const step = closeStep(tabs, windows, Date.now());
+		if (!step || this.unmounted) return;
+		void this.readSessionsPermission();
+		const newest = this.undoNotices().pop();
+		const before = newest && newest.source === "close" ? this.closeOffers.take(newest.key) : null;
+		const record = joinClose(before ? before.record : null, step);
+		const key = this.closeOffers.offer({ record, text: closedText(record) });
+		this.noticeShown({ source: "close", key });
+	}
+	private async readSessionsPermission() {
+		try {
+			const [granted, asked] = await Promise.all([browser.permissions.contains(SESSIONS_PERMISSION), getLocalStorage(S.closeUndoAsked, false)]);
+			this.sessionsGranted = !!granted;
+			this.sessionsAsked = !!asked;
+		} catch (e) {
+			console.error(e);
+		}
+	}
+	// Undo of the close `key` (the newest when left out): the worker brings
+	// the tabs back (background/closeUndo.ts). The first time, the browser is
+	// asked for the "sessions" permission, with which the tabs come back with
+	// their history; a no is kept, and they come back by address. The request
+	// has to be the first thing this click or key does, or Firefox refuses it.
+	// The popup may close over the browser's question (Firefox's toolbar
+	// popup does): the worker waits for the answer itself.
+	undoClose(key? : number) {
+		const offer = this.closeOffers.take(key);
+		if (!offer) return;
+		const ask = asksForSessions(this.sessionsGranted, this.sessionsAsked);
+		if (ask) {
+			this.sessionsAsked = true;
+			browser.permissions.request(SESSIONS_PERMISSION).then((granted) => {
+				this.sessionsGranted = !!granted;
+			}, (e) => {
+				console.error(e);
+			}).then(() => browser.runtime.sendMessage<ICommand>({command: S.undo_close_answered})).catch((e) => console.error(e));
+		}
+		browser.runtime.sendMessage<ICommand>({command: S.undo_close, closed: offer.record, wait: ask}).then((answer : unknown) => {
+			const result = answer as CloseUndoResult | undefined;
+			const text = result ? notReopenedText(result.total, result.failed) : "";
+			if (text && !this.unmounted) this.board.error(text);
+		}).catch((e) => console.error(e));
 	}
 	discardTabs = async () => {
 		if (onlySavedSelected(this.state.selection)) return;
@@ -2544,6 +2643,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			const tabs = this.selectedTabs();
 			if (tabs.length) {
 				this.closedByKey = true;
+				await this.noteClose(tabs.map((t) => t.id));
 				browser.runtime.sendMessage<ICommand>({command: S.close_tabs, tabs: tabs});
 			}
 			return;
