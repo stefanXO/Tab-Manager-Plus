@@ -12,6 +12,7 @@ import * as S from "@strings";
 import * as browser from 'webextension-polyfill';
 import {getSetting} from "@helpers/settings";
 import {openTabsAt, ISavedTabOpen} from "@helpers/openTabs";
+import {regroupDropped} from "@helpers/tabGroups";
 import {tabLimiter} from "@helpers/tabLimit";
 import {holdWindow, releaseWindow, isHeld} from "@background/limitHold";
 
@@ -99,6 +100,8 @@ export async function openSavedTabs(windowId : number, index : number | undefine
 	holdWindow(windowId);
 	try {
 		const opened = await openTabsAt((data) => browser.tabs.create(data), windowId, index, tabs, IS_FIREFOX);
+		// dropped between two tabs of a tab group they join it, as open tabs do
+		await regroupDropped(windowId, new Set(opened)).catch((e) => console.error("could not group the opened tabs", e));
 		return opened.length;
 	} finally {
 		releaseWindow(windowId);

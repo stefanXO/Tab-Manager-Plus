@@ -8,7 +8,7 @@ import {RestoreTrace, appendRestoreLog, buildRestoreDiagnostic, RestoreDiagnosti
 import {windowFingerprint, windowSketch, sameSketch} from "@helpers/windows";
 import type {StoredPrint, WindowSketch} from "@helpers/windows";
 import {firefoxCanOpen} from "@helpers/aboutPages";
-import {groupsToRestore, groupTabs, updateTabGroup} from "@helpers/tabGroups";
+import {groupsToRestore, groupTabs, updateTabGroup, groupsSupported} from "@helpers/tabGroups";
 import {setWindowColor, setWindowName} from "@background/actions";
 import {holdWindow, releaseWindow} from "@background/limitHold";
 import {findPopout, popoutOpening} from "@ui/open";
@@ -185,7 +185,7 @@ export async function createWindowWithSessionTabs(session: ISavedSession, tabId:
 		}
 		// the tab groups again, when the whole window is restored (one tab alone
 		// has no group to go back to)
-		if (tabId == null) await regroup(session, made);
+		if (tabId == null) await regroup(session, made, newWindow.id);
 	} finally {
 		releaseWindow(newWindow.id);
 	}
@@ -209,12 +209,17 @@ export async function createWindowWithSessionTabs(session: ISavedSession, tabId:
 // Groups the restored tabs as the saved window had them, with the group's name,
 // color and collapsed state. A group that cannot be made is logged and skipped:
 // its tabs stay, ungrouped.
-async function regroup(session : ISavedSession, made : Map<number, number>) {
+async function regroup(session : ISavedSession, made : Map<number, number>, windowId : number) {
+	// without the tab groups (no such browser feature, or not allowed in the
+	// options) nothing is grouped: a group could not get its name and color
+	if (!groupsSupported()) return;
 	for (const {group, positions} of groupsToRestore(session.tabs, session.tabGroups)) {
 		const ids = positions.map((p) => made.get(p)).filter((id) : id is number => id !== undefined);
 		if (!ids.length) continue;
 		try {
-			const groupId = await groupTabs(ids);
+			// in the restored window: left to itself the browser makes the group in
+			// the window that has the focus and moves the tabs there
+			const groupId = await groupTabs(ids, undefined, windowId);
 			if (groupId !== undefined) await updateTabGroup(groupId, {title: group.title, color: group.color, collapsed: group.collapsed});
 		} catch (e) {
 			console.error("could not group the restored tabs", group.title, e);

@@ -22,8 +22,10 @@
 		"unlimitedStorage",
 		"favicon",
 		"alarms",
-		"tabGroups",
 		"system.display"
+	],
+	"optional_permissions": [
+		"tabGroups"
 	],
 	"incognito": "spanning",
 	"background": {

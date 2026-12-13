@@ -58,6 +58,13 @@ function isPrivate(s : MovableWindow) : boolean {
 	return !!(s.incognito || (s.windowsInfo && s.windowsInfo.incognito));
 }
 
+// the saved tab without the id of the browser tab group it was in
+function withoutGroup<T extends object>(tab : T) : T {
+	if (!("groupId" in tab)) return tab;
+	const { groupId: _gone, ...rest } = tab as T & { groupId? : number };
+	return rest as T;
+}
+
 function sameList(a : readonly unknown[], b : readonly unknown[]) : boolean {
 	return a.length === b.length && a.every((x, i) => x === b[i]);
 }
@@ -130,7 +137,11 @@ export function moveSavedTabs<T extends MovableWindow>(stored : Readonly<Record<
 		const tabs = lists.get(id)!.map((tab, index) => {
 			const old = was.get(tab);
 			if (old && (old.sessionId !== id || old.index !== index)) moves.push({ from: old, to: { sessionId: id, index } });
-			return tab.index === index ? tab : { ...tab, index };
+			const placed = tab.index === index ? tab : { ...tab, index };
+			// A tab that went to another saved window leaves its tab group
+			// behind: the group is the other window's, and its id may be one
+			// of this window's own groups by chance.
+			return old && old.sessionId !== id ? withoutGroup(placed) : placed;
 		});
 		if (tabs.length === 0) emptied.push(id);
 		changed.set(id, tabs.length === 0 ? null : { ...stored[keyOf.get(id)!], tabs });

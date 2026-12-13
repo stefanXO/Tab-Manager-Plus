@@ -9,6 +9,25 @@ export interface TabGroupInfo {
 	collapsed: boolean
 }
 
+// What permissions.request / contains / remove take for the tab groups. In
+// Chrome and Edge the permission is optional, asked for from a click in the
+// options: as a required one it adds an install warning ("View and manage
+// your tab groups"), and the browser disables an extension whose update adds
+// a warning until the user accepts it.
+export const GROUPS_PERMISSION = { permissions: ["tabGroups" as const] };
+
+// Whether this browser's manifest lists tabGroups as an optional permission
+// (Chrome, Edge): then the options have the "Show tab groups" switch. In
+// Firefox, which shows no question for it, it comes with the install.
+export function groupsOptional() : boolean {
+	const g = globalThis as unknown as { chrome? : { runtime? : { getManifest? : () => { optional_permissions? : string[] } } } };
+	try {
+		return !!g.chrome?.runtime?.getManifest?.().optional_permissions?.includes("tabGroups");
+	} catch {
+		return false;
+	}
+}
+
 // a tab in no group has this groupId (chrome.tabGroups.TAB_GROUP_ID_NONE)
 export const NO_GROUP = -1;
 
@@ -47,11 +66,11 @@ export function groupOf(
 interface GroupsApi {
 	query(info : object) : Promise<TabGroupInfo[]>,
 	update(id : number, props : { title? : string, color? : string, collapsed? : boolean }) : Promise<unknown>,
-	onCreated? : Event,
-	onUpdated? : Event,
-	onRemoved? : Event
+	onCreated? : GroupEvent,
+	onUpdated? : GroupEvent,
+	onRemoved? : GroupEvent
 }
-interface Event {
+export interface GroupEvent {
 	addListener(fn : () => void) : void,
 	removeListener(fn : () => void) : void
 }
@@ -62,8 +81,9 @@ export function tabGroupsApi() : GroupsApi | undefined {
 }
 
 interface TabsApi {
-	group(info : { tabIds : number[], groupId? : number }) : Promise<number>,
-	ungroup(tabIds : number[]) : Promise<void>
+	group(info : { tabIds : number[], groupId? : number, createProperties? : { windowId : number } }) : Promise<number>,
+	ungroup(tabIds : number[]) : Promise<void>,
+	query(info : { windowId? : number, groupId? : number }) : Promise<{ id? : number, index : number, groupId? : number }[]>
 }
 interface Extension {
 	tabGroups? : GroupsApi,
@@ -76,7 +96,8 @@ function extension() : Extension | undefined {
 	return g.browser?.tabGroups ? g.browser : g.chrome;
 }
 
-// whether the browser has tab groups at all
+// whether the browser has tab groups and lets this extension read them (in
+// Chrome and Edge only once the user allowed it in the options)
 export function groupsSupported() : boolean {
 	return !!extension()?.tabGroups;
 }
@@ -89,11 +110,33 @@ export async function updateTabGroup(id : number, props : { title? : string, col
 export async function ungroupTabs(tabIds : number[]) : Promise<void> {
 	if (tabIds.length) await extension()?.tabs?.ungroup?.(tabIds);
 }
-// The tabs into the group `groupId`, or into a new group without one (the
-// tabs must be in one window); resolves with the group's id
-export async function groupTabs(tabIds : number[], groupId? : number) : Promise<number | undefined> {
+// Takes every tab of the group `groupId` out of it. The browser is asked which
+// tabs the group holds now: the list may be a moment behind (a tab added to
+// the group a click ago would stay in it). `known`: the tabs the list shows
+// in the group, used when the browser cannot be asked.
+export async function ungroupGroup(groupId : number, known : number[]) : Promise<void> {
+	let ids = known;
+	try {
+		const there = await extension()?.tabs?.query?.({ groupId });
+		if (there) ids = there.map((t) => t.id).filter((id) : id is number => typeof id === "number");
+	} catch (e) {
+		console.error("could not read the group's tabs", e);
+	}
+	await ungroupTabs(ids);
+}
+// What tabs.group is asked: the tabs into the group `groupId`, or, without
+// one, into a new group in the window `windowId`. The window is always named
+// for a new group: without it the browser makes the group in the window that
+// has the focus and moves the tabs there, out of their own window.
+export function groupRequest(tabIds : number[], groupId : number | undefined, windowId : number | undefined) : { tabIds : number[], groupId? : number, createProperties? : { windowId : number } } {
+	if (groupId !== undefined) return { tabIds, groupId };
+	return windowId === undefined ? { tabIds } : { tabIds, createProperties: { windowId } };
+}
+// The tabs into the group `groupId`, or into a new group in their window
+// `windowId` (the tabs must be in one window); resolves with the group's id
+export async function groupTabs(tabIds : number[], groupId? : number, windowId? : number) : Promise<number | undefined> {
 	if (!tabIds.length) return undefined;
-	return extension()?.tabs?.group?.(groupId === undefined ? { tabIds } : { tabIds, groupId });
+	return extension()?.tabs?.group?.(groupRequest(tabIds, groupId, windowId));
 }
 
 // the browser's color names, in the order the color dot steps through them
@@ -152,10 +195,23 @@ export function afterDrop(order : readonly { id : number, groupId? : number }[],
 	return { join, leave };
 }
 
+// After tabs were dropped or opened in the window `windowId`: the tabs `moved`
+// join the group they landed in the middle of or come out of the one they were
+// in (afterDrop). Does nothing where the browser gives no tab groups.
+export async function regroupDropped(windowId : number, moved : ReadonlySet<number>) : Promise<void> {
+	const tabs = extension()?.tabs;
+	if (!groupsSupported() || !tabs?.query || moved.size === 0) return;
+	const there = await tabs.query({ windowId });
+	const order = there.filter((t) => typeof t.id === "number").sort((a, b) => a.index - b.index).map((t) => ({ id: t.id as number, groupId: t.groupId }));
+	const {join, leave} = afterDrop(order, moved);
+	await ungroupTabs(leave);
+	for (const [groupId, ids] of join) await groupTabs(ids, groupId);
+}
+
 // the events after which the groups are read again (none without tab groups)
-export function groupEvents() : Event[] {
+export function groupEvents() : GroupEvent[] {
 	const api = tabGroupsApi();
-	return api ? [api.onCreated, api.onUpdated, api.onRemoved].filter((e) : e is Event => !!e) : [];
+	return api ? [api.onCreated, api.onUpdated, api.onRemoved].filter((e) : e is GroupEvent => !!e) : [];
 }
 
 // every group in every window, by id; empty where there are none or the

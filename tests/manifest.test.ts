@@ -93,7 +93,17 @@ describe("the Chrome manifest", () => {
 	// asking for it up front cannot disable the extension on update
 	test("asks for system.display up front, not as an optional permission", () => {
 		assert.ok(realBase.permissions.includes("system.display"));
-		assert.equal("optional_permissions" in realBase, false);
+		assert.equal((realBase.optional_permissions ?? []).includes("system.display"), false);
+	});
+
+	// tabGroups shows the install warning "View and manage your tab groups"
+	// (tools/group-check reads it from the browser). Chrome disables an
+	// extension whose update adds a warning until the user accepts it, so the
+	// tab groups are only ever an optional permission, asked for from the
+	// "Show tab groups" switch in the options.
+	test("offers tabGroups as an optional permission only", () => {
+		assert.deepEqual(realBase.optional_permissions, ["tabGroups"]);
+		assert.equal(realBase.permissions.includes("tabGroups"), false);
 	});
 });
 
@@ -126,7 +136,15 @@ describe("the Firefox manifest", () => {
 		assert.deepEqual(firefox.optional_permissions, ["sessions"]);
 		assert.equal(firefox.permissions.includes("sessions"), false);
 		assert.equal(realBase.permissions.includes("sessions"), false);
-		assert.equal("optional_permissions" in realBase, false);
+		assert.equal((realBase.optional_permissions ?? []).includes("sessions"), false);
+	});
+
+	// Firefox has no permission question for tabGroups (no entry in its
+	// extensionPermissions.ftl, Firefox 158), so it comes with the install
+	// there and the groups show without a switch
+	test("asks for tabGroups up front", () => {
+		assert.ok(firefox.permissions.includes("tabGroups"));
+		assert.equal(firefox.optional_permissions.includes("tabGroups"), false);
 	});
 
 	test("has no system.display: Firefox has no such API", () => {

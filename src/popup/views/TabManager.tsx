@@ -1,5 +1,5 @@
-import {groupEvents, loadTabGroups, groupsSupported, afterDrop, ungroupTabs, groupTabs, updateTabGroup} from "@helpers/tabGroups";
-import type {TabGroupInfo} from "@helpers/tabGroups";
+import {groupEvents, loadTabGroups, regroupDropped, updateTabGroup, groupsSupported, GROUPS_PERMISSION} from "@helpers/tabGroups";
+import type {TabGroupInfo, GroupEvent} from "@helpers/tabGroups";
 
 // storage.session: the tab groups collapsed in the list (group ids last as long as the browser runs)
 const COLLAPSED_GROUPS = "collapsedTabGroups";
@@ -431,7 +431,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		browser.tabs.onDetached.removeListener(this.runUpdate);
 		browser.tabs.onAttached.removeListener(this.runUpdate);
 		browser.tabs.onActivated.removeListener(this.runSlowUpdate);
-		for (const ev of groupEvents()) ev.removeListener(this.runSlowUpdate);
+		for (const ev of this.watchedGroupEvents) ev.removeListener(this.runSlowUpdate);
+		this.watchedGroupEvents = [];
+		browser.permissions.onAdded?.removeListener(this.onGroupAccess);
+		browser.permissions.onRemoved?.removeListener(this.onGroupAccess);
 
 		browser.windows.onFocusChanged.removeListener(this.runUpdate);
 		this.boundsEvent()?.removeListener(this.onBoundsChanged);
@@ -1190,7 +1193,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		browser.tabs.onDetached.addListener(this.runUpdate);
 		browser.tabs.onAttached.addListener(this.runUpdate);
 		browser.tabs.onActivated.addListener(this.runSlowUpdate);
-		for (const ev of groupEvents()) ev.addListener(this.runSlowUpdate);
+		this.watchGroups();
+		browser.permissions.onAdded?.addListener(this.onGroupAccess);
+		browser.permissions.onRemoved?.addListener(this.onGroupAccess);
 
 		browser.windows.onFocusChanged.addListener(this.runUpdate);
 		// Chrome tells when a window was moved or resized (Firefox has no such event)
@@ -3216,14 +3221,28 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			console.error("could not read the collapsed groups", err);
 		}
 	}
+	// The tab groups' events the list follows. The browser has them only while
+	// the tabGroups permission is granted (Chrome and Edge: from the options),
+	// so they are taken again whenever a permission comes or goes.
+	private watchedGroupEvents : GroupEvent[] = [];
+	private watchGroups() {
+		for (const ev of this.watchedGroupEvents) ev.removeListener(this.runSlowUpdate);
+		this.watchedGroupEvents = groupEvents();
+		for (const ev of this.watchedGroupEvents) ev.addListener(this.runSlowUpdate);
+	}
+	private onGroupAccess = async () => {
+		const granted = await browser.permissions.contains(GROUPS_PERMISSION).catch(() => false);
+		// granted, yet this page still has no tabGroups API: a fresh page has it
+		if (granted && !groupsSupported()) {
+			window.location.reload();
+			return;
+		}
+		this.watchGroups();
+		this.update();
+	}
 	private async regroupAfterDrop(windowId : number, moved : ReadonlySet<number>) {
-		if (!groupsSupported()) return;
 		try {
-			const there = await browser.tabs.query({ windowId });
-			const order = there.sort((a, b) => a.index - b.index).map((t) => ({ id: t.id!, groupId: (t as { groupId? : number }).groupId }));
-			const {join, leave} = afterDrop(order, moved);
-			await ungroupTabs(leave);
-			for (const [groupId, ids] of join) await groupTabs(ids, groupId);
+			await regroupDropped(windowId, moved);
 		} catch (e) {
 			console.error("could not regroup the dropped tabs", e);
 		}

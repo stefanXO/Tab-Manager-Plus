@@ -23,6 +23,7 @@ import type {IconName} from "@icons/types";
 import {openMode, openModeSettings} from "@helpers/popout";
 import type {OpenMode} from "@helpers/popout";
 import * as S from "@strings";
+import {GROUPS_PERMISSION, groupsOptional} from "@helpers/tabGroups";
 import {ActionOption, ChoiceOption, NumberOption, OptionsBox, OptionsRow, SelectOption, SwitchOption} from "./options";
 import {WINDOW_ORDERS, WINDOW_ORDER_LABELS, WINDOW_ORDER_DIRECTIONS, WindowOrder} from "@helpers/windowOrder";
 import {Description, OptionIcon, OptionTitle} from "./options/shared";
@@ -48,6 +49,7 @@ const HELP = {
 	sortOrder: "The order the open windows are listed in. Only Last active moves a window when you switch to it. Default : Last active",
 	sortReverse: "Lists the open windows in the chosen order's other direction. Default : off",
 	separateMinimized: "Lists minimized windows after the others, under their own heading. Default : on",
+	tabGroups: "Shows the browser's tab groups in the list, with their names and colors, and lets you change them from here. The browser asks you to allow it first. Default : off",
 	syncGroupCollapse: "Collapsing a tab group here collapses it in the browser too, and the other way round. Default : off",
 	supportLinks: "Shows the Donate and Rate buttons at the top of the popup. Default : on",
 	sessions: "Allows you to save/restore windows into sessions. ( Tab History will be lost ) Default : on",
@@ -105,7 +107,8 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 
 	constructor(props : ITabOptions) {
 		super(props);
-		this.state = {};
+		// known at once (the manifest is at hand), so the options do not jump
+		this.state = { groupsOptional: groupsOptional() };
 
 	}
 	async componentDidMount() {
@@ -116,6 +119,9 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 		// the private windows setting is changed in the browser's own page: show where it stands
 		window.addEventListener("focus", this.checkIncognito);
 		this.checkIncognito();
+		browser.permissions.onAdded?.addListener(this.checkGroupAccess);
+		browser.permissions.onRemoved?.addListener(this.checkGroupAccess);
+		this.checkGroupAccess();
 		if (!IS_FIREFOX) {
 			// "Show all monitors": a setting of its own next to the system.display
 			// permission (required since 7.1.0; older installs could lack it)
@@ -129,6 +135,8 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 		clearTimeout(this.debugCopiedTimer);
 		window.removeEventListener("focus", this.loadShortcuts);
 		window.removeEventListener("focus", this.checkIncognito);
+		browser.permissions.onAdded?.removeListener(this.checkGroupAccess);
+		browser.permissions.onRemoved?.removeListener(this.checkGroupAccess);
 		if (!IS_FIREFOX) {
 			browser.permissions.onAdded?.removeListener(this.checkMonitorAccess);
 			browser.permissions.onRemoved?.removeListener(this.checkMonitorAccess);
@@ -143,6 +151,27 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 		const { setting, enabled } = await currentShowMonitors();
 		if (run !== this.monitorCheck) return;
 		if (enabled !== this.state.monitorAccess || setting !== this.state.showMonitors) this.setState({ monitorAccess: enabled, showMonitors: setting });
+	}
+	// "Show tab groups": the switch is the tabGroups permission itself, where
+	// the browser's manifest lists it as an optional one (Chrome, Edge). On asks
+	// the browser for it (the browser asks the user), off gives it back. Where
+	// the permission comes with the install there is no switch.
+	checkGroupAccess = async () => {
+		const optional = groupsOptional();
+		const granted = optional && await browser.permissions.contains(GROUPS_PERMISSION).catch(() => false);
+		if (this.unmounted) return;
+		if (optional !== !!this.state.groupsOptional || granted !== !!this.state.groupAccess) this.setState({ groupsOptional: optional, groupAccess: granted });
+	}
+	toggleGroups = async () => {
+		try {
+			if (this.state.groupAccess) await browser.permissions.remove(GROUPS_PERMISSION);
+			else await browser.permissions.request(GROUPS_PERMISSION);
+		} catch (err) {
+			console.error(err);
+			this.context.showError(refusedText("change the access to the tab groups", err));
+		}
+		await this.checkGroupAccess();
+		this.showHelp("tabGroups");
 	}
 	// "Allow in private windows / incognito": undefined while unknown or unreadable
 	private unmounted = false;
@@ -468,7 +497,18 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 						description={"Minimized windows are listed after all the others, under the heading \"Minimized windows\". Turned off, they stay in their place in the window order."}
 						notes={["By default: enabled"]}
 					/>
-					<SwitchOption
+					{this.state.groupsOptional && (
+						<SwitchOption
+							id="tab_groups"
+							help={this.help("tabGroups")}
+							label="Show tab groups"
+							checked={!!this.state.groupAccess}
+							onChange={this.toggleGroups}
+							description={"The list shows the browser's tab groups: a header with the group's name, and its tabs in the group's color. From the header you can rename, recolor, collapse and ungroup a group. The browser asks you to allow \"View and manage your tab groups\" when you turn this on. Turned off, the tabs of a group are listed like any other tab."}
+							notes={["By default: disabled"]}
+						/>
+					)}
+					{(!this.state.groupsOptional || this.state.groupAccess) && <SwitchOption
 						id="sync_group_collapse"
 						help={this.help("syncGroupCollapse")}
 						label="Collapse tab groups in the browser too"
@@ -476,7 +516,7 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 						onChange={() => this.toggle("syncGroupCollapse", "syncGroupCollapse")}
 						description={"Collapsing a tab group in this list collapses it in the browser's tab strip too, and collapsing it in the strip collapses it here. Turned off, the list keeps its own collapsed groups, and the tabs of a group collapsed in the browser only show dimmed."}
 						notes={["By default: disabled"]}
-					/>
+					/>}
 					<SwitchOption
 						id="hide_own_window"
 						help={this.help("hideOwnWindow")}

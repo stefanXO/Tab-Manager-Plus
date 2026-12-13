@@ -150,9 +150,11 @@ export class Window extends React.Component<IWindow, IWindowState> {
 		let titleAdded = false;
 		// the tabs the list shows, to tell where a group's run of rows starts and ends
 		const shown = this.props.tabs.filter((t) => tabShow(t.id, this.props.hiddenTabs, this.props.filterTabs, this.props.selection) !== "hidden");
+		// each shown tab's place among them (looked up per tab: a window may hold thousands)
+		const shownAt = new Map(shown.map((t, i) => [t, i] as const));
 		const sameGroup = (a? : browser.Tabs.Tab, b? : browser.Tabs.Tab) => !!a && !!b && !!groupOf(a, this.props.tabGroups) && a.groupId === b.groupId;
 		let tabs = this.props.tabs.map((tab) => {
-			const at = shown.indexOf(tab);
+			const at = shownAt.get(tab) ?? -1;
 			// a selected tab is never hidden: it fades like any non-match
 			const show = tabShow(tab.id, this.props.hiddenTabs, this.props.filterTabs, this.props.selection);
 			const isHidden : boolean = show === "hidden";
@@ -204,7 +206,7 @@ export class Window extends React.Component<IWindow, IWindowState> {
 				let end = i + 1;
 				while (end < nodes.length && this.props.tabs[end].groupId === group.id) end++;
 				const members = this.props.tabs.slice(i, end);
-				const anyShown = members.some((t) => shown.includes(t));
+				const anyShown = members.some((t) => shownAt.has(t));
 				const header = anyShown ? (
 					<TabGroupHeader
 						key={"windowgroupheader_" + this.props.window.id + "_" + group.id}
@@ -595,7 +597,8 @@ export class Window extends React.Component<IWindow, IWindowState> {
 		this.stopProp(e);
 		const ids = this.props.tabs.filter((t) => this.props.selection.has(t.id)).map((t) => t.id);
 		try {
-			await groupTabs(ids);
+			// in this window: the popup may sit in another one
+			await groupTabs(ids, undefined, this.props.window.id);
 		} catch (err) {
 			console.error("could not group the tabs", err);
 			this.context.showError(refusedText("group the tabs", err));

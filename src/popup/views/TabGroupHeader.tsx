@@ -1,7 +1,7 @@
 "use strict";
 
 import * as React from "react";
-import {groupColor, groupLabel, nextColor, updateTabGroup, ungroupTabs, groupTabs} from "@helpers/tabGroups";
+import {groupColor, groupLabel, nextColor, updateTabGroup, ungroupGroup, groupTabs} from "@helpers/tabGroups";
 import type {TabGroupInfo} from "@helpers/tabGroups";
 import {maybePluralize} from "@helpers/utils";
 import {ManagerContext, ITabManagerActions} from "../context";
@@ -66,7 +66,7 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, { editing :
 	}
 	ungroup = (e : React.SyntheticEvent) => {
 		this.stop(e);
-		this.run("ungroup the tabs", ungroupTabs(this.props.tabIds));
+		this.run("ungroup the tabs", ungroupGroup(this.props.group.id, this.props.tabIds));
 	}
 
 	render() {
