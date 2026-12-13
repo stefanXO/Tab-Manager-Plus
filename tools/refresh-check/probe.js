@@ -17,6 +17,7 @@
 	let renders = {};      // kind -> count ("tile", "windowCard", "savedTile", "savedCard", "other:<Name>")
 	let mounts = {};       // the same, for components that rendered for the first time
 	let calls = {};        // "windows.getAll" -> count
+	let refreshAt = [];    // ms since mark of every windows.getAll
 	let events = [];       // [ms since mark, name, detail]
 	let domChanges = 0;
 	let tilesChanged = new Set();
@@ -79,7 +80,8 @@
 	};
 
 	// ---- extension API calls, counted by name ---------------------------------
-	const api = globalThis.chrome;
+	// Firefox has its own `browser`; in Chrome the page reaches `chrome` through its polyfill
+	const api = globalThis.browser || globalThis.chrome;
 	function wrap(obj, prefix, names) {
 		if (!obj) return;
 		for (const name of names || Object.keys(obj)) {
@@ -90,6 +92,7 @@
 			try {
 				obj[name] = function (...args) {
 					calls[key] = (calls[key] || 0) + 1;
+					if (key === "windows.getAll") refreshAt.push(Math.round(now() - since));
 					return f.apply(this, args);
 				};
 			} catch { /* read-only: not counted */ }
@@ -142,18 +145,20 @@
 	} catch { /* not supported */ }
 
 	window.__refreshProbe = {
+		// take() as text, for a driver that cannot carry objects out of the page (Marionette)
+		takeJSON() { return JSON.stringify(this.take()); },
 		// forget everything so far: an action starts here
 		mark() {
 			observer.takeRecords();
 			since = now();
-			commits = 0; renders = {}; mounts = {}; calls = {}; events = []; domChanges = 0; tilesChanged = new Set(); longtasks = [];
+			commits = 0; renders = {}; mounts = {}; calls = {}; refreshAt = []; events = []; domChanges = 0; tilesChanged = new Set(); longtasks = [];
 		},
 		// what happened since mark()
 		take() {
 			seen(observer.takeRecords());
 			return {
 				ms: Math.round(now() - since),
-				commits, renders, mounts, calls, events, domChanges,
+				commits, renders, mounts, calls, refreshAt, events, domChanges,
 				tilesChanged: tilesChanged.size,
 				tiles: document.querySelectorAll(".tab").length,
 				openTiles: document.querySelectorAll(".window:not(.session) .tab").length,

@@ -1,7 +1,8 @@
 "use strict";
 
 // tools/refresh-check/check.mjs measures what the open popup does when one
-// thing happens in the browser (see its README). Cheap guard here, no Chrome:
+// thing happens in the browser (see its README; firefox.mjs runs the same
+// scenarios in Firefox). Cheap guard here, no Chrome:
 // every scenario has caps, every cap is a count the harness reports, a popup
 // that nothing happens to does nothing, and CI runs it.
 // Run with: npm test
@@ -11,15 +12,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = (p : string) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
-const check = read("tools/refresh-check/check.mjs");
+const scenarioFile = read("tools/refresh-check/scenarios.mjs");
 const budget = JSON.parse(read("tools/refresh-check/budget.json")) as { max : Record<string, Record<string, number>> };
 const pkg = JSON.parse(read("package.json"));
 
-const scenarios = [...check.matchAll(/^\t\{name: '(\w+)', what: '/gm)].map((m) => m[1]);
+const scenarios = [...scenarioFile.matchAll(/^\t\{name: '(\w+)', what: '/gm)].map((m) => m[1]);
 
 test("the harness has its scenarios, each with caps in the budget and the other way round", () => {
 	assert.ok(scenarios.length >= 12, "scenarios: " + scenarios.join(", "));
-	for (const name of ["idle", "title", "soundStart", "load", "open", "close"]) assert.ok(scenarios.includes(name), name);
+	for (const name of ["idle", "title", "titleTicks", "soundStart", "load", "open", "close", "wakeMany", "dragOver"]) assert.ok(scenarios.includes(name), name);
 	assert.deepEqual(Object.keys(budget.max).sort(), [...scenarios].sort());
 });
 
@@ -27,15 +28,21 @@ test("the caps are counts the harness reports, in sane bounds", () => {
 	for (const [name, caps] of Object.entries(budget.max)) {
 		assert.deepEqual(Object.keys(caps).sort(), ["commits", "refreshes", "tilePasses"], name);
 		for (const [k, cap] of Object.entries(caps)) {
-			assert.ok(check.includes("['" + k + "', "), k + " is a column of check.mjs");
+			assert.ok(scenarioFile.includes("['" + k + "', "), k + " is a column of the table");
 			assert.ok(typeof cap === "number" && cap >= 0 && cap <= 50, name + "." + k + " = " + cap);
 		}
 		assert.ok(Number.isInteger(caps.refreshes) && Number.isInteger(caps.commits), name + ": whole counts");
 	}
 });
 
-test("a popup that nothing happens to does nothing", () => {
+test("a popup that nothing happens to does nothing, nor one next to a tab that plays on", () => {
 	assert.deepEqual(budget.max.idle, { refreshes: 0, commits: 0, tilePasses: 0 });
+	assert.equal(budget.max.soundPlays.refreshes, 0);
+	assert.equal(budget.max.soundPlays.tilePasses, 0);
+});
+
+test("a drag over the list asks the browser for nothing", () => {
+	assert.equal(budget.max.dragOver.refreshes, 0);
 });
 
 test("one event costs no more than one refresh", () => {

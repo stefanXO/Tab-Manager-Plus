@@ -2,15 +2,17 @@
 //
 // node tools/refresh-check/check.mjs [--ext <dir>] [--windows 5] [--tabs 44]
 //      [--saved 10] [--saved-tabs 20] [--layout list|blocks] [--runs 3]
-//      [--only title,load] [--json <file>] [--budget <file>] [--headed]
+//      [--only title,load] [--page popup|tab] [--json <file>] [--budget <file>] [--headed]
 //
 // Starts its own Chrome for Testing (~/.cache/puppeteer, or CHROME_PATH) on a
 // throwaway profile, installs a COPY of the build with tools/refresh-check/
 // probe.js as the first script of popup.html, opens the windows and tabs, seeds
-// the saved windows, opens the toolbar button's real popup and then, one after
-// the other, makes the things happen that happen while a popup is open: a tab
-// changes its title, starts playing sound, loads a page, is pinned, closed ...
-// (SCENARIOS below). For each it records
+// the saved windows, opens the toolbar button's real popup (--page tab: the
+// same page in a tab of its own, as "Open in own tab" does) and then, one after
+// the other, makes the things happen that happen while it is open: a tab
+// changes its title, starts playing sound, loads a page, is pinned, closed, 20
+// tabs load at once, a tab is dragged over the list ... (scenarios.mjs). For
+// each it records
 //   from the probe: the tab and window events that reached the popup, the list
 //     refreshes (windows.getAll), React commits, how many tab tiles, window
 //     cards and saved tiles rendered, and how many tiles changed in the page
@@ -29,12 +31,13 @@ import {tmpdir, homedir} from 'node:os'
 import {dirname, join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {deflateSync, crc32} from 'node:zlib'
+import {pick, row, report} from './scenarios.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '..', '..')
 const argv = process.argv.slice(2)
-const opt = {ext: join(root, 'build', 'chrome'), windows: 5, tabs: 44, saved: 10, savedTabs: 20, runs: 3, layout: 'list', json: null, budget: null, headed: false, only: null, settle: 1500, width: 800, height: 600}
-const usage = () => { console.error('usage: node tools/refresh-check/check.mjs [--ext <dir>] [--windows N] [--tabs N] [--saved N] [--saved-tabs N] [--layout list|blocks] [--runs N] [--settle ms] [--only <scenario>,...] [--json <file>] [--budget <file>] [--headed]'); process.exit(2) }
+const opt = {ext: join(root, 'build', 'chrome'), windows: 5, tabs: 44, saved: 10, savedTabs: 20, runs: 3, layout: 'list', json: null, budget: null, headed: false, only: null, page: 'popup', settle: 1500, width: 800, height: 600}
+const usage = () => { console.error('usage: node tools/refresh-check/check.mjs [--ext <dir>] [--windows N] [--tabs N] [--saved N] [--saved-tabs N] [--layout list|blocks] [--runs N] [--settle ms] [--only <scenario>,...] [--page popup|tab] [--json <file>] [--budget <file>] [--headed]'); process.exit(2) }
 for (let i = 0; i < argv.length; i++) {
 	const a = argv[i], v = () => argv[++i] ?? usage()
 	if (a === '--ext') opt.ext = resolve(v())
@@ -49,10 +52,11 @@ for (let i = 0; i < argv.length; i++) {
 	else if (a === '--json') opt.json = v()
 	else if (a === '--budget') opt.budget = v()
 	else if (a === '--headed') opt.headed = true
+	else if (a === '--page') opt.page = v()
 	else usage()
 }
 const LAYOUTS = {blocks: 'blocks', list: 'vertical'}
-if (!LAYOUTS[opt.layout] || !(opt.runs >= 1) || !(opt.windows >= 1) || !(opt.tabs >= 3)) usage()
+if (!LAYOUTS[opt.layout] || !['popup', 'tab'].includes(opt.page) || !(opt.runs >= 1) || !(opt.windows >= 2) || !(opt.tabs >= 25)) usage()
 if (!existsSync(join(opt.ext, 'manifest.json'))) { console.error('no ' + opt.ext + ': run `node build.mjs` first'); process.exit(2) }
 
 function chromePath() {
@@ -94,9 +98,7 @@ await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 const origin = 'http://127.0.0.1:' + server.address().port
 const page = (name) => origin + '/p/' + encodeURIComponent(name)
 
-const median = (a) => { const s = a.filter((x) => typeof x === 'number' && isFinite(x)).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-const f = (v) => (typeof v !== 'number' || !isFinite(v) ? '-' : Number.isInteger(v) ? String(v) : v.toFixed(v < 10 ? 2 : 1))
 const puppeteer = (await import('puppeteer-core')).default
 
 // a copy of the build with the probe as the first script of popup.html
@@ -108,95 +110,6 @@ function instrumented(dir) {
 	if (!/<head>/i.test(html)) throw new Error(dir + '/popup.html: no <head>')
 	writeFileSync(join(out, 'popup.html'), html.replace(/<head>/i, '<head><script src="refresh-probe.js"></script>'))
 	return out
-}
-
-// ------------------------------------------------------------------ scenarios
-// What happens in the browser while the popup is open. `act` makes it happen
-// (c: the tabs and helpers below), `undo` puts things back afterwards (not
-// measured), `expect` is the event that has to reach the popup: without it the
-// scenario measured nothing. `optional`: a browser may not report it (sound
-// without an audio device). All of it happens in a background window: the
-// popup closes when another window takes the focus.
-//   c.A  the active tab of the first window (awake)
-//   c.B  its second tab (awake, not active)
-const SCENARIOS = [
-	{name: 'idle', what: 'nothing happens', act: async () => {}},
-	{name: 'title', what: 'a tab changes its title', expect: /tabs\.onUpdated .*title/,
-		act: (c) => c.pageA.evaluate((n) => { document.title = 'Renamed ' + n }, c.n)},
-	{name: 'favicon', what: 'a tab changes its icon', expect: /tabs\.onUpdated .*favIconUrl/,
-		act: (c) => c.pageA.evaluate((n) => { document.querySelector('link[rel=icon]').href = '/favicon2.png?' + n }, c.n),
-		undo: (c) => c.pageA.evaluate(() => { document.querySelector('link[rel=icon]').href = '/favicon.png' })},
-	{name: 'soundStart', what: 'a tab starts playing sound', expect: /tabs\.onUpdated .*audible/, optional: true,
-		act: (c) => c.pageA.evaluate(() => {
-			const ctx = new AudioContext(), osc = ctx.createOscillator(), gain = ctx.createGain()
-			gain.gain.value = 0.05
-			osc.connect(gain).connect(ctx.destination)
-			osc.start()
-			window.__sound = ctx
-		})},
-	// the browser keeps the speaker icon for a moment after the sound ends
-	{name: 'soundStop', what: 'the sound ends', expect: /tabs\.onUpdated .*audible/, optional: true, settle: 4000,
-		act: (c) => c.pageA.evaluate(() => window.__sound && window.__sound.close())},
-	{name: 'mute', what: 'a tab is muted', expect: /tabs\.onUpdated .*mutedInfo/,
-		act: (c) => c.api((id) => chrome.tabs.update(id, {muted: true}), c.A),
-		undo: (c) => c.api((id) => chrome.tabs.update(id, {muted: false}), c.A)},
-	{name: 'load', what: 'a tab loads another page', expect: /tabs\.onUpdated .*status/,
-		act: (c) => c.api((id, url) => chrome.tabs.update(id, {url}), c.A, page('Loaded ' + c.n))},
-	{name: 'pin', what: 'a tab is pinned', expect: /tabs\.onUpdated .*pinned/,
-		act: (c) => c.api((id) => chrome.tabs.update(id, {pinned: true}), c.B),
-		undo: (c) => c.api(async (id) => { await chrome.tabs.update(id, {pinned: false}); await chrome.tabs.move(id, {index: 1}) }, c.B)},
-	{name: 'activate', what: 'another tab becomes the active one of its window', expect: /tabs\.onActivated/,
-		act: (c) => c.api((id) => chrome.tabs.update(id, {active: true}), c.B),
-		undo: (c) => c.api((id) => chrome.tabs.update(id, {active: true}), c.A)},
-	{name: 'move', what: 'a tab moves to the end of its window', expect: /tabs\.onMoved/,
-		act: (c) => c.api((id) => chrome.tabs.move(id, {index: -1}), c.B),
-		undo: (c) => c.api((id) => chrome.tabs.move(id, {index: 1}), c.B)},
-	{name: 'sleep', what: 'a tab goes to sleep (is discarded)', expect: /discarded|tabs\.onReplaced/,
-		act: async (c) => { c.B = await c.api(async (id) => (await chrome.tabs.discard(id)).id, c.B) },
-		undo: (c) => c.api((id) => chrome.tabs.reload(id), c.B)},
-	{name: 'open', what: 'a tab opens in the background', expect: /tabs\.onCreated/,
-		act: async (c) => { c.made = await c.api(async (windowId, url) => (await chrome.tabs.create({windowId, url, active: false})).id, c.win, page('New ' + c.n)) }},
-	{name: 'close', what: 'a tab closes', expect: /tabs\.onRemoved/, needs: 'open',
-		act: (c) => c.api((id) => chrome.tabs.remove(id), c.made)},
-	{name: 'openWindow', what: 'a window with 10 tabs opens', expect: /windows\.onCreated/,
-		act: async (c) => { c.madeWin = await c.api(async (urls) => (await chrome.windows.create({url: urls, focused: false, width: 900, height: 700})).id, Array.from({length: 10}, (_, i) => page('Window ' + c.n + '.' + (i + 1)))) }},
-	{name: 'closeWindow', what: 'a window with 10 tabs closes', expect: /windows\.onRemoved/, needs: 'openWindow',
-		act: (c) => c.api((id) => chrome.windows.remove(id), c.madeWin)},
-]
-const wanted = SCENARIOS.filter((s) => !opt.only || opt.only.includes(s.name) || SCENARIOS.some((x) => opt.only.includes(x.name) && x.needs === s.name))
-if (opt.only) for (const name of opt.only) if (!SCENARIOS.some((s) => s.name === name)) { console.error('no scenario ' + name + ': ' + SCENARIOS.map((s) => s.name).join(', ')); process.exit(2) }
-
-// ------------------------------------------------------------------ one row
-// the numbers of one scenario run, from the probe and the browser's counters
-function row(p, m0, m1) {
-	const other = Object.entries(p.renders).filter(([k]) => k.startsWith('other:'))
-	const events = {}
-	for (const [, name, detail] of p.events) { const k = detail ? name + ' ' + detail : name; events[k] = (events[k] || 0) + 1 }
-	const tileRenders = p.renders.tile || 0
-	return {
-		events,
-		tabEvents: p.events.filter(([, name]) => name.startsWith('tabs.') || name.startsWith('windows.')).length,
-		refreshes: p.calls['windows.getAll'] || 0,
-		commits: p.commits,
-		tileRenders,
-		// how many times over the open tabs' tiles were rendered: 1 = every tile once
-		tilePasses: p.openTiles ? Math.ceil(100 * tileRenders / p.openTiles) / 100 : 0,
-		cardRenders: p.renders.windowCard || 0,
-		savedTileRenders: p.renders.savedTile || 0,
-		savedCardRenders: p.renders.savedCard || 0,
-		otherRenders: other.reduce((s, [, n]) => s + n, 0),
-		tilesChanged: p.tilesChanged,
-		domChanges: p.domChanges,
-		layouts: m1.LayoutCount - m0.LayoutCount,
-		restyles: m1.RecalcStyleCount - m0.RecalcStyleCount,
-		mainMs: (m1.TaskDuration - m0.TaskDuration) * 1000,
-		scriptMs: (m1.ScriptDuration - m0.ScriptDuration) * 1000,
-		layoutMs: (m1.LayoutDuration - m0.LayoutDuration) * 1000,
-		restyleMs: (m1.RecalcStyleDuration - m0.RecalcStyleDuration) * 1000,
-		longTasks: p.longtasks.length,
-		openTiles: p.openTiles, tiles: p.tiles,
-		calls: p.calls, renders: p.renders, mounts: p.mounts,
-	}
 }
 
 // ------------------------------------------------------------------ the run
@@ -211,6 +124,8 @@ async function measure() {
 		pipe: true,
 		defaultViewport: null,
 		protocolTimeout: 300000,
+		// a muted browser reports no sound (the sound scenarios play at a volume nobody hears)
+		ignoreDefaultArgs: ['--mute-audio'],
 		args: ['--window-size=1400,1000', '--force-color-profile=srgb', '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required'],
 	})
 	const runs = Object.fromEntries(wanted.map((s) => [s.name, []]))
@@ -260,13 +175,27 @@ async function measure() {
 		console.log(counts[0] + ' windows (one is the control page), ' + counts[1] + ' tabs (' + counts[2] + ' asleep), ' + opt.saved + ' saved windows with ' + opt.saved * opt.savedTabs + ' saved tabs, layout ' + LAYOUTS[opt.layout] + ', popup ' + opt.width + 'x' + opt.height)
 		const targetA = browser.targets().find((t) => t.type() === 'page' && t.url() === first[0].url)
 		if (!targetA) throw new Error('fixture: no page for ' + first[0].url)
-		const c = {api, win: ids[0], A: first[0].id, B: first[1].id, pageA: await targetA.page(), n: 0, made: null, madeWin: null}
+		const c = {api, win: ids[0], win2: ids[1], own: null, A: first[0].id, B: first[1].id, pageA: await targetA.page(), n: 0, made: null, madeWin: null, dragSteps: 0, url: page, background: {focused: false},
+			// the tab at `index` of the first window
+			tabAt: (index) => api(async (windowId, index) => (await chrome.tabs.query({windowId, index}))[0].id, ids[0], index),
+			drag: (from, to, o) => drag(popup, from, to, o)}
 		await sleep(2000)
 
 		// the toolbar button's real popup; opened again should it have closed
 		let popup = null, metrics = null
 		const alive = () => popup && !popup.isClosed()
 		async function open() {
+			if (opt.page === 'tab') {
+				// the same page in a tab of its own, in its own window
+				const url = 'chrome-extension://' + extId + '/popup.html'
+				const opened = browser.waitForTarget((t) => t.url() === url, {timeout: 20000})
+				c.own = await api(async (url) => (await chrome.windows.create({url, focused: true, width: 900, height: 800})).id, url)
+				popup = await (await opened).asPage()
+				metrics = () => popup.metrics()
+				await sleep(3000)
+				if (!(await popup.evaluate(() => !!window.__refreshProbe))) throw new Error('no probe in the page (popup.html not instrumented?)')
+				return
+			}
 			const opened = browser.waitForTarget((t) => t.url().includes('/popup.html?popup'), {timeout: 20000})
 			await ctl.bringToFront()
 			for (let i = 0; ; i++) {
@@ -286,18 +215,77 @@ async function measure() {
 			if (!(await popup.evaluate(() => !!window.__refreshProbe))) throw new Error('no probe in the popup (popup.html not instrumented?)')
 		}
 
+		// A real drag in the page, from one selector to another (tools/drag-check
+		// has the long form): the mouse goes down and moves on the source, Chrome
+		// starts the html5 drag, Input.setInterceptDrags hands it back here and
+		// Input.dispatchDragEvent delivers a dragover every 24 px on the way.
+		// o.cancel: let go outside the page, nothing dropped. Returns the dragovers.
+		async function drag(p, from, to, o) {
+			const cdp = await p.createCDPSession()
+			const point = async (selector) => {
+				const at = await p.evaluate((sel) => {
+					const el = document.querySelector(sel)
+					if (!el) return null
+					el.scrollIntoView({block: 'nearest', inline: 'nearest'})
+					const r = el.getBoundingClientRect()
+					return {x: r.left + r.width * 0.3, y: r.top + r.height * 0.5}
+				}, selector)
+				if (!at) throw new Error('not on the page: ' + selector)
+				return at
+			}
+			let steps = 0
+			try {
+				await cdp.send('Input.setInterceptDrags', {enabled: true})
+				const src = await point(from)
+				const intercepted = new Promise((ok, fail) => {
+					const timer = setTimeout(() => fail(new Error('no drag started at ' + from)), 3000)
+					cdp.once('Input.dragIntercepted', (e) => { clearTimeout(timer); ok(e.data) })
+				})
+				const mouse = (type, at, extra = {}) => cdp.send('Input.dispatchMouseEvent', {type, x: at.x, y: at.y, button: 'left', ...extra})
+				await mouse('mouseMoved', src, {button: 'none'})
+				await mouse('mousePressed', src, {buttons: 1, clickCount: 1})
+				for (let i = 1; i <= 5; i++) await mouse('mouseMoved', {x: src.x + i * 3, y: src.y + i * 3}, {buttons: 1})
+				const data = await intercepted
+				const dst = await point(to)
+				const dragEvent = (type, at) => cdp.send('Input.dispatchDragEvent', {type, x: at.x, y: at.y, data})
+				const from0 = {x: src.x + 15, y: src.y + 15}
+				await dragEvent('dragEnter', from0)
+				const n = Math.max(1, Math.round(Math.hypot(dst.x - from0.x, dst.y - from0.y) / 24))
+				for (let i = 1; i <= n; i++) {
+					await dragEvent('dragOver', {x: from0.x + (dst.x - from0.x) * i / n, y: from0.y + (dst.y - from0.y) * i / n})
+					await sleep(8)
+				}
+				for (let i = 0; i < 3; i++) { await dragEvent('dragOver', dst); await sleep(30) }
+				steps = n + 3
+				if (o.cancel) {
+					const out = {x: -40, y: dst.y}
+					await dragEvent('dragOver', out)
+					await sleep(30)
+					await dragEvent('dragCancel', out)
+				} else await dragEvent('drop', dst)
+				await mouse('mouseReleased', dst, {buttons: 0, clickCount: 1})
+			} finally {
+				await cdp.send('Input.setInterceptDrags', {enabled: false}).catch(() => {})
+				await cdp.detach().catch(() => {})
+			}
+			return steps
+		}
+
 		for (let run = 0; run < opt.runs; run++) {
 			for (const s of wanted) {
 				c.n++
 				if (!alive()) await open()
 				await popup.evaluate(() => window.__refreshProbe.mark())
 				const m0 = await metrics()
+				c.dragSteps = 0
 				await s.act(c)
+				if (s.done) await s.done(c)
 				await sleep(s.settle || opt.settle)
 				if (!alive()) { notes.push(s.name + ': the popup closed (run ' + run + ')'); runs[s.name].push(null); continue }
 				const m1 = await metrics()
 				const r = row(await popup.evaluate(() => window.__refreshProbe.take()), m0, m1)
 				r.seen = !s.expect || Object.keys(r.events).some((k) => s.expect.test(k))
+				if (s.drag) r.dragSteps = c.dragSteps
 				runs[s.name].push(r)
 				if (s.undo) { await s.undo(c); await sleep(opt.settle) }
 			}
@@ -312,53 +300,12 @@ async function measure() {
 }
 
 // ------------------------------------------------------------------ main
-const COLS = [
-	['tabEvents', 'events'], ['refreshes', 'refreshes'], ['commits', 'commits'], ['tileRenders', 'tiles drawn'], ['tilePasses', 'passes'], ['cardRenders', 'cards'],
-	['savedTileRenders', 'saved tiles'], ['otherRenders', 'other'], ['tilesChanged', 'tiles changed'], ['domChanges', 'dom changes'],
-	['layouts', 'layouts'], ['restyles', 'restyles'], ['mainMs', 'main ms'], ['scriptMs', 'script ms'],
-]
+let wanted
+try { wanted = pick(opt.only, (s) => opt.page === 'tab' || !s.tabOnly) } catch (e) { console.error(e.message); process.exit(2) }
 const started = Date.now()
-let failed = false
 try {
 	const {runs, notes} = await measure()
-	const results = wanted.map((s) => {
-		const good = runs[s.name].filter(Boolean)
-		const seen = good.filter((r) => r.seen)
-		const use = seen.length ? seen : good
-		return {name: s.name, what: s.what, optional: !!s.optional, seen: seen.length, runs: runs[s.name],
-			median: Object.fromEntries(COLS.map(([k]) => [k, median(use.map((r) => r[k]))])),
-			events: use.length ? use[use.length - 1].events : {}, last: use[use.length - 1] || null}
-	})
-	const size = results.find((r) => r.last)?.last
-	console.log('\nmedian of ' + opt.runs + ' runs' + (size ? '; the popup shows ' + size.openTiles + ' open tabs and ' + (size.tiles - size.openTiles) + ' saved tabs' : ''))
-	const w = [14, ...COLS.map(([, name]) => Math.max(name.length, 6) + 2)]
-	console.log('scenario'.padEnd(w[0]) + COLS.map(([, name], i) => name.padStart(w[i + 1])).join(''))
-	for (const r of results) console.log(r.name.padEnd(w[0]) + COLS.map(([k], i) => (r.last ? f(r.median[k]) : 'n/a').padStart(w[i + 1])).join(''))
-	console.log('\nevents that reached the popup, last run:')
-	for (const r of results) console.log('  ' + r.name.padEnd(12) + (Object.entries(r.events).map(([k, n]) => k + (n > 1 ? ' x' + n : '')).join(', ') || '(none)'))
-	for (const n of notes) console.log('note: ' + n)
-
-	const failures = []
-	for (const r of results) {
-		if (r.seen) continue
-		if (r.optional) console.log('note: ' + r.name + ': the browser did not report it here, not checked')
-		else failures.push(r.name + ': ' + (r.last ? 'the event did not reach the popup' : 'the popup closed in every run'))
-	}
-	if (opt.budget) {
-		const budget = JSON.parse(readFileSync(opt.budget, 'utf8'))
-		for (const r of results) {
-			if (!r.seen) continue
-			for (const [k, max] of Object.entries((budget.max || {})[r.name] || {})) {
-				const v = r.median[k]
-				if (!(v <= max)) failures.push(r.name + ': ' + k + ' ' + f(v) + ' > ' + max)
-			}
-		}
-	}
-	if (failures.length) {
-		failed = true
-		console.log('\nFAIL' + (opt.budget ? ' against ' + opt.budget : ''))
-		for (const x of failures) console.log('  ' + x)
-	} else if (opt.budget) console.log('\nwithin ' + opt.budget)
+	const {results, failed} = report(wanted, runs, notes, opt)
 	if (opt.json) writeFileSync(opt.json, JSON.stringify({opt, results}, null, 1))
 	console.log((failed ? 'FAIL' : 'ok') + ' (' + Math.round((Date.now() - started) / 1000) + ' s)')
 	if (failed) process.exitCode = 1

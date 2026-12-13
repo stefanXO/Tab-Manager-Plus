@@ -1,30 +1,45 @@
 {
-	"about": "Caps for `npm run refresh:check` (tools/refresh-check/README.md): what one thing happening in the browser makes the open popup do, median of 3 runs, default fixture (5 windows x 44 tabs, 10 saved windows of 20 tabs, List view). Counts, not times. refreshes: reads of all windows (windows.getAll). commits: React render passes. tilePasses: tab tiles rendered, divided by the open tabs in the popup (2 = every tile twice). They describe the popup as it is on 2026-12-13, which redraws everything on every event; the caps keep it from getting worse and come down when that is fixed. The values measured are in `measured`.",
+	"about": "Caps for `npm run refresh:check` (tools/refresh-check/README.md): what one thing happening in the browser makes the open popup do, median of 3 runs in the toolbar popup, default fixture (5 windows x 44 tabs, 10 saved windows of 20 tabs, List view). Counts, not times. refreshes: reads of all windows (windows.getAll). commits: React render passes. tilePasses: tab tiles rendered, divided by the open tabs in the popup (2 = every tile twice). They describe the popup as it is on 2026-12-13, which redraws everything on every event; the caps keep it from getting worse and come down when that is fixed. The values measured are in `measured`.",
 	"max": {
 		"idle": { "refreshes": 0, "commits": 0, "tilePasses": 0 },
 		"title": { "refreshes": 1, "commits": 3, "tilePasses": 2 },
+		"titleTicks": { "refreshes": 3, "commits": 8, "tilePasses": 6 },
 		"favicon": { "refreshes": 1, "commits": 3, "tilePasses": 2 },
 		"soundStart": { "refreshes": 1, "commits": 3, "tilePasses": 2 },
+		"soundPlays": { "refreshes": 0, "commits": 2, "tilePasses": 0 },
 		"soundStop": { "refreshes": 1, "commits": 3, "tilePasses": 2 },
 		"mute": { "refreshes": 1, "commits": 3, "tilePasses": 2 },
-		"activate": { "refreshes": 1, "commits": 3, "tilePasses": 2 },
 		"load": { "refreshes": 2, "commits": 6, "tilePasses": 4.5 },
 		"pin": { "refreshes": 2, "commits": 6, "tilePasses": 4.5 },
+		"activate": { "refreshes": 1, "commits": 3, "tilePasses": 2 },
 		"move": { "refreshes": 2, "commits": 6, "tilePasses": 4.5 },
 		"sleep": { "refreshes": 2, "commits": 6, "tilePasses": 4.5 },
-		"close": { "refreshes": 2, "commits": 6, "tilePasses": 4.5 },
 		"open": { "refreshes": 3, "commits": 10, "tilePasses": 6.7 },
+		"close": { "refreshes": 2, "commits": 6, "tilePasses": 4.5 },
 		"openWindow": { "refreshes": 20, "commits": 30, "tilePasses": 25 },
-		"closeWindow": { "refreshes": 6, "commits": 12, "tilePasses": 9 }
+		"closeWindow": { "refreshes": 6, "commits": 12, "tilePasses": 9 },
+		"wakeMany": { "refreshes": 6, "commits": 14, "tilePasses": 13 },
+		"sleepMany": { "refreshes": 6, "commits": 14, "tilePasses": 13 },
+		"dragOver": { "refreshes": 0, "commits": 45, "tilePasses": 8 },
+		"dragDrop": { "refreshes": 3, "commits": 45, "tilePasses": 11 },
+		"focus": { "refreshes": 2, "commits": 8, "tilePasses": 4.5 }
 	},
 	"measured": {
 		"idle": "0 refreshes, 0 commits",
 		"title, favicon, soundStart, soundStop, mute, activate": "1 event, 1 refresh, 2 commits, every tile twice (tilePasses 2)",
 		"load": "4 events (status+url, title, status, favIconUrl), 1 refresh (the updates are collected for 250 ms), 3 commits, tilePasses 2.2",
-		"pin, move, close": "1 or 2 events, 1 refresh, 3 commits, tilePasses 2.2",
+		"pin, move, close": "1 or 2 events, 1 refresh, 3 to 5 commits, tilePasses 2.2",
 		"sleep": "5 events, 1 refresh, 4 commits, tilePasses 2.21",
-		"open": "5 events, 2 refreshes (one for the new tab at once, one for its updates), 7 commits, tilePasses 4.41",
-		"openWindow": "62 events, 10 to 13 refreshes, 15 to 19 commits, tilePasses 12.8 to 16.6 (how the events fall into the 250 ms waits differs from run to run)",
-		"closeWindow": "11 events, 3 or 4 refreshes, 6 or 7 commits, tilePasses 5.1 to 6.1"
+		"open": "5 events, 2 refreshes (one for the new tab at once, one for its updates), 6 or 7 commits, tilePasses 4.2 to 4.4",
+		"openWindow": "62 events, 6 to 13 refreshes, 12 to 20 commits, tilePasses 9 to 17.6 (how the events fall into the 250 ms waits differs from run to run)",
+		"closeWindow": "11 events, 2 to 4 refreshes, 3 to 8 commits, tilePasses 3 to 7.1",
+		"titleTicks": "20 events, 1 refresh, and that one 2.3 s after the first change: the 250 ms wait starts again with every event",
+		"soundPlays": "nothing (0 to 1 commits)",
+		"wakeMany": "80 events, 1 refresh, 2 or 3 commits, tilePasses 2 to 2.2 (local pages all load within one wait)",
+		"sleepMany": "100 events, 1 refresh, 4 commits, tilePasses 2.29",
+		"dragOver": "no events, no refresh; 21 to 31 commits and tilePasses 3.6 to 5.2 in List view, 10 commits and 1.8 in Blocks",
+		"dragDrop": "1 event, 2 refreshes, 25 to 28 commits, tilePasses 7.6 (Blocks: 16 commits, 5.2)",
+		"focus": "--page tab only: 1 event, 1 refresh, 4 commits, tilePasses 2 (Firefox: 2 events, 2 refreshes)",
+		"where": "2026-12-13: Chrome 158 and Edge 159 on a MacBook Pro M4 Max, Chrome 159 on a 2019 Intel MacBook Pro, Chrome for Testing 154 on the CI runner; popup and own tab, List and Blocks, 222 and 1002 open tabs. The counts of the single-event scenarios were the same everywhere."
 	}
 }
