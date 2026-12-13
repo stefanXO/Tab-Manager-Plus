@@ -160,7 +160,29 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private readonly flushPending = () => this.pending.flush(true);
 	private readonly flushPendingHidden = () => { if (flushOnHide(document.visibilityState, window.inPopup)) this.pending.flush(true); };
 
-	private readonly runUpdate = () => this.setState({ dirty: true });
+	// A tab or window event, or a card asking for it: the windows are read
+	// again and the list renders once, when they are in. Not through `dirty`:
+	// setting it rendered the whole list first, still with the old tabs, and
+	// then again with the new ones. An event that comes while a read is under
+	// way asks for one more read after it (its change may have missed the one
+	// under way); any number of them share that one.
+	private refreshing = false;
+	private refreshAgain = false;
+	private readonly runUpdate = () => {
+		if (this.unmounted) return;
+		if (this.refreshing) {
+			this.refreshAgain = true;
+			return;
+		}
+		this.refreshing = true;
+		this.update().catch((e) => console.error(e)).finally(() => {
+			this.refreshing = false;
+			if (this.refreshAgain) {
+				this.refreshAgain = false;
+				this.runUpdate();
+			}
+		});
+	};
 	// the open tabs the search (or a highlight) selected, as opposed to the
 	// ones selected by hand, which a new search leaves selected (../searchPicks.ts)
 	private readonly searchPicks = new SearchPicks();
@@ -373,7 +395,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			showError: (text) => { this.board.error(text); },
 			showInfo: (text, ms) => { this.board.info(text, ms); },
 			closeNotices: () => this.closeNotices(),
-			reload: () => this.setState({ dirty: true }),
+			reload: () => this.runUpdate(),
 			rerender: () => this.forceUpdate()
 		};
 	}

@@ -101,6 +101,8 @@ has the class `tab`, a window card one with `window`.
 
 ## What it shows (2026-12-13)
 
+First what it showed before anything was changed, then (at the end) what the first fix did.
+
 MacBook Pro M4 Max, headless Chrome 158, the toolbar popup with 222 open tabs and 200 saved tabs,
 List view, median of 3 runs:
 
@@ -140,11 +142,10 @@ List view, median of 3 runs:
   refresh at once: a window opening with 10 tabs costs 6 to 13 refreshes.
 - A tab that starts or stops playing sound is one event and one full refresh, like a title change.
   For a few seconds after the start the page keeps recalculating styles (about 75 times in the
-  first 1.5 s: 99 ms of main thread here, 634 ms on the Intel MacBook with 1002 tabs). In Chrome
-  158 on the Mac it then comes to rest (over 6 s of playing, 10 recalculations and 12 ms); in
-  Chrome for Testing 154 on the CI runner it does not (90 recalculations in 1.5 s, five seconds
-  after the start). Why the two differ is open. The numbers above were taken with 1.5 s per
-  scenario, so `soundPlays` there still shows the start; the scenario now waits 5 s.
+  first 1.5 s: 99 ms of main thread here, 634 ms on the Intel MacBook with 1002 tabs). Whether
+  that stops differs from run to run: one run on the Mac had 10 recalculations in 6 s of playing,
+  later ones there and the CI runner about 75 to 90 per 1.5 s for as long as it played. Not
+  understood yet. `soundStart` waits 5 s so that `soundPlays` is not the start itself.
 - A browser in use (`busy`: two titles ticking, two tabs playing) refreshes the list twice a
   second: in 10 s, 20 refreshes and 8880 tile renders for 4 tiles that changed, 0.84 s of main
   thread.
@@ -173,3 +174,21 @@ Headless, it reported neither sound nor an icon change (the pages of its harness
 With 1002 tabs "tiles changed" reads 26 to 400 where one tile was touched. Likely the "active 3
 minutes ago" bars of other tiles moving on with the clock at the next render (opening 1000 tabs
 takes minutes); not confirmed.
+
+### One render per refresh (2026-12-13)
+
+A tab or window event no longer marks the list as out of date first (which rendered all of it,
+still with the old tabs): it reads the windows and renders once. Events that come while the
+windows are being read share one more read. Same Mac, same fixture, median of 3 runs:
+
+| scenario | refreshes | commits | tiles drawn | script ms |
+|---|---|---|---|---|
+| title | 1 | 2 to 1 | 444 to 222 | 33 to 16 |
+| load | 1 | 3 to 2 | 488 to 266 | 33 to 18 |
+| open | 2 | 6 to 5 | 937 to 537 | 52 to 30 |
+| openWindow | 10 to 4 | 15 to 6 | 2956 to 948 | 125 to 40 |
+| wakeMany | 1 | 2 to 1 | 444 to 222 | 29 to 15 |
+| busy (10 s) | 20 | 40 to 20 | 8880 to 4440 | 584 to 224 |
+| dragOver | 0 | 22 to 21 | 799 | 32 to 28 |
+
+A refresh still renders every tile, changed or not, and a drag's renders are untouched.
