@@ -14,6 +14,13 @@ export const ICON_CLASSES : Partial<Record<ActionIconName, string>> = {
 	"view-horizontal": "horizontal-view", "view-vertical": "vertical-view",
 };
 
+// The buttons of a tab group's header (views/TabGroupHeader.tsx), per class:
+// classes of their own, so a window's .icon.colors or .icon.add is never
+// one of these. Color and add are the window's drawings.
+export const GROUP_CLASSES : Record<string, ActionIconName> = {
+	"group-recolor": "colors", "group-rename": "rename", "group-add": "add", "group-ungroup": "ungroup",
+};
+
 // The recent button's icon per level (data-level 0..3); a level the family
 // does not draw shows its plain clock.
 const RECENT_LEVELS : IconName[] = ["recent", "recent-1", "recent-2", "recent-3"];
@@ -44,6 +51,7 @@ const url = (svg : string) => 'url("data:image/svg+xml,' + encodeURIComponent(sv
 // colours, so one rule serves both themes. Also the recent button's
 // levels (.icon.recent[data-level]; TabManager draws no clock itself, so it
 // is empty without this sheet), the filter button's on state (.icon.filter.enabled),
+// the tab group header's buttons (GROUP_CLASSES),
 // the header's theme button per setting (.icon.theme[data-choice]), the stats
 // card's line icons and the favicon fallback for tabs without one.
 export function familyCss(f : IconFamily) : string {
@@ -68,6 +76,10 @@ export function familyCss(f : IconFamily) : string {
 	for (const [choice, name] of THEME_CHOICES) {
 		const def = f.icons[name] ?? f.icons.theme;
 		if (def) rule('.icon.theme[data-choice="' + choice + '"]', image(def));
+	}
+	for (const [cls, name] of Object.entries(GROUP_CLASSES)) {
+		const def = f.icons[name];
+		if (def) rule(".icon." + cls, image(def));
 	}
 	for (const [cls, name] of Object.entries(STATS_CLASSES)) {
 		const def = f.icons[name];

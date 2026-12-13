@@ -1,7 +1,7 @@
 import {getLocalStorage, setLocalStorage, getLocalStorageMap} from "@helpers/storage";
 import {LiveStorage, LiveMark, idMap, idList} from "../liveStorage";
 import {LIVE_KEYS, LiveKey} from "../boot";
-import {TabGroup, loadGroups, groupEvents, groupsAvailable, GROUPS_PERMISSION, readCollapsed, writeCollapsed} from "@helpers/tabGroups";
+import {TabGroup, loadGroups, groupEvents, groupsAvailable, GROUPS_PERMISSION, readCollapsed, writeCollapsed, foldedAway} from "@helpers/tabGroups";
 import {readSettings, writeBootCache, SETTING_DEFAULTS, Settings, Layout, LAYOUT, saveSetting} from "@helpers/settings";
 import {sortWindows} from "@helpers/windows";
 import {pickWindowOrder, boundsSignature, BOUNDS_POLL_MS, WindowOrder, WINDOW_ORDER_LABELS, WINDOW_ORDER_DIRECTIONS} from "@helpers/windowOrder";
@@ -2715,10 +2715,14 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		}
 	}
 	// The arrows skip the tabs that do not match (faded or hidden), as always,
-	// but not a selected one: it is on screen (../selectedShown.ts) and the
-	// arrows go on from it.
+	// and the tabs of a group folded in the list, but not a selected one: it
+	// is on screen (../selectedShown.ts) and the arrows go on from it.
 	private offArrowPath(id : number) : boolean {
-		return isHiddenTab(id, this.state.hiddenTabs, true, this.state.selection);
+		return isHiddenTab(id, this.state.hiddenTabs, true, this.state.selection) || this.foldedAway(id);
+	}
+	// a tab of a group folded in the list, not selected: not on screen
+	private foldedAway(id : number) : boolean {
+		return this.state.collapsedGroups.size > 0 && foldedAway(this.state.tabsbyid.get(id), this.state.tabGroups, this.state.collapsedGroups, this.state.selection);
 	}
 	// the tabs the arrows visit, window by window in screen order (a window the
 	// search hides as a whole is not on screen)
@@ -2872,8 +2876,12 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// The tabs of `tabs` (one window's, or one saved window's) that are on
 	// screen: with "Hide non-matching tabs" on, not the ones it hides.
 	private tabsOnScreen(tabs : browser.Tabs.Tab[]) : browser.Tabs.Tab[] {
-		if (!this.state.filterTabs || tabs.length === 0) return tabs;
-		const raw = isSavedTabKey(tabs[0].id) ? this.savedSearch(this.visibleSessions()).hidden : this.state.hiddenTabs;
+		if (tabs.length === 0) return tabs;
+		const saved = isSavedTabKey(tabs[0].id);
+		// open tabs of a group folded in the list are not on screen either
+		if (!saved && this.state.collapsedGroups.size > 0) tabs = tabs.filter((tab) => !this.foldedAway(tab.id));
+		if (!this.state.filterTabs) return tabs;
+		const raw = saved ? this.savedSearch(this.visibleSessions()).hidden : this.state.hiddenTabs;
 		return tabs.filter((tab) => !isHiddenTab(tab.id, raw, true, this.state.selection));
 	}
 	selectTo(id : number, tabs : browser.Tabs.Tab[]) {

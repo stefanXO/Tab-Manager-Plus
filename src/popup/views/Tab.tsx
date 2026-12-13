@@ -18,6 +18,7 @@ import {tabDropBefore} from "../tabDropSide";
 import {batchedTimeout} from "../batchedTimer";
 import {privateIcon} from "../privateIcon";
 import {cssUrl} from "../cssUrl";
+import {groupCss, groupLabel} from "@helpers/tabGroups";
 
 export class Tab extends React.Component<ITab, ITabState> {
 	static contextType = ManagerContext;
@@ -128,7 +129,7 @@ export class Tab extends React.Component<ITab, ITabState> {
 				(this.props.keyCursor ? "key-cursor " : "") +
 				(this.props.tab.pinned ? "pinned " : "") +
 				(this.props.tab.highlighted ? "highlighted " : "") +
-				(this.props.hidden ? "hidden " : "") +
+				(this.props.hidden || this.props.groupHidden ? "hidden " : "") +
 				((this.props.tab.mutedInfo && this.props.tab.mutedInfo.muted) ? "muted " : "") +
 				(this.props.tab.audible ? "audible " : "") +
 				(this.props.tab.discarded ? "discarded " : "") +
@@ -142,17 +143,23 @@ export class Tab extends React.Component<ITab, ITabState> {
 				" tab-" +
 				this.props.tab.id +
 				" " +
-				(this.props.layout === LAYOUT.list ? "vertical " : "blocks "),
+				(this.props.layout === LAYOUT.list ? "vertical " : "blocks ") +
+				// in a tab group: its color bar in the list (css/components/tab.css),
+				// dimmed while the browser has the group folded
+				(this.props.group ? "grouped " + (this.props.group.collapsed ? "browser-collapsed " : "") : ""),
 			style: {
 				...(this.props.layout === LAYOUT.list ? {} : this.favIconStyle()),
 				// position in the window, staggers the entrance animation
-				"--i": this.props.tab.index
+				"--i": this.props.tab.index,
+				...(this.props.group ? { "--group-color": groupCss(this.props.group.color) } : {})
 			} as React.CSSProperties,
 			id: this.props.id,
 			onClick: this.click,
 			onMouseDown: this.onMouseDown,
-			// the header shows both lines: no "user:password@", the host in Unicode (../safeUrl.ts)
-			"data-hover": stripUserinfo(this.props.tab.title) + "\n" + shownUrl(this.props.tab.url || this.props.tab.pendingUrl),
+			// the header shows both lines: no "user:password@", the host in Unicode (../safeUrl.ts);
+			// a tab in a group has the group's name on a third line
+			"data-hover": stripUserinfo(this.props.tab.title) + "\n" + shownUrl(this.props.tab.url || this.props.tab.pendingUrl) +
+				(this.props.group ? "\nGroup: " + groupLabel(this.props.group) : ""),
 		};
 
 		if (!!this.props.draggable) {

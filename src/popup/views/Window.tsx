@@ -22,6 +22,8 @@ import {tabDropBefore} from '../tabDropSide';
 import {actionHelp} from '../actionHelp';
 import {ACTION_BUTTON} from '../buttonKeys';
 import {cardClickEventActs} from '../cardClick';
+import {GroupRun, groupRuns, groupCss, foldedAway} from "@helpers/tabGroups";
+import {TabGroupHeader} from "./TabGroupHeader";
 
 export class Window extends React.Component<IWindow, IWindowState> {
 	static contextType = ManagerContext;
@@ -146,7 +148,17 @@ export class Window extends React.Component<IWindow, IWindowState> {
 
 		let hideWindow = true;
 		let titleAdded = false;
-		let tabs = this.props.tabs.map((tab) => {
+		// The browser's tab groups: the runs of tabs in one, once per render. A
+		// run whose tabs the search hides all gets no header. runOf: each tab's
+		// run by its place in the window.
+		const groups = this.props.tabGroups;
+		const folded = this.props.collapsedGroups || new Set<number>();
+		const runs = groups && groups.size > 0
+			? groupRuns(this.props.tabs, groups, (tab) => !isHiddenTab(tab.id, this.props.hiddenTabs, this.props.filterTabs, this.props.selection))
+			: [];
+		const runOf : (GroupRun | undefined)[] = [];
+		for (const run of runs) for (let i = run.start; i < run.end; i++) runOf[i] = run;
+		let tabs = this.props.tabs.map((tab, index) => {
 			// a selected tab is never hidden: it fades like any non-match
 			const show = tabShow(tab.id, this.props.hiddenTabs, this.props.filterTabs, this.props.selection);
 			const isHidden : boolean = show === "hidden";
@@ -158,6 +170,7 @@ export class Window extends React.Component<IWindow, IWindowState> {
 			if (!this.state.tabrefs.has(tab.id)) {
 				this.state.tabrefs.set(tab.id, tabRef);
 			}
+			const run = runOf[index];
 
 			return (
 				<Tab
@@ -171,6 +184,9 @@ export class Window extends React.Component<IWindow, IWindowState> {
 					keyCursor={this.props.keyCursor === tab.id}
 					hidden={isHidden}
 					faded={isFaded}
+					group={run?.group}
+					// in a group folded in this list: not shown, unless selected
+					groupHidden={!!run && foldedAway(tab, groups, folded, this.props.selection)}
 					searchActive={this.props.searchActive}
 					query={this.props.query}
 					draggable={true}
@@ -283,11 +299,30 @@ export class Window extends React.Component<IWindow, IWindowState> {
 			// column (strip view: title | tiles, wrapping | actions); elsewhere the
 			// wrapper is display: contents and changes nothing
 			let tiles = [];
+			// A tab group's run starts with its header. In the tile views the
+			// header and the run's tiles go in a box in the group's color; in
+			// the list the header is a row and each tab has the color bar (Tab).
+			const inBoxes = this.props.layout !== LAYOUT.list;
+			let tabIndex = 0;
+			let run : GroupRun | undefined;
+			let box : { run : GroupRun, header : React.ReactNode, tiles : React.ReactNode[] } | null = null;
+			const closeBox = () => {
+				if (!box) return;
+				const key = this.props.window.id + "_" + box.run.group.id + "_" + box.run.start;
+				tiles.push(
+					<div key={"groupbox_" + key} className="tab-group-box" style={{ "--group-color": groupCss(box.run.group.color) } as React.CSSProperties}>
+						{box.header}
+						<div className="tab-group-tiles">{box.tiles}</div>
+					</div>
+				);
+				box = null;
+			};
 			for (let j = 0; j < tabs.length; j++) {
 				let tab = tabs[j].props.tab;
 				if (!tab) {
 					// not a tile (the newliner and the actions bar): flush the tiles first
 					if (tabs[j].key.startsWith("windowtab_")) continue;
+					closeBox();
 					if (tiles.length) {
 						children.push(<div key={"tabs_" + this.props.window.id} className="tabs">{tiles}</div>);
 						tiles = [];
@@ -295,10 +330,28 @@ export class Window extends React.Component<IWindow, IWindowState> {
 					children.push(tabs[j]);
 					continue;
 				}
+				const at = runOf[tabIndex++];
+				if (at !== run) {
+					closeBox();
+					run = at;
+					if (run) {
+						const header = (
+							<TabGroupHeader
+								key={"groupheader_" + this.props.window.id + "_" + run.group.id + "_" + run.start}
+								group={run.group}
+								count={run.end - run.start}
+								collapsed={folded.has(run.group.id)}
+							/>
+						);
+						if (inBoxes) box = { run, header, tiles: [] };
+						else tiles.push(header);
+					}
+				}
 				let isHidden = !!tab.id && isHiddenTab(tab.id, this.props.hiddenTabs, this.props.filterTabs, this.props.selection);
 				if (isHidden) continue;
-				tiles.push(tabs[j]);
+				(box ? box.tiles : tiles).push(tabs[j]);
 			}
+			closeBox();
 			if (tiles.length) {
 				children.push(<div key={"tabs_" + this.props.window.id} className="tabs">{tiles}</div>);
 			}

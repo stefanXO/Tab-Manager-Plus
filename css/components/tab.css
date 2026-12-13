@@ -371,3 +371,165 @@
 .incognito .tab-pinned, .incognito .tab-highlighted, .incognito .tab-selected, .incognito .tab-audible, .incognito .tab-discarded {
 	color: var(--chip-incognito-text);
 }
+
+/* Tab groups (src/popup/views/TabGroupHeader.tsx, Window.tsx). Above each run
+   of tabs in one of the browser's groups: a header with a dot in the group's
+   colour (it folds the run in this list: a ring while folded), the name, the
+   count and four buttons (their images: icons.css, .icon.group-*). The List
+   view gives each tab of the run a bar in the colour; the tile views put the
+   header and the run's tiles in a box with a border in it. --group-color is
+   set on the header, the box and each grouped tab (groupCss). */
+.tab-group-header {
+	display: flex;
+	align-items: center;
+	gap: 0.35rem;
+	min-width: 0;
+	height: 1.35rem;
+	box-sizing: border-box;
+	padding: 0 0.15rem 0 0.25rem;
+	font-size: 11px;
+	line-height: 1.2;
+	color: var(--text);
+	white-space: nowrap;
+	cursor: default;
+}
+.tab-group-header .group-toggle {
+	flex: none;
+	width: 10px;
+	height: 10px;
+	box-sizing: border-box;
+	border: 2px solid var(--group-color);
+	border-radius: 50%;
+	background-color: var(--group-color);
+	cursor: pointer;
+}
+.tab-group-header.collapsed .group-toggle {
+	background-color: transparent;
+}
+.tab-group-header .group-toggle:hover {
+	box-shadow: 0 0 0 2px var(--chip-border);
+}
+.tab-group-header .group-toggle:focus-visible {
+	outline: 2px solid var(--focus-ring);
+	outline-offset: 1px;
+}
+.tab-group-header .group-name {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-weight: 600;
+}
+.tab-group-header .group-name.unnamed {
+	font-weight: normal;
+	font-style: italic;
+	color: var(--text-muted);
+}
+.tab-group-header .group-count {
+	flex: none;
+	padding: 0 5px;
+	border: 1px solid var(--chip-border);
+	border-radius: 7px;
+	background: var(--chip-bg);
+	color: var(--text-muted);
+	font-size: 10px;
+	line-height: 13px;
+}
+/* folded in the browser: a small chevron after the count; its tabs are dimmed */
+.tab-group-header .group-browser-collapsed {
+	flex: none;
+	width: 5px;
+	height: 5px;
+	margin: 0 2px 0 0;
+	border-right: 1.5px solid var(--text-muted);
+	border-bottom: 1.5px solid var(--text-muted);
+	transform: rotate(-45deg);
+}
+.tab.grouped.browser-collapsed:not(.selected):not(.search-faded) {
+	opacity: 0.55;
+}
+.tab-group-header .group-buttons {
+	flex: none;
+	display: flex;
+	gap: 2px;
+	margin-left: auto;
+	padding-left: 0.25rem;
+}
+/* small squares in the action buttons' look; outranks the tile sizes of
+   .icon (blocks-big, compact) */
+.window .tab-group-header .icon.group-button {
+	float: none;
+	width: 1.1rem;
+	height: 1.1rem;
+	margin: 0;
+	padding: 0;
+	border: 1px solid var(--tile-border);
+	border-radius: 3px;
+	background-color: var(--tile-bg);
+	background-size: 0.75rem 0.75rem;
+}
+.window .tab-group-header .icon.group-button:hover {
+	background-color: var(--action-hover);
+}
+
+/* List: the header is a row, its dot over the favicons and its name over the
+   titles; each tab of the run has the bar in the card's margin, left of the
+   row's own state edge, so the two never cover each other. Top -1px covers
+   the hairline between two rows. */
+.window.vertical .tab-group-header {
+	gap: 0.5rem;
+	height: 1.5rem;
+	margin-top: 2px;
+	padding: 0 0.15rem 0 calc(3px + 0.4rem);
+}
+.window.vertical .tab-group-header .group-toggle {
+	margin: 0 calc((1.1rem - 10px) / 2);
+}
+.window.vertical .tab-group-header .group-name {
+	font-size: 12px;
+}
+.window.vertical .icon.tab.full.grouped::before {
+	content: "";
+	position: absolute;
+	top: -1px;
+	bottom: 0;
+	left: -8px;
+	right: auto;
+	z-index: 0;
+	width: 3px;
+	height: auto;
+	border-radius: 0;
+	background: var(--group-color);
+	box-shadow: none;
+	pointer-events: none;
+}
+
+/* Tile views: the box. A column (header, then the tiles wrapping), as wide
+   as the wider of the two and never wider than its line; the tiles keep
+   their size. */
+.tab-group-box {
+	display: flex;
+	flex-direction: column;
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+	margin: 2px;
+	padding: 1px 2px 2px;
+	border: 2px solid var(--group-color);
+	border-radius: 6px;
+}
+.tab-group-tiles {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+}
+.tab-group-tiles > .tab {
+	flex: none;
+}
+.tab-group-box > .tab-group-header {
+	height: 1.25rem;
+}
+.tab-group-box > .tab-group-header .group-name {
+	max-width: 10rem;
+}

@@ -163,22 +163,43 @@ export interface GroupRun {
 	end : number;
 }
 
-/** The runs of neighbouring tabs that share a known group, in tab order. */
-export function groupRuns(tabs : { groupId? : number }[], groups : Map<number, TabGroup>) : GroupRun[] {
+/**
+ * The runs of neighbouring tabs that share a known group, in tab order. With
+ * `shown`, a run none of whose tabs is shown (the search hides them all) is
+ * left out: it gets no header.
+ */
+export function groupRuns<T extends { groupId? : number }>(tabs : T[], groups : ReadonlyMap<number, TabGroup>, shown? : (tab : T) => boolean) : GroupRun[] {
 	const runs : GroupRun[] = [];
+	// whether each run has a shown tab, by the same index
+	const seen : boolean[] = [];
 	let open : GroupRun | undefined;
 	tabs.forEach((tab, index) => {
 		const group = tab.groupId === undefined ? undefined : groups.get(tab.groupId);
 		if (!group) {
 			open = undefined;
-		} else if (open && open.group.id === group.id) {
+			return;
+		}
+		if (open && open.group.id === group.id) {
 			open.end = index + 1;
 		} else {
 			open = { group, start: index, end: index + 1 };
 			runs.push(open);
+			seen.push(false);
 		}
+		if (!shown || shown(tab)) seen[seen.length - 1] = true;
 	});
-	return runs;
+	return runs.filter((_, i) => seen[i]);
+}
+
+/** Whether the popup hides the tab because its group is folded in the list; a selected tab is never hidden. */
+export function foldedAway(
+	tab : { id? : number, groupId? : number } | undefined,
+	groups : ReadonlyMap<number, TabGroup>,
+	collapsed : ReadonlySet<number>,
+	selection : ReadonlySet<number>,
+) : boolean {
+	if (!tab || tab.groupId === undefined || !collapsed.has(tab.groupId) || !groups.has(tab.groupId)) return false;
+	return tab.id === undefined || !selection.has(tab.id);
 }
 
 /**

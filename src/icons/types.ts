@@ -8,6 +8,8 @@ export const ACTION_ICONS = [
 	"save", "restore", "delete", "add", "close", "minimize", "maximize", "colors",
 	"new", "save-tabs", "trash", "discard", "pin", "duplicates", "filter", "options", "rate", "popout", "sort",
 	"view-big-blocks", "view-blocks", "view-horizontal", "view-vertical", "favicon", "recent",
+	// a tab group's header (rename and ungroup; its other buttons use colors and add)
+	"rename", "ungroup",
 ] as const;
 
 export const OPTION_ICONS = [

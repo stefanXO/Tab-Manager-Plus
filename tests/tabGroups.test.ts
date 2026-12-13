@@ -6,7 +6,7 @@
 import { test, describe, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import {
-	groupRuns, dropRegroup, savedGroups, restorePlan, nextColor, groupLabel, groupsAvailable,
+	groupRuns, foldedAway, dropRegroup, savedGroups, restorePlan, nextColor, groupLabel, groupsAvailable,
 	loadGroups, regroupMoved, groupsOptional, groupCss, groupNew, groupInto, ungroupAll, updateGroup, collapsedFromStored, readCollapsed, writeCollapsed,
 	type TabGroup, type SavedTabGroup,
 } from "../src/helpers/tabGroups.ts";
@@ -28,6 +28,34 @@ describe("groupRuns", () => {
 	});
 	test("a group that is not in the map makes no run", () => {
 		assert.deepEqual(groupRuns([{ groupId: 9 }, {}], new Map()), []);
+	});
+	test("with a shown filter, a run whose tabs are all hidden gives no header", () => {
+		const groups = new Map([[5, g(5)], [7, g(7)]]);
+		const tabs = [{ id: 1, groupId: 5 }, { id: 2, groupId: 5 }, { id: 3, groupId: 7 }, { id: 4, groupId: 7 }];
+		const shown = new Set([4]);
+		assert.deepEqual(groupRuns(tabs, groups, (tab) => shown.has(tab.id)), [{ group: g(7), start: 2, end: 4 }]);
+	});
+	test("one shown tab keeps the whole run, hidden tabs counted in", () => {
+		const groups = new Map([[5, g(5)]]);
+		const tabs = [{ id: 1, groupId: 5 }, { id: 2, groupId: 5 }, { id: 3, groupId: 5 }];
+		assert.deepEqual(groupRuns(tabs, groups, (tab) => tab.id === 3), [{ group: g(5), start: 0, end: 3 }]);
+	});
+});
+
+describe("foldedAway", () => {
+	const groups = new Map([[5, g(5)]]);
+	test("a tab of a group folded in the list is hidden", () => {
+		assert.equal(foldedAway({ id: 1, groupId: 5 }, groups, new Set([5]), new Set()), true);
+	});
+	test("a selected tab of a folded group stays on screen", () => {
+		assert.equal(foldedAway({ id: 1, groupId: 5 }, groups, new Set([5]), new Set([1])), false);
+	});
+	test("an open group, an unknown group or no group hides nothing", () => {
+		assert.equal(foldedAway({ id: 1, groupId: 5 }, groups, new Set(), new Set()), false);
+		assert.equal(foldedAway({ id: 1, groupId: 9 }, groups, new Set([9]), new Set()), false);
+		assert.equal(foldedAway({ id: 1, groupId: -1 }, groups, new Set([-1]), new Set()), false);
+		assert.equal(foldedAway({ id: 1 }, groups, new Set([5]), new Set()), false);
+		assert.equal(foldedAway(undefined, groups, new Set([5]), new Set()), false);
 	});
 });
 

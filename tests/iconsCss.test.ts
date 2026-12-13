@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { familyCss, ICON_CLASSES, STATS_CLASSES } from "../src/icons/css.ts";
+import { familyCss, ICON_CLASSES, STATS_CLASSES, GROUP_CLASSES } from "../src/icons/css.ts";
 import { ICON_NAMES, type IconFamily } from "../src/icons/types.ts";
 import { family } from "../src/icons/families/muted.ts";
 
@@ -151,4 +151,15 @@ test("the real family draws a sun and a moon for the header's Light and Dark", (
 	const at = (c : string) => value(rule(css, '.icon.theme[data-choice="' + c + '"]'));
 	assert.ok(at("system") && at("light") && at("dark"));
 	assert.equal(new Set([at("system"), at("light"), at("dark")]).size, 3);
+});
+
+test("a tab group header's buttons: classes of their own, the window's color and add drawings", () => {
+	const css = familyCss(family);
+	for (const cls of Object.keys(GROUP_CLASSES)) assert.ok(rule(css, ".icon." + cls), cls);
+	assert.equal(value(rule(css, ".icon.group-recolor")), value(rule(css, ".icon.colors")));
+	assert.equal(value(rule(css, ".icon.group-add")), value(rule(css, ".icon.add")));
+	// rename and ungroup are drawings of their own
+	assert.equal(new Set(Object.keys(GROUP_CLASSES).map((cls) => value(rule(css, ".icon." + cls)))).size, 4);
+	// none of them is a window or toolbar class
+	for (const cls of Object.keys(GROUP_CLASSES)) assert.ok(!Object.values(ICON_CLASSES).includes(cls), cls);
 });

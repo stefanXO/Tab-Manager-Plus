@@ -385,6 +385,20 @@ export const family : IconFamily = {
 			line("M5 8.5H11M5 10.5H11M5 12.5H9", "grey", 1),
 			ink(PAGE), ink("M9.5 1.5v4h4"),
 		] },
+		"rename": { parts: [
+			// a name box: a white field, the name in it (a grey line) and the text cursor
+			fill(rr(1.5, 4.5, 13, 7, 1.2), "white"),
+			line("M3.6 8H8.4", "grey", 1.4),
+			ink(rr(1.5, 4.5, 13, 7, 1.2)),
+			line("M11.2 2.6V13.4M9.8 2.6H12.6M9.8 13.4H12.6", "blue-soft-dark", 1.2),
+		] },
+		"ungroup": { parts: [
+			// two tabs of a group taken apart: two tiles, an arrow leading each away
+			fill(rr(1.5, 7.5, 5, 6, 1), "blue-soft"), ink(rr(1.5, 7.5, 5, 6, 1)),
+			fill(rr(9.5, 7.5, 5, 6, 1), "blue-soft"), ink(rr(9.5, 7.5, 5, 6, 1)),
+			fill(arrow(7, 1.5, 3.6, 0.7, 1.9, 2.2), "coral"), ink(arrow(7, 1.5, 3.6, 0.7, 1.9, 2.2), 0.8),
+			fill(arrow(9, 14.5, 3.6, 0.7, 1.9, 2.2), "coral"), ink(arrow(9, 14.5, 3.6, 0.7, 1.9, 2.2), 0.8),
+		] },
 		"recent": { parts: clock(0) },
 		// recent's levels: one, two, three steps of the meter lit
 		"recent-1": { parts: clock(1) },

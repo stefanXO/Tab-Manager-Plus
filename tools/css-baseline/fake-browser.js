@@ -45,6 +45,16 @@ const all = [
 	tab(W3, "Ask HN: How many tabs do you keep open?", "https://news.ycombinator.com/item?id=41234567", F("news.ycombinator.com")),
 ];
 for (const w of [W1, W2, W3]) all.filter((t) => t.windowId === w).forEach((t, i) => (t.index = i));
+// The browser's tab groups, only for a state that asks for them (shoot.mjs
+// `fake.groups`, read here as window.__fakeGroups: id, title, color,
+// collapsed and the ids of its tabs): every tab then has its groupId (-1 for
+// none) and chrome.tabGroups exists (at the end). Every other state has
+// neither, as a browser without the permission.
+const fakeGroups = (globalThis.__fakeGroups || []).map((g) => ({ ...g, windowId: all.find((t) => t.id === g.tabs[0]).windowId }));
+if (fakeGroups.length) {
+	for (const t of all) t.groupId = -1;
+	for (const g of fakeGroups) for (const id of g.tabs) all.find((t) => t.id === id).groupId = g.id;
+}
 // a state's own titles, set before load (shoot.mjs `titles`: tab id -> title)
 for (const t of all) if (globalThis.__fakeTitles && globalThis.__fakeTitles[t.id] != null) t.title = globalThis.__fakeTitles[t.id];
 
@@ -250,4 +260,11 @@ globalThis.__fake = { storage, sessions: clone(sessions) };
 Math.random = () => 0.4218;
 // headless Chrome already defines window.chrome (without .runtime), so merge
 globalThis.chrome = Object.assign({}, globalThis.chrome, { runtime: { id: "demo" }, permissions, system: { display: { async getInfo() { return clone(displays); } } } });
+if (fakeGroups.length) {
+	globalThis.chrome.tabGroups = {
+		async query() { return fakeGroups.map(({ id, windowId, title, color, collapsed }) => ({ id, windowId, title, color, collapsed })); },
+		async update() {},
+		onCreated: event(), onUpdated: event(), onRemoved: event(), onMoved: event(),
+	};
+}
 export default { storage, windows, tabs, runtime, permissions, action, extension, commands };

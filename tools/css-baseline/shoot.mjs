@@ -120,6 +120,18 @@ const RTL = {
 	seed: {windowNames: {101: 'نافذة العمل مع اسم طويل جدا لا يتسع في عنوان النافذة أبدا مهما كانت عريضة، ونهايته هنا', 102: 'חלון', 103: 'Research'}},
 }
 
+// what the tab group states load with (newPage `fake`, fake-browser.js reads
+// window.__fakeGroups): a named group of two tabs in Work (the pull request and
+// MDN), an unnamed one of three in Life (YouTube, playing, X and Reddit) and one
+// the browser has folded in Research
+const GROUPS = {
+	groups: [
+		{id: 501, title: 'Review', color: 'blue', collapsed: false, tabs: [2, 3]},
+		{id: 502, title: '', color: 'green', collapsed: false, tabs: [11, 12, 13]},
+		{id: 503, title: 'Reading', color: 'orange', collapsed: true, tabs: [20, 21]},
+	],
+}
+
 const STATES = [
 	// the short popup (SHORT): the frame, the search box, the options screen and the list scrolled to its end
 	{name: 'short', short: true, layouts: LAYOUTS, scaleLayouts: LAYOUTS, apply: {}},
@@ -246,6 +258,15 @@ const STATES = [
 	{name: 'rtl-saved', layouts: ['blocks', 'vertical'], scaleLayouts: [], widths: ['800x600'], themes: ['light'], fake: RTL, apply: {rtl: true, scrollInto: '#session-s1'}},
 	{name: 'rtl-hover', layouts: ['vertical'], scaleLayouts: [], widths: ['800x600'], themes: ['light'], fake: RTL, apply: {rtl: true}, stats: '#tab-2'},
 	{name: 'rtl-opts', layouts: ['vertical'], scaleLayouts: [], widths: ['800x600'], themes: ['light'], fake: RTL, apply: {rtl: true, overlay: 'session-title'}},
+	// the browser's tab groups (GROUPS): headers, the List view's colour bars,
+	// the tile views' boxes, the browser-folded group dimmed. Only these states
+	// have a tabGroups API. Every layout, light, 800x600 and 380x900
+	{name: 'tab-groups', layouts: LAYOUTS, scaleLayouts: [], widths: ['800x600', '380x900'], themes: ['light'], fake: GROUPS, apply: {}},
+	// the same with Work's group folded in the list by a click on its dot. The
+	// layouts share one page and the fold stays: once folded, the selector no
+	// longer matches and the click is skipped
+	{name: 'tab-groups-collapsed', layouts: LAYOUTS, scaleLayouts: [], widths: ['800x600'], themes: ['light'], fake: GROUPS,
+		apply: {clicks: [{sel: '#window-101 .tab-group-header .group-toggle[aria-expanded="true"]', optional: true}]}},
 	// the "Window style" box with the real mouse on it: over the Compact mode
 	// switch (which shows its help text in the header), then onto that option's
 	// description text. The only state that moves the mouse, so :hover applies.
@@ -1173,6 +1194,7 @@ async function newPage(size, scale = DPR1, seed = null, staleWorker = false, mac
 	// a state's own tab titles and stored values, read by fake-browser.js on load
 	if (fake) await page.evaluateOnNewDocument((f) => {
 		window.__fakeTitles = f.titles || null
+		window.__fakeGroups = f.groups || null
 		window.__fakeSeed = {...(window.__fakeSeed || {}), ...(f.seed || {})}
 	}, fake)
 	if (seed) await page.evaluateOnNewDocument((s) => {
