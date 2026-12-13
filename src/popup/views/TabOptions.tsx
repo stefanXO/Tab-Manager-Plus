@@ -283,7 +283,7 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 						value={p.listColumns}
 						choices={LIST_COLUMNS_CHOICES}
 						onChange={this.changeListColumns}
-						description="How many columns the List view has. Auto shows as many columns as there is room for. One column always shows a single column, however wide the window is. In the List view you can also drag the right edge of the first column to make the columns wider or narrower; a double click on that edge brings the usual width back."
+						description="How many columns the List view has. Auto shows as many columns as there is room for. One column always shows a single column, however wide the window is. In the List view you can also drag the right edge of the first column to make the columns wider or narrower, and the same works for the cards in Block and Big Block. A double click on that edge brings the usual width back."
 						notes={["By default: Auto"]}
 					/>
 					<SwitchOption

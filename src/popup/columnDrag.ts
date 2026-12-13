@@ -21,6 +21,7 @@
 // never in pointermove.
 
 import {MIN_COLUMN} from "../helpers/listColumns.ts";
+const LIST_MIN = MIN_COLUMN.vertical;
 import type {ColumnWidth} from "../helpers/listColumns.ts";
 
 export interface Grid {
@@ -35,9 +36,11 @@ export function countFor(grid : Grid, w : number) : number {
 
 // the pointer's distance from the content's left edge -> the stored width:
 // past the last column's room (the right edge) means one column at any width
-export function widthAt(grid : Grid, offset : number) : ColumnWidth {
-	if (offset >= grid.avail - grid.gap) return "one";
-	return Math.max(MIN_COLUMN, Math.round(offset));
+// (List only, `one`; the block layouts stop at the whole width, which is one
+// column there and more in a wider window)
+export function widthAt(grid : Grid, offset : number, min = LIST_MIN, one = true) : ColumnWidth {
+	if (one && offset >= grid.avail - grid.gap) return "one";
+	return Math.max(min, Math.round(Math.min(offset, grid.avail)));
 }
 
 // the value written to --card-min. "one" is 100%: min(100%, 100%) in the
@@ -63,6 +66,10 @@ export interface ColumnDrag {
 export interface ColumnDragOptions {
 	// the stored width (null: the stylesheet's columns)
 	width? : ColumnWidth | null
+	// px, the narrowest column (default: the List view's)
+	min? : number
+	// whether the right edge means one column at any width (the List view; default true)
+	oneColumn? : boolean
 	// a drag ended on this width, or a double click asked for the stylesheet's (null)
 	onChange? : (width : ColumnWidth | null) => void
 	// right after a new width is written: the masonry spans the cards in the
@@ -77,6 +84,8 @@ function motionOn() : boolean {
 }
 
 export function attachColumnDrag(container : HTMLElement, options : ColumnDragOptions = {}) : ColumnDrag {
+	const min = options.min ?? LIST_MIN;
+	const one = options.oneColumn ?? true;
 	const saved = options.width ?? null;
 	if (saved != null) container.style.gridTemplateColumns = gridColumns(saved);
 	let lastWritten = saved != null ? gridColumns(saved) : "";
@@ -107,7 +116,7 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 	function place() {
 		const first = read();
 		// no room for two columns (the narrow popup): nothing to drag
-		handle.hidden = grid.avail < 2 * MIN_COLUMN + grid.gap;
+		handle.hidden = grid.avail < 2 * min + grid.gap;
 		handle.style.transform = `translateX(${left + first + grid.gap / 2 - 4}px)`;
 	}
 	place();
@@ -216,7 +225,7 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 	function frameStep() {
 		frame = 0;
 		const offset = lastX - left;
-		const w = widthAt(grid, offset);
+		const w = widthAt(grid, offset, min, one);
 		const count = w === "one" ? 1 : countFor(grid, w);
 		current = w;
 		// on the first column's edge: the pointer, held at the narrowest column

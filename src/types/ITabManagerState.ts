@@ -40,6 +40,8 @@ export interface ITabManagerState {
 	// the List view's columns (helpers/listColumns.ts)
 	listColumns: ListColumns,
 	listColumnWidth: number,
+	blocksColumnWidth: number,
+	bigBlocksColumnWidth: number,
 	// the header's "Window order" menu is open
 	sortMenuOpen?: boolean,
 	windowTitles: boolean,

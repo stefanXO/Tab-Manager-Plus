@@ -26,7 +26,7 @@ import {ICommand, ITabManager, ITabManagerState, ISavedSession} from "@types";
 import {ManagerContext, ITabManagerActions, ISettings} from "../context";
 import {attachMasonry, Masonry} from "../masonry";
 import {attachColumnDrag, ColumnDrag} from "../columnDrag";
-import {columnWidthOf, columnSettings} from "@helpers/listColumns";
+import {columnWidthOf, columnSettings, isColumnLayout, COLUMN_WIDTH_KEYS, MIN_COLUMN, readColumnWidth} from "@helpers/listColumns";
 import type {ColumnWidth} from "@helpers/listColumns";
 import {sizePopup, popupScreen, hidesTopBar} from "@helpers/popup_size";
 import {restoreDisplays} from "../restoreDisplays";
@@ -299,6 +299,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			separateMinimized: s.separateMinimized,
 			listColumns: s.listColumns,
 			listColumnWidth: s.listColumnWidth,
+			blocksColumnWidth: s.blocksColumnWidth,
+			bigBlocksColumnWidth: s.bigBlocksColumnWidth,
 			badge: badge,
 			badgeCount: s.badgeCount,
 			hideWindows: hideWindows,
@@ -402,8 +404,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.armFreshTimer();
 		this.syncMasonry();
 		// the columns changed in the options, in another window or by an import
-		if (prevState.listColumns !== this.state.listColumns || prevState.listColumnWidth !== this.state.listColumnWidth) {
-			this.columnDrag?.set(columnWidthOf(this.state.listColumns, this.state.listColumnWidth));
+		if (prevState.layout === this.state.layout && (prevState.listColumns !== this.state.listColumns || prevState.listColumnWidth !== this.state.listColumnWidth
+			|| prevState.blocksColumnWidth !== this.state.blocksColumnWidth || prevState.bigBlocksColumnWidth !== this.state.bigBlocksColumnWidth)) {
+			this.columnDrag?.set(this.columnWidth());
 		}
 		if (prevState.sortOrder !== this.state.sortOrder) this.syncBoundsPoll();
 		// s: and -s: are syntax only while saved windows are on: a search typed
@@ -467,17 +470,43 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.masonry?.disconnect();
 		this.masonry = wanted ? attachMasonry(wanted) : null;
 		this.masonryTarget = wanted;
-		// the List view's column handle (../columnDrag.ts)
+		// the column handle of the List and block layouts (../columnDrag.ts);
+		// the container is keyed by layout, so a new layout comes here
 		this.columnDrag?.disconnect();
-		this.columnDrag = wanted && this.state.layout === LAYOUT.list ? attachColumnDrag(wanted, {
-			width: columnWidthOf(this.state.listColumns, this.state.listColumnWidth),
+		const layout = this.state.layout;
+		this.columnDrag = wanted && isColumnLayout(layout) ? attachColumnDrag(wanted, {
+			width: this.columnWidth(),
+			min: MIN_COLUMN[layout],
+			oneColumn: layout === LAYOUT.list,
 			onChange: this.saveColumns,
 			afterWrite: () => this.masonry?.measureNow()
 		}) : null;
 	}
+	// the column width the settings give the layout shown (null: the stylesheet's)
+	private columnWidth() : ColumnWidth | null {
+		const st = this.state;
+		if (!isColumnLayout(st.layout)) return null;
+		return columnWidthOf(st.layout, st.listColumns, st[COLUMN_WIDTH_KEYS[st.layout]]);
+	}
 	// the handle was let go on a width (null: a double click, the default
 	// width again): both settings are stored (helpers/listColumns.ts)
 	private saveColumns = async (width : ColumnWidth | null) => {
+		const layout = this.state.layout;
+		if (!isColumnLayout(layout)) return;
+		if (layout !== LAYOUT.list) {
+			// a block layout: its width only
+			const key = COLUMN_WIDTH_KEYS[layout];
+			const value = width === "one" ? 0 : readColumnWidth(width ?? 0, MIN_COLUMN[layout]);
+			if (value === this.state[key]) return;
+			const show = (v : unknown) => this.setSetting(key, v as number);
+			try {
+				await optionWrites.write(key, value, this.state[key], show, (v) => saveSetting(key, v as number));
+			} catch (err) {
+				console.error(err);
+				this.board.error(refusedText("save the setting", err));
+			}
+			return;
+		}
 		// both settings in one write, as the options do for the open mode
 		// (TabOptions.changeOpenMode): one after the other would pass through
 		// a third state, and each one's storage event would be followed alone
@@ -513,7 +542,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			hideWindows: st.hideWindows, supportLinks: st.supportLinks, "filter-tabs": st.filterTabs,
 			tabCard: st.tabCard, windowCard: st.windowCard, hideOwnWindow: st.hideOwnWindow, openInOwnWindow: st.openInOwnWindow,
 			sortOrder: st.sortOrder, sortReverse: st.sortReverse, separateMinimized: st.separateMinimized,
-			listColumns: st.listColumns, listColumnWidth: st.listColumnWidth
+			listColumns: st.listColumns, listColumnWidth: st.listColumnWidth,
+			blocksColumnWidth: st.blocksColumnWidth, bigBlocksColumnWidth: st.bigBlocksColumnWidth
 		};
 	}
 
@@ -546,6 +576,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			separateMinimized: s.separateMinimized,
 			listColumns: s.listColumns,
 			listColumnWidth: s.listColumnWidth,
+			blocksColumnWidth: s.blocksColumnWidth,
+			bigBlocksColumnWidth: s.bigBlocksColumnWidth,
 			badge: s.badge,
 			badgeCount: s.badgeCount,
 			hideWindows: s.hideWindows,

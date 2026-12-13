@@ -80,6 +80,8 @@ export const SETTING_RULES : { [K in keyof Settings] : SettingRule } = {
 	separateMinimized: { label: "Separate minimized windows" },
 	listColumns: { label: "List columns", choices: LIST_COLUMNS },
 	listColumnWidth: { label: "List column width", min: 0 },
+	blocksColumnWidth: { label: "Blocks column width", min: 0 },
+	bigBlocksColumnWidth: { label: "Big Block column width", min: 0 },
 };
 
 const NEEDS_PERMISSION = "needs permission, turn it on in the options";

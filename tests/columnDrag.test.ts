@@ -25,7 +25,7 @@ test("widthAt: the right edge means one column at any width", () => {
 	assert.equal(widthAt(popup, 767), "one");
 	assert.equal(widthAt(popup, 760), "one");
 	assert.equal(widthAt(popup, 500), 500);
-	assert.equal(widthAt(popup, 40), MIN_COLUMN);
+	assert.equal(widthAt(popup, 40), MIN_COLUMN.vertical);
 });
 
 test("cssWidth / gridColumns", () => {
@@ -42,17 +42,29 @@ test("the settings: anything unknown reads as Auto at the stylesheet's width", (
 	assert.equal(readListColumns(3), "auto");
 	assert.equal(readColumnWidth(0), 0);
 	assert.equal(readColumnWidth(320.4), 320);
-	assert.equal(readColumnWidth(100), MIN_COLUMN);
+	assert.equal(readColumnWidth(100), MIN_COLUMN.vertical);
+	assert.equal(readColumnWidth(100, 160), 160);
 	assert.equal(readColumnWidth(-5), 0);
 	assert.equal(readColumnWidth("320"), 0);
 	assert.equal(readColumnWidth(NaN), 0);
 });
 
-test("columnWidthOf: One column wins over a stored width", () => {
-	assert.equal(columnWidthOf("auto", 0), null);
-	assert.equal(columnWidthOf("auto", 320), 320);
-	assert.equal(columnWidthOf("one", 320), "one");
-	assert.equal(columnWidthOf("one", 0), "one");
+test("columnWidthOf: One column wins over a stored width, List only", () => {
+	assert.equal(columnWidthOf("vertical", "auto", 0), null);
+	assert.equal(columnWidthOf("vertical", "auto", 320), 320);
+	assert.equal(columnWidthOf("vertical", "one", 320), "one");
+	assert.equal(columnWidthOf("vertical", "one", 0), "one");
+	// the block layouts: their own width and minimum, never one column
+	assert.equal(columnWidthOf("blocks", "one", 0), null);
+	assert.equal(columnWidthOf("blocks", "one", 200), 200);
+	assert.equal(columnWidthOf("blocks", "auto", 100), MIN_COLUMN.blocks);
+	assert.equal(columnWidthOf("blocks-big", "auto", 100), MIN_COLUMN["blocks-big"]);
+});
+
+test("widthAt in a block layout: no one-column zone, held at the whole width", () => {
+	assert.equal(widthAt(popup, 767, 160, false), 767);
+	assert.equal(widthAt(popup, 900, 160, false), 768);
+	assert.equal(widthAt(popup, 100, 160, false), 160);
 });
 
 test("columnSettings: what a drag and a double click store", () => {
