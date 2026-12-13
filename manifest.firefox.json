@@ -17,7 +17,8 @@
 		"contextMenus",
 		"storage",
 		"unlimitedStorage",
-		"alarms"
+		"alarms",
+		"tabGroups"
 	],
 
 	"background": {

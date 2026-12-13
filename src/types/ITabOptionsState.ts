@@ -10,6 +10,9 @@ export interface ITabOptionsState {
 	// system.display permission granted), and the setting itself
 	monitorAccess? : boolean;
 	showMonitors? : ShowMonitors;
+	// "Show tab groups": the browser lists the permission as optional, and it is granted
+	groupsOptional? : boolean;
+	groupAccess? : boolean;
 	// the extension's commands and their current keys (unknown until read)
 	shortcuts? : Shortcut[];
 }
