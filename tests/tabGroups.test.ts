@@ -211,8 +211,9 @@ test("groupsOptional reads the manifest", () => {
 });
 
 test("groupCss gives a colour, and grey for an unknown one", () => {
-	assert.match(groupCss("red"), /^#[0-9a-f]{6}$/);
+	assert.equal(groupCss("red"), "var(--group-red, #d93025)");
 	assert.equal(groupCss("nope" as never), groupCss("grey"));
+	assert.equal(groupCss("toString" as never), groupCss("grey"));
 });
 
 describe("folded groups", () => {

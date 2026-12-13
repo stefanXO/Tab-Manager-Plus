@@ -18,7 +18,7 @@ import {tabDropBefore} from "../tabDropSide";
 import {batchedTimeout} from "../batchedTimer";
 import {privateIcon} from "../privateIcon";
 import {cssUrl} from "../cssUrl";
-import {groupCss, groupLabel} from "@helpers/tabGroups";
+import {groupCss} from "@helpers/tabGroups";
 
 export class Tab extends React.Component<ITab, ITabState> {
 	static contextType = ManagerContext;
@@ -156,10 +156,8 @@ export class Tab extends React.Component<ITab, ITabState> {
 			id: this.props.id,
 			onClick: this.click,
 			onMouseDown: this.onMouseDown,
-			// the header shows both lines: no "user:password@", the host in Unicode (../safeUrl.ts);
-			// a tab in a group has the group's name on a third line
-			"data-hover": stripUserinfo(this.props.tab.title) + "\n" + shownUrl(this.props.tab.url || this.props.tab.pendingUrl) +
-				(this.props.group ? "\nGroup: " + groupLabel(this.props.group) : ""),
+			// the header shows both lines: no "user:password@", the host in Unicode (../safeUrl.ts)
+			"data-hover": stripUserinfo(this.props.tab.title) + "\n" + shownUrl(this.props.tab.url || this.props.tab.pendingUrl),
 		};
 
 		if (!!this.props.draggable) {

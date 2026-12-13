@@ -24,6 +24,11 @@
 		--surface: var(--dk-panel);
 		--surface-sunken: var(--dk-ground);
 		--surface-incognito: var(--gray-900);
+		/* tab group colours (src/helpers/tabGroups.ts groupCss) that are under
+		   3:1 on the dark card (#1e252b): grey 2.6, purple 2.9. Lighter ones,
+		   5.9 and 5.1; the others keep the light theme's colour */
+		--group-grey: #9aa0a6;
+		--group-purple: #ad7bf0;
 
 		--shadow-card: 0 0 0 1px var(--dk-line);
 		/* 12% white over --dk-ground, see tokens.css */

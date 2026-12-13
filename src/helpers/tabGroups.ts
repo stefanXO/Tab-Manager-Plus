@@ -147,9 +147,14 @@ const CSS_COLORS : Record<GroupColor, string> = {
 	orange: "#fa903e",
 };
 
-/** A CSS colour for a group colour. */
+/**
+ * A CSS colour for a group colour: var(--group-<name>, <hex>). A theme can
+ * set --group-<name> (the dark one does where the hex is too dark on its
+ * cards); without it the hex shows.
+ */
 export function groupCss(color : GroupColor) : string {
-	return CSS_COLORS[color] ?? CSS_COLORS.grey;
+	const name = Object.prototype.hasOwnProperty.call(CSS_COLORS, color) ? color : "grey";
+	return "var(--group-" + name + ", " + CSS_COLORS[name] + ")";
 }
 
 export function groupLabel(group : { title : string }) : string {

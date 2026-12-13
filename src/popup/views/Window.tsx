@@ -305,12 +305,15 @@ export class Window extends React.Component<IWindow, IWindowState> {
 			const inBoxes = this.props.layout !== LAYOUT.list;
 			let tabIndex = 0;
 			let run : GroupRun | undefined;
-			let box : { run : GroupRun, header : React.ReactNode, tiles : React.ReactNode[] } | null = null;
+			let box : { run : GroupRun, key : string, header : React.ReactNode, tiles : React.ReactNode[] } | null = null;
+			// keyed by the group, not by where the run starts: a tab opened or
+			// closed before it does not remount the run's tiles. A group id that
+			// comes back in the window (a split run) gets a count
+			const runsOfGroup = new Map<number, number>();
 			const closeBox = () => {
 				if (!box) return;
-				const key = this.props.window.id + "_" + box.run.group.id + "_" + box.run.start;
 				tiles.push(
-					<div key={"groupbox_" + key} className="tab-group-box" style={{ "--group-color": groupCss(box.run.group.color) } as React.CSSProperties}>
+					<div key={"groupbox_" + box.key} className="tab-group-box" style={{ "--group-color": groupCss(box.run.group.color) } as React.CSSProperties}>
 						{box.header}
 						<div className="tab-group-tiles">{box.tiles}</div>
 					</div>
@@ -335,15 +338,18 @@ export class Window extends React.Component<IWindow, IWindowState> {
 					closeBox();
 					run = at;
 					if (run) {
+						const seen = runsOfGroup.get(run.group.id) || 0;
+						runsOfGroup.set(run.group.id, seen + 1);
+						const key = this.props.window.id + "_" + run.group.id + (seen ? "_" + seen : "");
 						const header = (
 							<TabGroupHeader
-								key={"groupheader_" + this.props.window.id + "_" + run.group.id + "_" + run.start}
+								key={"groupheader_" + key}
 								group={run.group}
 								count={run.end - run.start}
 								collapsed={folded.has(run.group.id)}
 							/>
 						);
-						if (inBoxes) box = { run, header, tiles: [] };
+						if (inBoxes) box = { run, key, header, tiles: [] };
 						else tiles.push(header);
 					}
 				}

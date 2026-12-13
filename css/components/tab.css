@@ -394,19 +394,32 @@
 	cursor: default;
 }
 .tab-group-header .group-toggle {
+	/* an 18px target around the 10px dot it draws; the negative margin keeps
+	   the line laid out as for the dot alone */
 	flex: none;
+	position: relative;
+	width: 18px;
+	height: 18px;
+	margin: 0 -4px;
+	border-radius: 50%;
+	cursor: pointer;
+}
+.tab-group-header .group-toggle::before {
+	content: "";
+	position: absolute;
+	left: 4px;
+	top: 4px;
 	width: 10px;
 	height: 10px;
 	box-sizing: border-box;
 	border: 2px solid var(--group-color);
 	border-radius: 50%;
 	background-color: var(--group-color);
-	cursor: pointer;
 }
-.tab-group-header.collapsed .group-toggle {
+.tab-group-header.collapsed .group-toggle::before {
 	background-color: transparent;
 }
-.tab-group-header .group-toggle:hover {
+.tab-group-header .group-toggle:hover::before {
 	box-shadow: 0 0 0 2px var(--chip-border);
 }
 .tab-group-header .group-toggle:focus-visible {
@@ -483,7 +496,7 @@
 	padding: 0 0.15rem 0 calc(3px + 0.4rem);
 }
 .window.vertical .tab-group-header .group-toggle {
-	margin: 0 calc((1.1rem - 10px) / 2);
+	margin: 0 calc((1.1rem - 18px) / 2);
 }
 .window.vertical .tab-group-header .group-name {
 	font-size: 12px;

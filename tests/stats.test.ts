@@ -142,6 +142,16 @@ describe("tabStats", () => {
 		assert.equal(keyed(tabStats(a, ctx).lines, "zoom"), undefined);
 	});
 
+	test("group: the name of the browser's tab group the tab is in, after its position", () => {
+		const a = t(WORK, "https://a.test/", { index: 0 });
+		const ctx = { now: NOW, windowTabs: [a], allTabs: [a] };
+		const s = tabStats(a, { ...ctx, group: "Review" });
+		assert.equal(keyed(s.lines, "group"), "Group: Review");
+		assert.deepEqual(s.lines.map((l) => l.key), ["position", "group"]);
+		assert.equal(keyed(tabStats(a, { ...ctx, group: "" }).lines, "group"), undefined);
+		assert.equal(keyed(tabStats(a, ctx).lines, "group"), undefined);
+	});
+
 	test("line order: active, state, position, opener, copies, zoom", () => {
 		const opener = t(WORK, "https://o.test/", { title: "Opener" });
 		const a = t(WORK, "https://dup.test/", { lastAccessed: NOW - 5 * MIN, pinned: true, openerTabId: opener.id });

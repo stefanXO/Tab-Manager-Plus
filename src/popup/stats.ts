@@ -79,6 +79,8 @@ export interface TabStatsContext {
 	zoom? : number;
 	// the names of the saved windows that hold this tab's url (savedWindowsWith)
 	savedIn? : string[];
+	// the name of the browser's tab group the tab is in (groupLabel), if any
+	group? : string;
 }
 
 // the card of a tab of a saved window
@@ -180,6 +182,8 @@ export function tabStats(tab : StatsTab, ctx : TabStatsContext) : StatsCard {
 	if (typeof tab.index === "number" && ctx.windowTabs.length > 0) {
 		add("position", "tab " + (tab.index + 1) + " of " + ctx.windowTabs.length, "position");
 	}
+
+	if (ctx.group) add("group", "Group: " + ctx.group);
 
 	const all = [...ctx.allTabs];
 	if (tab.openerTabId !== undefined && tab.openerTabId !== tab.id) {

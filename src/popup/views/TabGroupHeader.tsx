@@ -53,7 +53,7 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader> {
 					onClick={this.toggle}
 				/>
 				<span className={"group-name" + (group.title === "" ? " unnamed" : "")} dir="auto">{groupLabel(group)}</span>
-				<span className="group-count">{count}</span>
+				<span className="group-count" role="img" aria-label={maybePluralize(count, "tab")}>{count}</span>
 				{group.collapsed ? (
 					<span
 						className="group-browser-collapsed"
