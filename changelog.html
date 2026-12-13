@@ -15,18 +15,18 @@
 			<div class="logo-options">
 				<div class="logo-box">
 					<img src="images/browsers.svg" style="max-width: 3rem;">
-					<h2>Tab Manager Plus <!-- VERSION -->7.1.0<!-- /VERSION --></h2>
+					<h2>Tab Manager Plus <!-- VERSION -->7.2.0<!-- /VERSION --></h2>
 				</div>
 			</div>
 			<div class="toggle-options">
 				<div class="optionsBox">
 					<div class="updated-banner" hidden>
-						<strong>Tab Manager Plus has been updated to <!-- VERSION -->7.1.0<!-- /VERSION -->!</strong>
+						<strong>Tab Manager Plus has been updated to <!-- VERSION -->7.2.0<!-- /VERSION -->!</strong>
 						Your windows, saved windows and settings are all still there. New this time:
 						<ul>
-							<li><a href="#v7.1.0-your-tabs-in-their-own-window">Pop-out window</a>: a new button at the top keeps your tab list open in a small window next to your browser.</li>
-							<li><a href="#v7.1.0-your-windows-in-the-order-you-want">Window order</a>: a new menu at the top lists your windows in one of six orders, or keeps them where they are while you work.</li>
-							<li>Also: while you drag tabs, the window they will land in is outlined. Window names and colors come back more reliably after a restart. The popup fits at any browser zoom, and can be as short as 200 pixels.</li>
+							<li><a href="#v7.2.0-your-tab-groups-in-the-list">Tab groups</a>: your browser's tab groups show in the list, and you can rename, recolor, collapse and ungroup them.</li>
+							<li><a href="#v7.2.0-columns-as-wide-as-you-like">Column width</a>: drag the edge between two columns to make them wider or narrower.</li>
+							<li>Also: Undo after you close tabs or a window, bigger or bolder text, and a number on the icon for every window.</li>
 						</ul>
 						<p class="updated-rate only-chrome"><strong>Do you like Tab Manager Plus? Please rate it.</strong> It takes one minute, and ratings are how other people find it: <a href="https://chrome.google.com/webstore/detail/tab-manager-plus-for-chro/cnkdjjdmfiffagllbiiilooaoofcoeff/reviews" target="_blank" rel="noopener">rate it on the Chrome Web Store</a>.</p>
 						<p class="updated-rate only-firefox"><strong>Do you like Tab Manager Plus? Please rate it.</strong> It takes one minute, and ratings are how other people find it: <a href="https://addons.mozilla.org/en-US/firefox/addon/tab-manager-plus-for-firefox/reviews/" target="_blank" rel="noopener">rate it on Firefox Add-ons</a>.</p>
@@ -49,13 +49,59 @@
 					<!-- CHANGELOG -->
 
 						<h3>7.2.0</h3>
+						<h4 id="v7.2.0-your-tab-groups-in-the-list">Your Tab Groups In The List</h4>
 						<ul>
-							<li>New options "Text size" (Very small, Small, Normal, Large, Very large) and "Text
-								weight" (Normal, Bold) under Window style: make the tab titles, window names and
-								all other text in Tab Manager Plus smaller, larger or bold. Icons and tiles keep
-								their size, and the choice is part of the settings backup
+							<li>Your browser's tab groups show in the list, with their names and colors. You can
+								rename, recolor, collapse and ungroup them from the popup, and saved windows
+								keep their groups. In Chrome and Edge, turn on "Show tab groups" in the options.
+								Thanks to cychen2021 for the first version
+								(<a href="https://github.com/stefanXO/Tab-Manager-Plus/issues/249" target="_blank" rel="noopener">#249</a>)
+							</li>
+						</ul>
+						<h4 id="v7.2.0-a-number-for-every-window">A Number For Every Window</h4>
+						<ul>
+							<li>New option "The icon counts" in the options under Popup icon. Choose what the
+								number on the Tab Manager Plus icon counts: All tabs (as before), Per window, or
+								Windows. With "Per window" every browser window shows the number of its own
+								tabs, also with two windows side by side
+								(<a href="https://github.com/stefanXO/Tab-Manager-Plus/issues/258" target="_blank" rel="noopener">#258</a>)
+							</li>
+							<li>Hover over the icon to see more: how many tabs and windows you have open, how
+								many tabs your largest window holds, and how many tabs are asleep, pinned,
+								playing sound, muted, open twice or private</li>
+						</ul>
+						<h4 id="v7.2.0-columns-as-wide-as-you-like">Columns As Wide As You Like</h4>
+						<ul>
+							<li>In the List, Block and Big Block views you can drag the edge between any two
+								columns to make the columns wider or narrower, or all the way to the right for
+								one column. New option List columns: Auto or One column
+								(<a href="https://github.com/stefanXO/Tab-Manager-Plus/issues/302" target="_blank" rel="noopener">#302</a>, <a href="https://github.com/stefanXO/Tab-Manager-Plus/issues/157" target="_blank" rel="noopener">#157</a>)
+							</li>
+						</ul>
+						<h4 id="v7.2.0-undo-for-closed-tabs">Undo For Closed Tabs</h4>
+						<ul>
+							<li>When you close tabs or a whole window from Tab Manager Plus, a notice now lets
+								you take it back: click Undo, or press Ctrl+Z (Cmd+Z on a Mac), within 8 seconds
+								and the tabs open again where they were. The first time, your browser asks
+								whether Tab Manager Plus may use your recently closed tabs; say yes and the tabs
+								come back with their history, say no and they open again at the same address
+								(<a href="https://github.com/stefanXO/Tab-Manager-Plus/issues/362" target="_blank" rel="noopener">#362</a>)
+							</li>
+						</ul>
+						<h4 id="v7.2.0-bigger-or-bolder-text">Bigger Or Bolder Text</h4>
+						<ul>
+							<li>New options "Text size" (Small, Normal, Large) and "Text weight" (Normal, Bold)
+								under Window style: make the tab titles, window names and all other text in Tab
+								Manager Plus smaller, larger or bold. Icons and tiles keep their size, and the
+								choice is part of the settings backup
 								(<a href="https://github.com/stefanXO/Tab-Manager-Plus/issues/99" target="_blank" rel="noopener">#99</a>)
 							</li>
+						</ul>
+						<h4 id="v7.2.0-fixes-and-small-changes">Fixes And Small Changes</h4>
+						<ul>
+							<li>Microsoft Edge: opening saved tabs left an empty new tab in the new window. It
+								is closed now, and the window opens on the tab that was in front when you saved
+								it</li>
 						</ul>
 
 						<h3>7.1.0 <time datetime="2026-12-10" title="2026-12-10"></time></h3>
