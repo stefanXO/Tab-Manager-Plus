@@ -1,0 +1,346 @@
+// node tools/group-check/check.mjs [--ext <dir>] [--optional]
+//
+// The browser's tab groups, against the built extension (build/chrome) in a
+// real Chrome or Edge: what the popup shows of them and what its buttons do
+// to them, with the browser's own tabGroups API on the other side. Starts its
+// own headless browser (Chrome for Testing from ~/.cache/puppeteer, or
+// CHROME_PATH) on a throwaway profile; never a running browser.
+//
+// A headless browser cannot answer the question an optional permission asks,
+// so the checks install a copy of the build with tabGroups granted up front.
+// --optional installs the build as it is and checks the popup without the
+// permission: no group shown, nothing broken.
+//
+// Exit 1 when a check fails, 2 when the build is missing.
+import {existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync, cpSync, rmSync} from 'node:fs'
+import {createServer} from 'node:http'
+import {homedir, tmpdir} from 'node:os'
+import {dirname, join, resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
+
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
+const argv = process.argv.slice(2)
+let extDir = join(repo, 'build', 'chrome')
+let optional = false
+for (let i = 0; i < argv.length; i++) {
+	if (argv[i] === '--ext') extDir = resolve(argv[++i])
+	else if (argv[i] === '--optional') optional = true
+	else { console.error('usage: node tools/group-check/check.mjs [--ext <dir>] [--optional]'); process.exit(2) }
+}
+if (!existsSync(join(extDir, 'manifest.json'))) { console.error('no build at ' + extDir + ': npm run build'); process.exit(2) }
+
+function chromePath() {
+	const pinned = join(homedir(), '.cache', 'puppeteer', 'chrome')
+	const pinnedExe = existsSync(pinned) ? readdirSync(pinned).sort().reverse().map((d) => [
+		join(pinned, d, 'chrome-win64', 'chrome.exe'),
+		join(pinned, d, 'chrome-linux64', 'chrome'),
+		join(pinned, d, 'chrome-mac-arm64', 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing'),
+		join(pinned, d, 'chrome-mac-x64', 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing'),
+	]).flat() : []
+	const found = [process.env.CHROME_PATH, ...pinnedExe].filter(Boolean).find((p) => existsSync(p))
+	if (!found) throw new Error('no Chrome for Testing found: npx @puppeteer/browsers install chrome@stable (see tools/css-baseline/README.md), or set CHROME_PATH')
+	return found
+}
+
+// real pages for the tabs: /p/<name> has the title <name>
+function servePages() {
+	const server = createServer((req, res) => {
+		const name = decodeURIComponent(new URL(req.url, 'http://x').pathname.replace(/^\/p\//, ''))
+		res.writeHead(200, {'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store'})
+		res.end('<!doctype html><title>' + name.replace(/[<&]/g, '') + '</title><body>' + name.replace(/[<&]/g, ''))
+	})
+	return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok({server, origin: 'http://127.0.0.1:' + server.address().port})))
+}
+
+const puppeteer = (await import('puppeteer-core')).default
+const {server, origin} = await servePages()
+const page = (name) => origin + '/p/' + encodeURIComponent(name)
+const profile = mkdtempSync(join(tmpdir(), 'tmp-group-check-'))
+const browser = await puppeteer.launch({
+	headless: true,
+	executablePath: chromePath(),
+	userDataDir: profile,
+	enableExtensions: true,
+	pipe: true,
+	defaultViewport: null,
+	args: ['--window-size=1200,1500', '--force-color-profile=srgb', '--no-first-run', '--no-default-browser-check'],
+})
+console.log('browser: ' + await browser.version())
+let extCopy = ''
+let failures = 0
+let count = 0
+const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+function check(name, ok, detail = '') {
+	count++
+	if (!ok) failures++
+	console.log((ok ? '  ok    ' : '  FAIL  ') + name + (ok || !detail ? '' : '\n          ' + detail))
+}
+async function until(fn, ms = 5000) {
+	const end = Date.now() + ms
+	for (;;) {
+		const v = await fn()
+		if (v || Date.now() > end) return v
+		await sleep(50)
+	}
+}
+
+try {
+	// The copy the checks install. system.display goes (getInfo() crashes
+	// headless Chrome on Windows, see drag-check); tabGroups is granted up
+	// front unless --optional asks for the build as it is.
+	extCopy = mkdtempSync(join(tmpdir(), 'tmp-group-check-ext-'))
+	cpSync(extDir, extCopy, {recursive: true})
+	const built = JSON.parse(readFileSync(join(extDir, 'manifest.json'), 'utf8'))
+	const manifest = JSON.parse(JSON.stringify(built))
+	manifest.permissions = (manifest.permissions || []).filter((x) => x !== 'system.display')
+	if (!optional) {
+		if (!manifest.permissions.includes('tabGroups')) manifest.permissions.push('tabGroups')
+		if (manifest.optional_permissions) {
+			manifest.optional_permissions = manifest.optional_permissions.filter((x) => x !== 'tabGroups')
+			if (!manifest.optional_permissions.length) delete manifest.optional_permissions
+		}
+	}
+	// for the question the manifest check asks the browser (never in the real build)
+	manifest.permissions.push('management')
+	writeFileSync(join(extCopy, 'manifest.json'), JSON.stringify(manifest, null, '	'))
+	const extId = await browser.installExtension(extCopy)
+	const extOrigin = 'chrome-extension://' + extId
+	const ctl = await browser.newPage()
+	await ctl.goto(extOrigin + '/LICENSE.md')
+	const api = (fn, ...args) => ctl.evaluate(fn, ...args)
+
+	// ------------------------------------------------------------ the manifest
+	// What an update from a build without tabGroups would ask the user: Chrome
+	// disables an extension whose update adds a warning until the user accepts
+	// it (decisions 2026-12-10). The built manifest must add none.
+	console.log('\nthe manifest')
+	{
+		const without = JSON.parse(JSON.stringify(built))
+		without.permissions = without.permissions.filter((x) => x !== 'tabGroups')
+		delete without.optional_permissions
+		// (the call was named getPermissionWarningByManifest before Chrome's rename)
+		const warn = (m) => api((s) => new Promise((ok) => (chrome.management.getPermissionWarningsByManifest || chrome.management.getPermissionWarningByManifest).call(chrome.management, s, ok)), JSON.stringify(m))
+		const before = await warn(without), after = await warn(built)
+		const added = after.filter((w) => !before.includes(w))
+		check('the built manifest adds no permission warning over one without tabGroups', added.length === 0, 'adds: ' + JSON.stringify(added))
+		const required = JSON.parse(JSON.stringify(without))
+		required.permissions.push('tabGroups')
+		const asRequired = (await warn(required)).filter((w) => !before.includes(w))
+		console.log('          (tabGroups as a required permission would add: ' + JSON.stringify(asRequired) + ')')
+	}
+
+	// The fixture: window A (four tabs), window B (three tabs, the first two in
+	// the red group "Work"), the popup in a tab of the control window.
+	async function fixture(settings = {}) {
+		for (const t of browser.targets()) {
+			if (!t.url().includes('/popup.html')) continue
+			const p = await t.asPage().catch(() => null)
+			await p?.close().catch(() => {})
+		}
+		await api(async () => {
+			const me = await chrome.tabs.getCurrent()
+			for (const w of await chrome.windows.getAll()) if (w.id !== me.windowId) await chrome.windows.remove(w.id)
+			// and what an earlier check may have left in the control window
+			for (const t of await chrome.tabs.query({windowId: me.windowId})) if (t.id !== me.id && t.url !== 'about:blank') await chrome.tabs.remove(t.id)
+		})
+		const made = await api(async (urls, grouped) => {
+			await chrome.storage.local.clear()
+			await chrome.storage.session?.clear()
+			const out = []
+			for (const list of urls) {
+				const w = await chrome.windows.create({url: list, focused: false, width: 900, height: 700})
+				out.push({id: w.id, tabs: (await chrome.tabs.query({windowId: w.id})).sort((a, b) => a.index - b.index).map((t) => t.id)})
+			}
+			let groupId = -1
+			if (grouped && chrome.tabGroups) {
+				groupId = await chrome.tabs.group({tabIds: out[1].tabs.slice(0, 2), createProperties: {windowId: out[1].id}})
+				await chrome.tabGroups.update(groupId, {title: 'Work', color: 'red'})
+			} else if (grouped) {
+				groupId = await chrome.tabs.group({tabIds: out[1].tabs.slice(0, 2), createProperties: {windowId: out[1].id}})
+			}
+			return {a: out[0], b: out[1], groupId}
+		}, [[page('Alpha'), page('Bravo'), page('Charlie'), page('Delta')], [page('Echo'), page('Foxtrot'), page('Golf')]], true)
+		await api((values) => chrome.storage.local.set(values), {layout: 'blocks', theme: 'light', animations: false, ...settings})
+		// window A has the focus, as the user's own window would
+		await api((id) => chrome.windows.update(id, {focused: true}), made.a.id)
+		return made
+	}
+	async function openPopup() {
+		// in the control window, not in the window that has the focus: the
+		// windows under test hold only their own tabs
+		const opened = browser.waitForTarget((t) => t.url().startsWith(extOrigin + '/popup.html'), {timeout: 10000})
+		await api(async (url) => { const me = await chrome.tabs.getCurrent(); await chrome.tabs.create({windowId: me.windowId, url, active: true}) }, extOrigin + '/popup.html')
+		const p = await (await opened).asPage()
+		await p.bringToFront()
+		await p.setViewport({width: 1100, height: 1400})
+		const errors = []
+		p.on('pageerror', (e) => errors.push(String(e)))
+		p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+		await p.waitForFunction(() => document.querySelectorAll('.window:not(.session) .tab').length >= 7, {timeout: 10000})
+		p.errors = errors
+		return p
+	}
+	// the browser's own record: every window's tabs with their group
+	const state = () => api(async () => {
+		const groups = chrome.tabGroups ? await chrome.tabGroups.query({}) : []
+		const out = {}
+		for (const w of await chrome.windows.getAll({populate: true})) {
+			out[w.id] = w.tabs.map((t) => ({id: t.id, title: t.title, groupId: t.groupId}))
+		}
+		return {windows: out, groups}
+	})
+	const groupsOfWindow = (s, windowId) => s.groups.filter((g) => g.windowId === windowId)
+	const click = async (p, selector, opts = {}) => {
+		const el = await p.waitForSelector(selector, {timeout: 5000})
+		const box = await el.boundingBox()
+		if (opts.mod) await p.keyboard.down(MOD)
+		await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2, {count: opts.count || 1})
+		if (opts.mod) await p.keyboard.up(MOD)
+	}
+
+	if (optional) {
+		// ------------------------------------------- without the permission
+		console.log('\nwithout the tabGroups permission')
+		const f = await fixture()
+		const p = await openPopup()
+		await sleep(500)
+		check('the popup lists every tab', await p.$$eval('.window:not(.session) .tab', (els) => els.length) >= 7)
+		check('no group header and no group box is shown', await p.$$eval('.tab-group-header, .tab-group-box', (els) => els.length) === 0)
+		check('no tab carries a group bar', await p.$$eval('.tab.grouped', (els) => els.length) === 0)
+		check('the popup logs no error', p.errors.length === 0, p.errors.join(' | '))
+		const s = await state()
+		check('the browser still has the group', s.windows[f.b.id].filter((t) => t.groupId === f.groupId).length === 2)
+		await p.close()
+	} else {
+		// ------------------------------------------------------- the popup
+		console.log('\nthe popup shows the groups')
+		{
+			const f = await fixture()
+			const p = await openPopup()
+			const header = await p.waitForSelector('.tab-group-header', {timeout: 5000}).catch(() => null)
+			check('window B has one group header', !!header && await p.$$eval('.tab-group-header', (els) => els.length) === 1)
+			check('the header carries the group\'s name', await p.$eval('.tab-group-header .group-name', (el) => el.textContent).catch(() => '') === 'Work')
+			check('its two tabs are marked as grouped, the others are not', await p.$$eval('.tab.grouped', (els) => els.map((e) => e.id).sort().join()) === f.b.tabs.slice(0, 2).map((id) => 'tab-' + id).sort().join())
+			check('the box is in the group\'s color (red)', await p.$eval('.tab-group-box', (el) => getComputedStyle(el).borderTopColor).catch(() => '') === 'rgb(217, 48, 37)')
+
+			// a change in the browser reaches the popup
+			await api((id) => chrome.tabGroups.update(id, {title: 'Play', color: 'blue'}), f.groupId)
+			check('a rename in the browser shows in the popup', !!await until(() => p.$eval('.tab-group-header .group-name', (el) => el.textContent === 'Play').catch(() => false)))
+
+			// ---------------------------------------------- the header's buttons
+			console.log('\nthe header\'s buttons')
+			await click(p, '.tab-group-header .group-button[aria-label="Change the group\'s color"]')
+			check('the color button steps the browser\'s group to the next color', !!await until(async () => (await state()).groups.find((g) => g.id === f.groupId)?.color === 'red'))
+
+			await click(p, '.tab-group-header .group-button[aria-label="Rename the group"]')
+			const input = await p.waitForSelector('.group-name-input', {timeout: 3000}).catch(() => null)
+			check('the pencil opens a name box', !!input)
+			if (input) {
+				await input.click({count: 3})
+				await p.keyboard.type('Reading')
+				await p.keyboard.press('Enter')
+			}
+			check('Enter renames the browser\'s group', !!await until(async () => (await state()).groups.find((g) => g.id === f.groupId)?.title === 'Reading'))
+
+			// collapse in the list only: the browser's group stays open
+			await click(p, '.tab-group-header .group-toggle')
+			check('the toggle hides the group\'s tabs in the list', !!await until(() => p.$$eval('.tab.grouped', (els) => els.length === 2 && els.every((e) => e.getBoundingClientRect().width === 0))))
+			check('and leaves the browser\'s group open', (await state()).groups.find((g) => g.id === f.groupId)?.collapsed === false)
+			check('the header counts the hidden tabs', await p.$eval('.tab-group-header .group-count', (el) => el.textContent).catch(() => '') === '2')
+			await click(p, '.tab-group-header .group-toggle')
+			check('a second click shows them again', !!await until(() => p.$$eval('.tab.grouped', (els) => els.length === 2 && els.every((e) => e.getBoundingClientRect().width > 0))))
+
+			// add the selected tab (the third of window B) to the group
+			await click(p, '#tab-' + f.b.tabs[2], {mod: true})
+			await click(p, '.tab-group-header .group-button[aria-label="Add the selected tabs to the group"]')
+			check('Add selected puts the selected tab in the group', !!await until(async () => (await state()).windows[f.b.id].every((t) => t.groupId === f.groupId)))
+			check('and the tab stays in its window', (await state()).windows[f.b.id].length === 3 && (await state()).windows[f.a.id].length === 4)
+
+			await click(p, '.tab-group-header .group-button[aria-label="Ungroup the tabs"]')
+			check('Ungroup takes every tab out, the tabs stay open', !!await until(async () => { const s = await state(); return s.windows[f.b.id].length === 3 && s.windows[f.b.id].every((t) => t.groupId === -1) }), JSON.stringify((await state()).windows[f.b.id]))
+			check('the header is gone', !!await until(() => p.$$eval('.tab-group-header', (els) => els.length === 0)))
+			check('the popup logged no error', p.errors.length === 0, p.errors.join(' | '))
+			await p.close()
+		}
+
+		// ------------------------------------------------------ Group selected
+		// The popup lives in the control window; the selected tabs are in window
+		// B and window A has the focus. The new group must be made in window B.
+		console.log('\nGroup selected')
+		{
+			const f = await fixture()
+			const p = await openPopup()
+			await click(p, '#tab-' + f.b.tabs[2], {mod: true})
+			const button = await p.waitForSelector('#window-' + f.b.id + ' .group-selected', {timeout: 3000}).catch(() => null)
+			check('window B offers "Group selected"', !!button)
+			if (button) await button.click()
+			const done = await until(async () => { const s = await state(); return s.groups.length === 2 })
+			const s = await state()
+			check('a second group exists', !!done)
+			check('the selected tab is still in window B', s.windows[f.b.id]?.some((t) => t.id === f.b.tabs[2]), 'windows: ' + JSON.stringify(s.windows))
+			check('and its new group is in window B', groupsOfWindow(s, f.b.id).length === 2, 'groups: ' + JSON.stringify(s.groups))
+			check('window A is as it was', s.windows[f.a.id]?.length === 4 && s.windows[f.a.id].every((t) => t.groupId === -1))
+			await p.close()
+		}
+
+		// ------------------------------------------- a saved tab opened in a group
+		// What a saved tab dropped on an open window asks the worker for: opened
+		// between the two tabs of the group it joins the group, opened after the
+		// last tab it stays outside.
+		console.log('\na saved tab opened in an open window')
+		{
+			const f = await fixture()
+			const open = (index, name) => api((m) => chrome.runtime.sendMessage(m), {command: 'open_saved_tabs', window_id: f.b.id, index, saved_tabs: [{url: page(name), pinned: false}]})
+			check('the worker opens it', await open(1, 'Inside') === 1)
+			let s = await until(async () => { const st = await state(); return st.windows[f.b.id].length === 4 ? st : null }) || await state()
+			const inside = s.windows[f.b.id][1]
+			check('between the group\'s two tabs', s.windows[f.b.id].length === 4 && s.windows[f.b.id][0].groupId === f.groupId && s.windows[f.b.id][2].groupId === f.groupId, JSON.stringify(s.windows[f.b.id]))
+			check('and it is in the group', !!inside && inside.groupId === f.groupId, JSON.stringify(inside))
+			await open(undefined, 'Outside')
+			s = await until(async () => { const st = await state(); return st.windows[f.b.id].length === 5 ? st : null }) || await state()
+			check('one opened at the end of the window is in no group', s.windows[f.b.id].length === 5 && s.windows[f.b.id][4].groupId === -1, JSON.stringify(s.windows[f.b.id]))
+		}
+
+		// --------------------------------------------------- save and restore
+		// Window B is saved from the popup and closed; window A has the focus
+		// when the saved window is restored. The group comes back in the new
+		// window, and window A is left alone.
+		console.log('\nsave and restore')
+		{
+			const f = await fixture()
+			await api((id) => chrome.tabGroups.update(id, {collapsed: false}), f.groupId)
+			const p = await openPopup()
+			await click(p, '#window-' + f.b.id + ' .tabaction.save')
+			const saved = await until(() => api(async () => {
+				const all = Object.values((await chrome.storage.local.get(null))).flatMap((v) => Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : [])
+				return all.find((s) => s && Array.isArray(s.tabs) && Array.isArray(s.tabGroups)) || null
+			}))
+			check('the saved window remembers the group', !!saved && saved.tabGroups.length === 1 && saved.tabGroups[0].title === 'Work' && saved.tabGroups[0].color === 'red', JSON.stringify(saved && saved.tabGroups))
+			check('and which of its tabs were in it', !!saved && saved.tabs.filter((t) => t.groupId === saved.tabGroups[0].id).length === 2)
+			await api((id) => chrome.windows.remove(id), f.b.id)
+			await api((id) => chrome.windows.update(id, {focused: true}), f.a.id)
+			await sleep(300)
+			let newId
+			if (saved) newId = await api((session) => chrome.runtime.sendMessage({command: 'create_window_with_session_tabs', session, tab_id: null}), saved)
+			const s = await until(async () => { const st = await state(); return st.groups.length ? st : null }) || await state()
+			check('restoring opens a new window with the three tabs', !!newId && s.windows[newId]?.length === 3, 'window ' + newId + ': ' + JSON.stringify(s.windows[newId]))
+			const g = s.groups[0]
+			check('the group is back, with its name and color', s.groups.length === 1 && g.title === 'Work' && g.color === 'red', JSON.stringify(s.groups))
+			check('in the restored window, not in the focused one', !!g && g.windowId === newId, 'group in window ' + (g && g.windowId) + ', restored ' + newId + ', focused ' + f.a.id)
+			check('around the same two tabs', !!g && s.windows[newId]?.filter((t) => t.groupId === g.id).map((t) => t.title).join() === 'Echo,Foxtrot', JSON.stringify(s.windows[newId]))
+			check('window A is as it was', s.windows[f.a.id]?.length === 4 && s.windows[f.a.id].every((t) => t.groupId === -1), JSON.stringify(s.windows[f.a.id]))
+			await p.close()
+		}
+	}
+} catch (e) {
+	failures++
+	console.error('\ngroup-check stopped: ' + (e && e.stack || e))
+} finally {
+	await browser.close().catch(() => {})
+	server.close()
+	for (const dir of [profile, extCopy]) if (dir) try { rmSync(dir, {recursive: true, force: true, maxRetries: 5}) } catch {}
+}
+console.log('\n' + (failures ? failures + ' of ' + count + ' failed' : 'all ' + count + ' passed'))
+process.exit(failures ? 1 : 0)
