@@ -140,9 +140,11 @@ List view, median of 3 runs:
   refresh at once: a window opening with 10 tabs costs 6 to 13 refreshes.
 - A tab that starts or stops playing sound is one event and one full refresh, like a title change.
   For a few seconds after the start the page keeps recalculating styles (about 75 times in the
-  first 1.5 s: 99 ms of main thread here, 634 ms on the Intel MacBook with 1002 tabs), then it
-  comes to rest: over 6 s of playing, 10 recalculations and 12 ms. The numbers above were taken
-  with 1.5 s per scenario, so `soundPlays` there still shows that tail; the scenario now waits 5 s.
+  first 1.5 s: 99 ms of main thread here, 634 ms on the Intel MacBook with 1002 tabs). In Chrome
+  158 on the Mac it then comes to rest (over 6 s of playing, 10 recalculations and 12 ms); in
+  Chrome for Testing 154 on the CI runner it does not (90 recalculations in 1.5 s, five seconds
+  after the start). Why the two differ is open. The numbers above were taken with 1.5 s per
+  scenario, so `soundPlays` there still shows the start; the scenario now waits 5 s.
 - A browser in use (`busy`: two titles ticking, two tabs playing) refreshes the list twice a
   second: in 10 s, 20 refreshes and 8880 tile renders for 4 tiles that changed, 0.84 s of main
   thread.
