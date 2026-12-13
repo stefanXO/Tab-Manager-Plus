@@ -7,7 +7,7 @@ import { test, describe, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import {
 	groupRuns, foldedAway, dropRegroup, savedGroups, restorePlan, nextColor, groupLabel, groupsAvailable,
-	loadGroups, regroupMoved, groupsOptional, groupCss, groupNew, groupInto, ungroupAll, updateGroup, collapsedFromStored, readCollapsed, writeCollapsed,
+	loadGroups, regroupMoved, groupsOptional, groupCss, groupNew, groupInto, ungroupAll, updateGroup, collapsedFromStored, readCollapsed, writeCollapsed, groupsEnabled, groupsOnNow,
 	type TabGroup, type SavedTabGroup,
 } from "../src/helpers/tabGroups.ts";
 
@@ -259,5 +259,30 @@ describe("folded groups", () => {
 	test("without storage.session they read empty and write nothing", async () => {
 		assert.equal((await readCollapsed()).size, 0);
 		await writeCollapsed(new Set([1]));
+	});
+});
+
+describe("groupsEnabled", () => {
+	test("needs the API, and the permission when it is optional", () => {
+		assert.equal(groupsEnabled(false, false, true), false);
+		assert.equal(groupsEnabled(true, false, false), true);
+		assert.equal(groupsEnabled(true, true, false), false);
+		assert.equal(groupsEnabled(true, true, true), true);
+	});
+	test("groupsOnNow asks the browser for the permission only when it is optional", async () => {
+		assert.equal(await groupsOnNow(), false);
+		let asked = 0;
+		const make = (optional : string[], granted : boolean) => ({
+			tabGroups: {},
+			runtime: { getManifest: () => ({ optional_permissions: optional }) },
+			permissions: { contains: async () => { asked++; return granted; } },
+		});
+		globals.chrome = make([], false);
+		assert.equal(await groupsOnNow(), true);
+		assert.equal(asked, 0);
+		globals.chrome = make(["tabGroups"], false);
+		assert.equal(await groupsOnNow(), false);
+		globals.chrome = make(["tabGroups"], true);
+		assert.equal(await groupsOnNow(), true);
 	});
 });

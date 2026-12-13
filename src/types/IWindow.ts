@@ -15,6 +15,8 @@ export interface IWindow {
 	tabs: browser.Tabs.Tab[],
 	// the browser's tab groups and the ones folded in the popup
 	tabGroups?: Map<number, TabGroup>,
+	// the popup uses tab groups: "Group selected" and the saved bars show
+	groupsOn?: boolean,
 	collapsedGroups?: Set<number>,
 	searchActive: boolean,
 	// the search, for the matched parts of a title (bold in List view)

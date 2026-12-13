@@ -22,7 +22,7 @@ import {tabDropBefore} from '../tabDropSide';
 import {actionHelp} from '../actionHelp';
 import {ACTION_BUTTON} from '../buttonKeys';
 import {cardClickEventActs} from '../cardClick';
-import {GroupRun, groupRuns, groupCss, foldedAway, groupsAvailable, groupNew} from "@helpers/tabGroups";
+import {GroupRun, groupRuns, groupCss, foldedAway, groupNew} from "@helpers/tabGroups";
 import {TabGroupHeader} from "./TabGroupHeader";
 
 export class Window extends React.Component<IWindow, IWindowState> {
@@ -235,7 +235,7 @@ export class Window extends React.Component<IWindow, IWindowState> {
 							{...actionHelp("Open a new tab")}
 							onClick={this.addTab}
 						/>
-						{selectedHere.length > 0 && groupsAvailable() ? (
+						{selectedHere.length > 0 && this.props.groupsOn ? (
 							<div
 								className={"icon tabaction group-selected " + (isBlockLayout(this.props.layout) ? "" : "windowaction")}
 								role="button"

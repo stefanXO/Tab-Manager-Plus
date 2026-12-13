@@ -1,7 +1,7 @@
 import {getLocalStorage, setLocalStorage, getLocalStorageMap} from "@helpers/storage";
 import {LiveStorage, LiveMark, idMap, idList} from "../liveStorage";
 import {LIVE_KEYS, LiveKey} from "../boot";
-import {TabGroup, loadGroups, groupEvents, groupsAvailable, GROUPS_PERMISSION, readCollapsed, writeCollapsed, foldedAway, regroupMoved} from "@helpers/tabGroups";
+import {TabGroup, loadGroups, groupEvents, groupsAvailable, groupsOnNow, GROUPS_PERMISSION, readCollapsed, writeCollapsed, foldedAway, regroupMoved} from "@helpers/tabGroups";
 import {readSettings, writeBootCache, SETTING_DEFAULTS, Settings, Layout, LAYOUT, saveSetting} from "@helpers/settings";
 import {sortWindows} from "@helpers/windows";
 import {pickWindowOrder, boundsSignature, BOUNDS_POLL_MS, WindowOrder, WINDOW_ORDER_LABELS, WINDOW_ORDER_DIRECTIONS} from "@helpers/windowOrder";
@@ -300,6 +300,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			sessionsFeature: sessionsFeature,
 			supportLinks: supportLinks,
 			tabGroups: boot ? boot.tabGroups : new Map<number, TabGroup>(),
+			groupsOn: boot ? boot.groupsOn : false,
 			collapsedGroups: boot ? boot.collapsed : new Set<number>(),
 			lastOpenWindow: -1,
 			windows: [],
@@ -759,6 +760,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 								window={window}
 								tabs={window.tabs}
 								tabGroups={this.state.tabGroups}
+								groupsOn={this.state.groupsOn}
 								collapsedGroups={this.state.collapsedGroups}
 								incognito={window.incognito}
 								layout={this.state.layout}
@@ -801,6 +803,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 								window={window}
 								tabs={window.tabs}
 								tabGroups={this.state.tabGroups}
+								groupsOn={this.state.groupsOn}
 								collapsedGroups={this.state.collapsedGroups}
 								incognito={window.incognito}
 								layout={this.state.layout}
@@ -836,6 +839,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 										key={"session" + window.id}
 										session={window}
 										tabs={window.tabs}
+										groupsOn={this.state.groupsOn}
 										incognito={window.incognito}
 										layout={this.state.layout}
 										selection={this.state.selection}
@@ -2041,6 +2045,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			window.location.reload();
 			return;
 		}
+		this.setState({ groupsOn: await groupsOnNow() });
+		if (this.unmounted) return;
 		this.subscribeGroups();
 		this.runUpdate();
 	};
@@ -2056,8 +2062,12 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// the order (windowAge) and when each window was last active are the
 		// worker's records, followed in `live`: only the windows (and the tab
 		// groups, which go with them) are asked for
-		const [windows, tabGroups] = await Promise.all([browser.windows.getAll({ populate: true }), loadGroups()]);
-		const patch = { ...this.windowState(this.sorted(windows, this.state)), tabGroups };
+		const groupsOn = await groupsOnNow();
+		const [windows, tabGroups] = await Promise.all([
+			browser.windows.getAll({ populate: true }),
+			groupsOn ? loadGroups() : Promise.resolve(new Map<number, TabGroup>())
+		]);
+		const patch = { ...this.windowState(this.sorted(windows, this.state)), tabGroups, groupsOn };
 		for (let id of this.state.selection.keys()) {
 			// saved tabs are never in tabsbyid (sessionSync drops the ones that are gone)
 			if (!isSavedTabKey(id) && !this.state.tabsbyid.has(id)) {

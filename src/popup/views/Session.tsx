@@ -7,7 +7,6 @@ import {maybePluralize} from "@helpers/utils";
 import * as browser from 'webextension-polyfill';
 import {ICommand, ISession} from '@types';
 import * as S from "@strings";
-import {groupsAvailable} from "@helpers/tabGroups";
 import {popupScreen} from "@helpers/popup_size";
 import {restoreDisplays} from "../restoreDisplays";
 import {ManagerContext, ITabManagerActions} from '../context';
@@ -78,7 +77,7 @@ export class Session extends React.Component<ISession, ISessionState> {
 		// session is never changed by rendering; restoring still sends the index.
 		const sessionTabs = this.props.tabs.map((tab) => Object.assign({}, tab, {id: savedTabKeys.key(this.props.session.id, tab.index)}));
 		// the saved groups by id, for the color bar of the grouped saved tabs (bar only, no header)
-		const savedGroups = groupsAvailable() ? this.props.session.tabGroups : undefined;
+		const savedGroups = this.props.groupsOn ? this.props.session.tabGroups : undefined;
 		let tabs = sessionTabs.map((tab) => {
 			// a selected tab is never hidden: it fades like any non-match
 			const show = tabShow(tab.id, this.props.hiddenTabs, this.props.filterTabs, this.props.selection);

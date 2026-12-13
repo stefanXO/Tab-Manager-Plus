@@ -3,7 +3,7 @@
 import * as browser from 'webextension-polyfill';
 import * as S from "@strings";
 import {settingsFromStored, Settings, SETTING_READ_KEYS} from "@helpers/settings";
-import {TabGroup, loadGroups, groupEvents, readCollapsed} from "@helpers/tabGroups";
+import {TabGroup, loadGroups, groupEvents, readCollapsed, groupsOnNow} from "@helpers/tabGroups";
 import {LiveStorage, LiveMark} from "./liveStorage";
 
 // Everything the first render needs, fetched in parallel before the popup
@@ -27,6 +27,8 @@ export interface BootData {
 	windows : browser.Windows.Window[];
 	// the browser's tab groups by id (empty without the tab groups API)
 	tabGroups : Map<number, TabGroup>;
+	// the tab groups are in use (the API is there and, if optional, the permission is granted)
+	groupsOn : boolean;
 	// the groups the user folded in the popup (storage.session)
 	collapsed : Set<number>;
 	// the window order, the last-active times and the windows' names and
@@ -86,15 +88,16 @@ export async function fetchBootData(version : string, live : LiveStorage<LiveKey
 		const saved = browser.storage.local.get(S.sessions).then(
 			(stored) => stored[S.sessions] ?? {},
 			(e) => { console.error("the saved windows could not be read", e); return null; });
+		const groupsOn = await groupsOnNow();
 		const [stored, windows, tabGroups, collapsed] = await Promise.all([
 			browser.storage.local.get([...SETTING_READ_KEYS, ...FIRST_KEYS]),
 			browser.windows.getAll({ populate: true }),
-			loadGroups(),
+			groupsOn ? loadGroups() : Promise.resolve(new Map<number, TabGroup>()),
 			readCollapsed()
 		]);
 		live.take(stored, mark, FIRST_KEYS);
 		const settings = await settingsFromStored(version, stored);
-		return { settings, windows, tabGroups, collapsed, live, mark, saved, changed, moved };
+		return { settings, windows, tabGroups, groupsOn, collapsed, live, mark, saved, changed, moved };
 	} catch (e) {
 		// popup.tsx tries again: with new listeners
 		changed();

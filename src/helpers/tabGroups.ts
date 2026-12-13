@@ -69,6 +69,26 @@ export function groupsAvailable() : boolean {
 	return api() !== undefined;
 }
 
+/** Whether the popup uses tab groups: the API is there and, when the permission is optional, it is granted. */
+export function groupsEnabled(available : boolean, optional : boolean, granted : boolean) : boolean {
+	return available && (!optional || granted);
+}
+
+/** `groupsEnabled` for the browser as it is now. Never rejects. */
+export async function groupsOnNow() : Promise<boolean> {
+	if (!groupsAvailable()) return false;
+	const optional = groupsOptional();
+	let granted = false;
+	if (optional) {
+		try {
+			granted = await roots().find((root) => root.permissions?.contains).permissions.contains(GROUPS_PERMISSION);
+		} catch {
+			// treated as not granted
+		}
+	}
+	return groupsEnabled(true, optional, granted);
+}
+
 /** All groups of all windows by id; empty without the API or when it fails. */
 export async function loadGroups() : Promise<Map<number, TabGroup>> {
 	const groups = new Map<number, TabGroup>();
