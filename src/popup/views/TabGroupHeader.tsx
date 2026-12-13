@@ -49,7 +49,7 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, ITabGroupHe
 		const toggle = collapsed ? "Expand the group" : "Collapse the group";
 		return (
 			<div
-				className={"tab-group-header" + (collapsed ? " collapsed" : "") + (group.collapsed ? " browser-collapsed" : "")}
+				className={"tab-group-header" + (collapsed ? " collapsed" : "")}
 				style={{ "--group-color": groupCss(group.color) } as React.CSSProperties}
 				data-hover={groupLabel(group) + "\n" + maybePluralize(count, "tab") + " in this group"}
 				onClick={this.stop}
@@ -132,6 +132,7 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, ITabGroupHe
 	nameKey = (e : React.KeyboardEvent<HTMLInputElement>) => {
 		e.stopPropagation();
 		e.nativeEvent.stopPropagation();
+		if (e.nativeEvent.isComposing) return;
 		if (e.key === "Enter") {
 			e.preventDefault();
 			this.saveName();

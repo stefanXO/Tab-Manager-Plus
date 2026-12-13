@@ -146,7 +146,7 @@ describe("tabStats", () => {
 		const a = t(WORK, "https://a.test/", { index: 0 });
 		const ctx = { now: NOW, windowTabs: [a], allTabs: [a] };
 		const s = tabStats(a, { ...ctx, group: "Review" });
-		assert.equal(keyed(s.lines, "group"), "Group: Review");
+		assert.equal(keyed(s.lines, "group"), "in group Review");
 		assert.deepEqual(s.lines.map((l) => l.key), ["position", "group"]);
 		assert.equal(keyed(tabStats(a, { ...ctx, group: "" }).lines, "group"), undefined);
 		assert.equal(keyed(tabStats(a, ctx).lines, "group"), undefined);

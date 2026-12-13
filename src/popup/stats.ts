@@ -41,9 +41,9 @@ export interface StatsWindow {
 // the small pictures a card can put in front of a line or a word: the list
 // view's state chip badges (asleep, muted, playing, pinned), a few of the
 // toolbar images (position, opener, copies), and line drawings (active: a
-// clock, zoom, tabs, sites, used, window, monitor, hint)
+// clock, zoom, group, tabs, sites, used, window, monitor, hint)
 export type StatsIcon = "active" | "asleep" | "muted" | "playing" | "pinned" | "position" | "opener" | "copies"
-	| "zoom" | "tabs" | "sites" | "used" | "window" | "monitor" | "hint" | "saved";
+	| "zoom" | "group" | "tabs" | "sites" | "used" | "window" | "monitor" | "hint" | "saved";
 
 // one word group of a line, drawn with its own icon ("· "-separated)
 export interface StatsItem {
@@ -183,7 +183,7 @@ export function tabStats(tab : StatsTab, ctx : TabStatsContext) : StatsCard {
 		add("position", "tab " + (tab.index + 1) + " of " + ctx.windowTabs.length, "position");
 	}
 
-	if (ctx.group) add("group", "Group: " + ctx.group);
+	if (ctx.group) add("group", "in group " + ctx.group, "group");
 
 	const all = [...ctx.allTabs];
 	if (tab.openerTabId !== undefined && tab.openerTabId !== tab.id) {

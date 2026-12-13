@@ -273,6 +273,10 @@ const STATES = [
 	// longer matches and the click is skipped
 	{name: 'tab-groups-collapsed', layouts: LAYOUTS, scaleLayouts: [], widths: ['800x600'], themes: ['light'], fake: GROUPS,
 		apply: {clicks: [{sel: '#window-101 .tab-group-header .group-toggle[aria-expanded="true"]', optional: true}]}},
+	// one tab selected (Ctrl+click a tab of Work that is in no group), so that window's
+	// "Group selected" button shows. Every layout, light, 800x600 and 380x900
+	{name: 'tab-groups-selected', layouts: LAYOUTS, scaleLayouts: [], widths: ['800x600', '380x900'], themes: ['light'], fake: GROUPS,
+		apply: {clicks: [{sel: '#tab-4:not(.selected)', ctrl: true, optional: true}]}},
 	// the "Window style" box with the real mouse on it: over the Compact mode
 	// switch (which shows its help text in the header), then onto that option's
 	// description text. The only state that moves the mouse, so :hover applies.
@@ -283,6 +287,8 @@ const STATES = [
 	// window card opens anywhere on a window that is not a tab, under the
 	// pointer) until the card is open. dpr 1, 800x600 and 380x900 only
 	{name: 'tab-stats', layouts: ['blocks', 'vertical'], scaleLayouts: [], widths: ['800x600', '380x900'], apply: {}, stats: '#tab-15'},
+	// the same card for a tab in a group: the "in group Review" line (GROUPS)
+	{name: 'tab-stats-group', layouts: ['blocks', 'vertical'], scaleLayouts: [], widths: ['800x600', '380x900'], fake: GROUPS, apply: {}, stats: '#tab-2'},
 	// the same card for a tab of a saved window (src/popup/stats.ts savedTabStats):
 	// the pinned Hacker News tab of "Conference reading" (open twice in Research),
 	// its Wikipedia tab (open once), the unopened react tab, and an open tab that

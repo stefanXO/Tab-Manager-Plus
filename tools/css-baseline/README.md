@@ -208,6 +208,10 @@ currently on disk — there is no stale copy to forget about.
   Only these states have groups: the state's `fake.groups` comes in before load as `window.__fakeGroups`, and
   `fake-browser.js` then gives every tab a `groupId` and adds `chrome.tabGroups`; without it there is no tab groups
   API, as in a browser without the permission, so every other shot is as before
+- `tab-groups-selected`: the groups of `tab-groups` with one tab of Work (`#tab-4`, in no group) selected by a
+  Ctrl+click, so that window's "Group selected" button shows; every layout, light only, 800x600 and 380x900
+- `tab-stats-group`: the `tab-stats` card on a grouped tab (`#tab-2`, in "Review" of `GROUPS`), so its
+  "in group Review" line shows; `blocks` + `vertical`, light and dark, 800x600 and 380x900
 - `saved-tabs-delete` (+ `-key`, `-all`, `-two`, `-undo`): deleting selected saved tabs
   (`src/popup/savedDelete.ts`): Ctrl+click tabs of a saved window, then the trash button
   (`-key`: Ctrl+Delete, via a `{key: 46, ctrl: true}` entry in `apply.clicks`); `-all` selects every
