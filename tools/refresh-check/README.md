@@ -75,8 +75,8 @@ machine for the same build, give or take how a burst of events falls into the po
 wait. `budget.json` holds the caps and what was measured.
 
 The sound scenarios play a tone far too quiet to hear, and the browser is started unmuted so that it
-calls the tab audible. A machine without an audio device (a CI runner) may still not report it:
-`soundStart` and `soundStop` are then listed as not checked.
+calls the tab audible (the CI runner does too). Where a browser does not report it, `soundStart` and
+`soundStop` are listed as not checked.
 
 `scenarios.mjs` holds the scenarios and the table; `check.mjs` drives Chromium browsers
 (`CHROME_PATH` picks one), `firefox.mjs` drives Firefox through the Marionette client of
@@ -139,7 +139,8 @@ List view, median of 3 runs:
 - A tab that starts or stops playing sound is one event and one full refresh, like a title change.
   While it plays no event comes and nothing renders, yet the page is not idle: about 75 style
   recalculations in 1.5 s (99 ms of main thread here, 634 ms on the Intel MacBook with 1002 tabs).
-  Not looked into; the speaker icon is the likely cause.
+  The playing tile is animated (`audible` in `css/motion.css`, on `background-color`, and the
+  animated speaker badge), which fits; why each recalculation costs more with more tabs is open.
 - A drag gets no browser event and still renders the whole list several times: carried over 20
   rows and let go, 22 commits and 799 tile renders; dropped 10 places down, 26 commits and 1687.
 - Nothing happens while nothing happens.
