@@ -1088,5 +1088,72 @@ export function checks(ctx) {
 		return 'option stored on; after focusing First, Second and Spare are minimized (' + JSON.stringify(states) + ')'
 	})
 
+	// =====================================================================
+	// TAB GROUPS (Firefox 139 and newer; the permission comes with the install)
+	// =====================================================================
+	const groupIds = (w) => h.api(`return (await B.tabs.query({windowId: A})).sort((a, b) => a.index - b.index).map((t) => t.groupId)`, w)
+	const groupsIn = (w) => h.api(`return (await B.tabGroups.query({windowId: A})).map((g) => [g.title, g.color])`, w)
+	// the first two tabs of the window in the red group "Work"; MANUAL where the browser has no tab groups
+	async function makeGroup(w) {
+		if (!await h.api(`return !!(B.tabGroups && B.tabs.group)`)) throw manual('this browser has no tab groups (tabGroups API)')
+		return h.api(`const t = (await B.tabs.query({windowId: A})).sort((a, b) => a.index - b.index); const id = await B.tabs.group({tabIds: [t[0].id, t[1].id], createProperties: {windowId: A}}); await B.tabGroups.update(id, {title: 'Work', color: 'red'}); return id`, w)
+	}
+	add('G01', 'Tab groups: a group made in the browser shows a header with its name over its two tabs; Ungroup in the header takes them out, the tabs stay', '-', async () => {
+		const {w2} = await fixture({saved: false, prefsWindow: false})
+		const g = await makeGroup(w2)
+		const p = await openPopup('tab', 'tab', {saved: false})
+		await p.waitFor(`document.querySelector('.tab-group-header .group-name') ? true : false`, 8000)
+		expect(await p.ev(`return [...document.querySelectorAll('.tab-group-header .group-name')].map((e) => e.textContent)`), ['Work'], 'group headers')
+		expect(await titlesWith(p, 'grouped'), ['Delta', 'Echo'], 'tabs marked as grouped')
+		const s = await shot(p, 'G01')
+		await h.api(`await B.tabGroups.update(A, {title: 'Play'})`, g)
+		await p.waitFor(`document.querySelector('.tab-group-header .group-name').textContent === 'Play'`, 8000)
+		await p.click('.tab-group-header .group-button[aria-label="Ungroup the tabs"]')
+		await settleExpect(() => groupIds(w2), [-1, -1, -1], 'group ids after Ungroup')
+		expect(await titlesOf(w2), ['Delta', 'Echo', 'Foxtrot'], 'tabs of the window')
+		return 'header "Work" over Delta and Echo, a rename in the browser followed, Ungroup left three loose tabs, ' + s
+	})
+	add('G02', 'Tab groups: with the popup in another window, select a tab and "Group selected": the new group is made in the tab\'s own window', '-', async () => {
+		const {w1, w2} = await fixture({saved: false, prefsWindow: false})
+		await makeGroup(w2)
+		const p = await openPopup('tab', 'tab', {saved: false})
+		// selected by a search (a right-click or Ctrl+click does not select in a headless Firefox on a Mac)
+		await typeIn(p, 'Foxtrot')
+		await settleExpect(() => selectedOf(p), ['Foxtrot'], 'selected tabs')
+		await h.api(`await B.windows.update(A, {focused: true})`, w1)
+		try {
+			await p.waitFor(`document.querySelector('#window-${w2} .group-selected') ? true : false`, 8000)
+		} catch (e) {
+			throw new Error('no "Group selected" in the window of the selected tab; its action row: ' + await p.ev(`return document.querySelector('#window-' + arguments[0] + ' .window-actions, #window-' + arguments[0]).outerHTML.replace(/<svg[\s\S]*?<\/svg>/g, '').slice(-900)`, w2) + ' ' + await shot(p, 'G02-fail'))
+		}
+		await p.click('#window-' + w2 + ' .group-selected')
+		await settle(async () => (await groupsIn(w2)).length, 2, 6000)
+		expect(await titlesOf(w2), ['Delta', 'Echo', 'Foxtrot'], 'tabs of the window the tab was in')
+		expect((await groupsIn(w2)).length, 2, 'groups in that window')
+		expect(await titlesOf(w1), ['Alpha', 'Bravo', 'Charlie'], 'tabs of the focused window')
+		return 'Foxtrot stayed in its window, in a second group there; the focused window kept its three tabs, ' + await shot(p, 'G02')
+	})
+	add('G03', 'Tab groups: save a window with a group, close it, restore it: the group is back with its name and color, in the restored window', '-', async () => {
+		const {w1, w2} = await fixture({saved: false, prefsWindow: false})
+		await makeGroup(w2)
+		const p = await openPopup('tab', 'tab', {saved: false})
+		await p.waitFor(`document.querySelector('.tab-group-header') ? true : false`, 8000)
+		await p.click('#window-' + w2 + ' .tabaction.save')
+		const saved = await settle(() => h.api(`const {sessions} = await B.storage.local.get('sessions'); return Object.values(sessions || {}).map((s) => (s.tabGroups || []).map((g) => [g.title, g.color]))`), [[['Work', 'red']]], 6000)
+		expect(saved, [[['Work', 'red']]], 'groups the saved window remembers')
+		const before = await allWindowIds()
+		await h.api(`await B.windows.remove(A)`, w2)
+		await h.api(`await B.windows.update(A, {focused: true})`, w1)
+		await sleep(400)
+		const nw = await h.api(`const {sessions} = await B.storage.local.get('sessions'); return await B.runtime.sendMessage({command: 'create_window_with_session_tabs', session: Object.values(sessions)[0], tab_id: null})`)
+		await settle(() => groupsIn(nw), [['Work', 'red']], 8000)
+		expect(await groupsIn(nw), [['Work', 'red']], 'groups in the restored window')
+		const ids = await groupIds(nw)
+		if (!(ids.length === 3 && ids[0] !== -1 && ids[0] === ids[1] && ids[2] === -1)) throw new Error('group ids in the restored window: ' + JSON.stringify(ids))
+		expect(await titlesOf(w1), ['Alpha', 'Bravo', 'Charlie'], 'tabs of the focused window')
+		expect(await groupIds(w1), [-1, -1, -1], 'group ids of the focused window')
+		return 'saved with [Work, red], restored into window ' + nw + ' with the first two tabs in the group; the focused window untouched'
+	})
+
 	return list
 }

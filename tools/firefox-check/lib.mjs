@@ -42,7 +42,7 @@ export function servePages() {
 const wrap = (body) => `const B = window.wrappedJSObject.browser; const A = arguments[0]; return (async () => { ${body} })().then((r) => JSON.stringify(r === undefined ? null : r))`
 
 export class Harness {
-	constructor({port = 2871, headless = false, profile, extPath, log = console.log} = {}) {
+	constructor({port = Number(process.env.FFCHECK_PORT) || 2871, headless = false, profile, extPath, log = console.log} = {}) {
 		this.port = port; this.headless = headless; this.profile = profile; this.extPath = extPath; this.log = log
 		this.m = new Marionette(port)
 		this.pages = []

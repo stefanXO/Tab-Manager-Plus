@@ -259,7 +259,11 @@ globalThis.__fake = { storage, sessions: clone(sessions) };
 // across runs whatever else draws random numbers first.
 Math.random = () => 0.4218;
 // headless Chrome already defines window.chrome (without .runtime), so merge
-globalThis.chrome = Object.assign({}, globalThis.chrome, { runtime: { id: "demo" }, permissions, system: { display: { async getInfo() { return clone(displays); } } } });
+// The Chrome manifest's optional tabGroups ("Show tab groups" in the options,
+// helpers/tabGroups groupsOptional): only for a shot that asks for it
+// (shoot.mjs `optionalGroups`), so every other options shot is unchanged.
+const runtimeExtra = { getManifest: () => ({ optional_permissions: globalThis.__fakeOptionalGroups ? ["tabGroups"] : [] }) };
+globalThis.chrome = Object.assign({}, globalThis.chrome, { runtime: { id: "demo", ...runtimeExtra }, permissions, system: { display: { async getInfo() { return clone(displays); } } } });
 if (fakeGroups.length) {
 	globalThis.chrome.tabGroups = {
 		async query() { return fakeGroups.map(({ id, windowId, title, color, collapsed }) => ({ id, windowId, title, color, collapsed })); },
