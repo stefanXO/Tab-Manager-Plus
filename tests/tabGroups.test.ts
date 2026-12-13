@@ -194,6 +194,16 @@ describe("folded groups", () => {
 	test("collapsedFromStored: anything but a list is empty", () => {
 		for (const v of [undefined, null, 4, "3", { 0: 3 }]) assert.equal(collapsedFromStored(v).size, 0);
 	});
+	test("readCollapsed reads nothing without the tab groups API", async () => {
+		let reads = 0;
+		(globalThis as any).chrome = { storage: { session: { get: async () => { reads++; return { collapsedTabGroups: [1] }; } } } };
+		try {
+			assert.equal((await readCollapsed()).size, 0);
+			assert.equal(reads, 0);
+		} finally {
+			delete (globalThis as any).chrome;
+		}
+	});
 	test("without storage.session they read empty and write nothing", async () => {
 		assert.equal((await readCollapsed()).size, 0);
 		await writeCollapsed(new Set([1]));

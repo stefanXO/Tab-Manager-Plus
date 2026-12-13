@@ -107,9 +107,9 @@ function sessionStorage() : any {
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-/** The folded group ids; empty when storage.session is missing or fails. */
+/** The folded group ids; empty without the tab groups API (nothing is read then), or when storage.session is missing or fails. */
 export async function readCollapsed() : Promise<Set<number>> {
-	const area = sessionStorage();
+	const area = groupsAvailable() ? sessionStorage() : undefined;
 	if (!area) return new Set();
 	try {
 		return collapsedFromStored((await area.get(COLLAPSED_KEY))[COLLAPSED_KEY]);

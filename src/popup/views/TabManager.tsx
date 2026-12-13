@@ -2046,10 +2046,11 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	};
 	// fold or unfold a group; the choice is kept for this browser session
 	toggleGroupCollapsed(groupId : number) {
-		const next = new Set(this.state.collapsedGroups);
-		if (!next.delete(groupId)) next.add(groupId);
-		this.setState({ collapsedGroups: next });
-		void writeCollapsed(next);
+		this.setState((prev) => {
+			const next = new Set(prev.collapsedGroups);
+			if (!next.delete(groupId)) next.add(groupId);
+			return { collapsedGroups: next };
+		}, () => { void writeCollapsed(this.state.collapsedGroups); });
 	}
 	update = async () => {
 		// the order (windowAge) and when each window was last active are the
