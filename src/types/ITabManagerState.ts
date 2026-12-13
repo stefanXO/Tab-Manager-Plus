@@ -2,6 +2,7 @@ import {Layout} from "../helpers/settings";
 import type {BadgeCount} from "../helpers/badgeText";
 import {Theme} from "../helpers/theme";
 import {WindowOrder} from "../helpers/windowOrder";
+import type {ListColumns} from "../helpers/listColumns";
 import {SearchQuery} from "../popup/search";
 ﻿import * as browser from "webextension-polyfill";
 import { ISavedSession} from "@types";
@@ -36,6 +37,9 @@ export interface ITabManagerState {
 	sortOrder: WindowOrder,
 	sortReverse: boolean,
 	separateMinimized: boolean,
+	// the List view's columns (helpers/listColumns.ts)
+	listColumns: ListColumns,
+	listColumnWidth: number,
 	// the header's "Window order" menu is open
 	sortMenuOpen?: boolean,
 	windowTitles: boolean,

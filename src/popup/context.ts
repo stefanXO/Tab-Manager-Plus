@@ -9,7 +9,7 @@ export type ISettings = Pick<ITabManagerState,
 	"layout" | "animations" | "windowTitles" | "tabLimit" | "openInOwnTab" |
 	"tabWidth" | "tabHeight" | "compact" | "theme" | "tabactions" | "badge" | "badgeCount" |
 	"hideWindows" | "sessionsFeature" | "filterTabs" | "supportLinks" | "tabCard" | "windowCard" | "hideOwnWindow" | "openInOwnWindow" |
-	"sortOrder" | "sortReverse" | "separateMinimized">;
+	"sortOrder" | "sortReverse" | "separateMinimized" | "listColumns" | "listColumnWidth">;
 
 // What child views may ask the TabManager to do. Children get this through
 // ManagerContext instead of a reference to the component instance, so they

@@ -188,7 +188,7 @@ try {
 
 	// the points to move to: the tiles on screen, or the buttons at the bottom
 	async function points(p, part) {
-		// the list view's column handle (TAB349 prototype): a sweep left and right with the button down
+		// the list view's column handle: a sweep left and right with the button down
 		if (part === 'drag') {
 			const h = await p.$eval('.column-handle', (e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + 200] }).catch(() => null)
 			if (!h) return []
@@ -228,7 +228,7 @@ try {
 			out.restyleMs.push((m1.RecalcStyleDuration - m0.RecalcStyleDuration) * 1000)
 			out.layoutMs.push((m1.LayoutDuration - m0.LayoutDuration) * 1000)
 		}
-		if (part === 'drag') { await p.mouse.up(); await p.evaluate(() => localStorage.removeItem('tmp-listColumnWidth')) }
+		if (part === 'drag') { await p.mouse.up(); await p.evaluate(() => chrome.storage.local.remove(['listColumns', 'listColumnWidth'])) }
 		await cdp.detach().catch(() => {})
 		results.push(out)
 	}

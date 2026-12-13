@@ -1,11 +1,12 @@
 "use strict";
 
 // Unit tests for the list view's column handle math in src/popup/columnDrag.ts
-// (TAB349 prototype). Run with: npm test
+// and its two settings in src/helpers/listColumns.ts. Run with: npm test
 
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {countFor, widthAt, cssWidth, gridColumns, edgesFor, MIN_COLUMN} from "../src/popup/columnDrag.ts";
+import {countFor, widthAt, cssWidth, gridColumns} from "../src/popup/columnDrag.ts";
+import {MIN_COLUMN, readListColumns, readColumnWidth, columnWidthOf, columnSettings} from "../src/helpers/listColumns.ts";
 
 const popup = {avail: 768, gap: 8};    // the 800px popup: 8px padding each side, 16px scrollbar
 const wide = {avail: 1568, gap: 8};
@@ -34,7 +35,32 @@ test("cssWidth / gridColumns", () => {
 	assert.equal(gridColumns("one"), "repeat(auto-fill, minmax(min(100%, 100%), 1fr))");
 });
 
-test("edgesFor: equal tracks, the last edge is the content's right edge", () => {
-	assert.deepEqual(edgesFor(popup, 1), [768]);
-	assert.deepEqual(edgesFor(popup, 2), [380, 768]);
+test("the settings: anything unknown reads as Auto at the stylesheet's width", () => {
+	assert.equal(readListColumns("one"), "one");
+	assert.equal(readListColumns("auto"), "auto");
+	assert.equal(readListColumns(undefined), "auto");
+	assert.equal(readListColumns(3), "auto");
+	assert.equal(readColumnWidth(0), 0);
+	assert.equal(readColumnWidth(320.4), 320);
+	assert.equal(readColumnWidth(100), MIN_COLUMN);
+	assert.equal(readColumnWidth(-5), 0);
+	assert.equal(readColumnWidth("320"), 0);
+	assert.equal(readColumnWidth(NaN), 0);
+});
+
+test("columnWidthOf: One column wins over a stored width", () => {
+	assert.equal(columnWidthOf("auto", 0), null);
+	assert.equal(columnWidthOf("auto", 320), 320);
+	assert.equal(columnWidthOf("one", 320), "one");
+	assert.equal(columnWidthOf("one", 0), "one");
+});
+
+test("columnSettings: what a drag and a double click store", () => {
+	assert.deepEqual(columnSettings(320, 0), {listColumns: "auto", listColumnWidth: 320});
+	// the right edge: one column, the width from before stays for Auto
+	assert.deepEqual(columnSettings("one", 320), {listColumns: "one", listColumnWidth: 320});
+	// a drag out of One column
+	assert.deepEqual(columnSettings(400, 320), {listColumns: "auto", listColumnWidth: 400});
+	// a double click
+	assert.deepEqual(columnSettings(null, 320), {listColumns: "auto", listColumnWidth: 0});
 });
