@@ -200,10 +200,18 @@ export async function groupInto(tabIds : number[], groupId : number) : Promise<v
 	await tabsApi().group({ tabIds, groupId });
 }
 
-/** Takes the known tabs out of the group, which removes the group. */
+/** Takes the group's tabs out of it, which removes the group. Asks the browser for them; `known` is the fallback. */
 export async function ungroupAll(groupId : number, known : number[]) : Promise<void> {
-	if (!groupsAvailable() || known.length === 0) return;
-	await tabsApi().ungroup(known);
+	if (!groupsAvailable()) return;
+	const tabs = tabsApi();
+	let ids = known;
+	try {
+		const inGroup : { id? : number }[] = await tabs.query({ groupId });
+		ids = inGroup.map((tab) => tab.id).filter((id) : id is number => id !== undefined);
+	} catch {
+		// keep the known ids
+	}
+	if (ids.length > 0) await tabs.ungroup(ids);
 }
 
 export async function updateGroup(id : number, props : Partial<Pick<TabGroup, "title" | "color" | "collapsed">>) : Promise<void> {
@@ -212,14 +220,18 @@ export async function updateGroup(id : number, props : Partial<Pick<TabGroup, "t
 	await tabGroups.update(id, props);
 }
 
-/** After tabs moved in a window: tabs between two tabs of a group join it, the rest leave theirs. */
+/** After tabs moved in a window: tabs between two tabs of a group join it, the rest leave theirs. Never rejects. */
 export async function regroupMoved(windowId : number, moved : ReadonlySet<number>) : Promise<void> {
 	if (!groupsAvailable() || moved.size === 0) return;
-	const tabs = tabsApi();
-	const order : { id : number, groupId? : number, index : number }[] = (await tabs.query({ windowId }))
-		.filter((tab : { id? : number }) => tab.id !== undefined)
-		.sort((a : { index : number }, b : { index : number }) => a.index - b.index);
-	const { join, leave } = dropRegroup(order, moved);
-	if (leave.length > 0) await tabs.ungroup(leave);
-	for (const [groupId, tabIds] of join) await tabs.group({ tabIds, groupId });
+	try {
+		const tabs = tabsApi();
+		const order : { id : number, groupId? : number, index : number }[] = (await tabs.query({ windowId }))
+			.filter((tab : { id? : number }) => tab.id !== undefined)
+			.sort((a : { index : number }, b : { index : number }) => a.index - b.index);
+		const { join, leave } = dropRegroup(order, moved);
+		if (leave.length > 0) await tabs.ungroup(leave);
+		for (const [groupId, tabIds] of join) await tabs.group({ tabIds, groupId });
+	} catch (error) {
+		console.error("Could not regroup the moved tabs", error);
+	}
 }

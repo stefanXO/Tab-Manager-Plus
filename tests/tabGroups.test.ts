@@ -7,7 +7,7 @@ import { test, describe, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import {
 	groupRuns, dropRegroup, savedGroups, restorePlan, nextColor, groupLabel, groupsAvailable,
-	loadGroups, regroupMoved, groupNew, groupInto, ungroupAll, updateGroup,
+	loadGroups, regroupMoved, groupsOptional, groupCss, groupNew, groupInto, ungroupAll, updateGroup,
 	type TabGroup, type SavedTabGroup,
 } from "../src/helpers/tabGroups.ts";
 
@@ -136,7 +136,53 @@ describe("with the API", () => {
 		assert.deepEqual([...await loadGroups()], [[5, { id: 5, windowId: 1, title: "x", color: "cyan", collapsed: true }]]);
 		await updateGroup(5, { title: "y" });
 		await groupInto([1], 5);
-		await ungroupAll(5, [1, 2]);
-		assert.deepEqual(log, [["update", 5, { title: "y" }], ["group", { tabIds: [1], groupId: 5 }], ["ungroup", [1, 2]]]);
+		assert.deepEqual(log, [["update", 5, { title: "y" }], ["group", { tabIds: [1], groupId: 5 }]]);
 	});
+	const ungroupStub = (query : (o : unknown) => Promise<{ id : number }[]>, log : number[][]) => {
+		globals.chrome = { tabGroups: {}, tabs: { query, ungroup: async (ids : number[]) => { log.push(ids); } } };
+	};
+	test("ungroupAll ungroups the tabs the browser says are in the group", async () => {
+		const log : number[][] = [];
+		ungroupStub(async () => [{ id: 7 }, { id: 8 }], log);
+		await ungroupAll(5, [1, 2]);
+		assert.deepEqual(log, [[7, 8]]);
+	});
+	test("ungroupAll falls back to the known tabs when the query fails", async () => {
+		const log : number[][] = [];
+		ungroupStub(async () => { throw new Error("no"); }, log);
+		await ungroupAll(5, [1, 2]);
+		assert.deepEqual(log, [[1, 2]]);
+	});
+	test("ungroupAll uses the browser's tabs when none are known", async () => {
+		const log : number[][] = [];
+		ungroupStub(async () => [{ id: 9 }], log);
+		await ungroupAll(5, []);
+		assert.deepEqual(log, [[9]]);
+	});
+	test("regroupMoved resolves when the browser fails", async (t) => {
+		t.mock.method(console, "error", () => {});
+		globals.chrome = {
+			tabGroups: {},
+			tabs: {
+				query: async () => [{ id: 1, groupId: 1, index: 0 }, { id: 2, groupId: -1, index: 1 }, { id: 3, groupId: 1, index: 2 }],
+				group: async () => { throw new Error("no"); },
+			},
+		};
+		await regroupMoved(1, new Set([2]));
+	});
+});
+
+test("groupsOptional reads the manifest", () => {
+	assert.equal(groupsOptional(), false);
+	globals.chrome = { runtime: { getManifest: () => ({ optional_permissions: ["tabGroups"] }) } };
+	assert.equal(groupsOptional(), true);
+	globals.chrome = { runtime: { getManifest: () => ({ optional_permissions: ["sessions"] }) } };
+	assert.equal(groupsOptional(), false);
+	globals.chrome = { runtime: { getManifest: () => ({}) } };
+	assert.equal(groupsOptional(), false);
+});
+
+test("groupCss gives a colour, and grey for an unknown one", () => {
+	assert.match(groupCss("red"), /^#[0-9a-f]{6}$/);
+	assert.equal(groupCss("nope" as never), groupCss("grey"));
 });
