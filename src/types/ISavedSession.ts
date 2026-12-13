@@ -1,5 +1,7 @@
 ﻿import * as browser from "webextension-polyfill";
 
+import type {SavedTabGroup} from "../helpers/tabGroups";
+
 export interface ISavedSession {
 	tabs: browser.Tabs.Tab[],
 	windowsInfo: browser.Windows.Window,
@@ -16,5 +18,7 @@ export interface ISavedSession {
 	incognito: boolean,
 	// where it is listed among the saved windows, lowest first; saved windows
 	// without one come after, newest first (src/popup/sessionOrder.ts)
-	order?: number
+	order?: number,
+	// the tab groups its tabs are in (their groupId), see src/helpers/tabGroups.ts
+	tabGroups?: SavedTabGroup[]
 }

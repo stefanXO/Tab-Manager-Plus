@@ -1,7 +1,7 @@
 import {getLocalStorage, setLocalStorage, getLocalStorageMap} from "@helpers/storage";
 import {LiveStorage, LiveMark, idMap, idList} from "../liveStorage";
 import {LIVE_KEYS, LiveKey} from "../boot";
-import {TabGroup, loadGroups, groupEvents, groupsAvailable, GROUPS_PERMISSION, readCollapsed, writeCollapsed, foldedAway} from "@helpers/tabGroups";
+import {TabGroup, loadGroups, groupEvents, groupsAvailable, GROUPS_PERMISSION, readCollapsed, writeCollapsed, foldedAway, regroupMoved} from "@helpers/tabGroups";
 import {readSettings, writeBootCache, SETTING_DEFAULTS, Settings, Layout, LAYOUT, saveSetting} from "@helpers/settings";
 import {sortWindows} from "@helpers/windows";
 import {pickWindowOrder, boundsSignature, BOUNDS_POLL_MS, WindowOrder, WINDOW_ORDER_LABELS, WINDOW_ORDER_DIRECTIONS} from "@helpers/windowOrder";
@@ -2238,7 +2238,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 				windowsInfo: info,
 				name: "",
 				incognito: group.incognito,
-				firefox: IS_FIREFOX
+				firefox: IS_FIREFOX,
+				groups: this.state.tabGroups
 			});
 			// nothing Firefox can restore in it
 			if (session.tabs.length === 0) continue;
@@ -3210,6 +3211,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 				for (const t of kinds.go) if (ids.has(t.id)) moved.add(t.id);
 			}
 		}
+		// moved tabs between two tabs of a group join it, the others leave theirs
+		if (index !== undefined) await regroupMoved(windowId, moved);
 		if (moved.size < kinds.go.length) left.push({ reason: "move-refused", n: kinds.go.length - moved.size });
 		// a moved tab the search does not match stays selected, and so on
 		// screen (../searchPicks.ts movedLeaving); it is the user's now

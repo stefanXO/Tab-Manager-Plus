@@ -9,6 +9,7 @@ import {windowFingerprint, windowSketch, sameSketch} from "@helpers/windows";
 import type {StoredPrint, WindowSketch} from "@helpers/windows";
 import {firefoxCanOpen} from "@helpers/aboutPages";
 import {setWindowColor, setWindowName} from "@background/actions";
+import {restorePlan as groupPlan, groupsAvailable, groupNew, updateGroup} from "@helpers/tabGroups";
 import {holdWindow, releaseWindow} from "@background/limitHold";
 import {findPopout, popoutOpening} from "@ui/open";
 import * as S from "@strings";
@@ -146,6 +147,8 @@ export async function createWindowWithSessionTabs(session: ISavedSession, tabId:
 	// the tab limit leaves the tabs of a saved window alone (limitHold.ts)
 	holdWindow(newWindow.id);
 	try {
+		// the created tab ids by their position in the saved window
+		const created = new Map<number, number>();
 		for (let i = 0; i < session.tabs.length; i++) {
 			let newTab = Object.keys(session.tabs[i])
 				.filter(function (key) {
@@ -169,14 +172,29 @@ export async function createWindowWithSessionTabs(session: ISavedSession, tabId:
 				fTab.url = "";
 			}
 			try {
-				await browser.tabs.create(fTab).catch(function (error) {
+				const made = await browser.tabs.create(fTab).catch(function (error) {
 					console.error(error);
 					console.log(error);
 					console.log(error.message);
 				});
+				if (made && typeof made.id === "number") created.set(i, made.id);
 			} catch (e) {
 				console.log("couldn't restore tab");
 				console.error(e);
+			}
+		}
+		// the groups come back with a whole window, before the hold ends
+		if (tabId == null && groupsAvailable()) {
+			for (const entry of groupPlan(session.tabs, session.tabGroups)) {
+				try {
+					const ids = entry.positions.map((p) => created.get(p)).filter((id) : id is number => id !== undefined);
+					if (ids.length === 0) continue;
+					const id = await groupNew(ids, newWindow.id);
+					if (id === undefined) continue;
+					await updateGroup(id, {title: entry.group.title, color: entry.group.color, collapsed: entry.group.collapsed});
+				} catch (e) {
+					console.error("could not restore the tab group", entry.group.id, e);
+				}
 			}
 		}
 	} finally {

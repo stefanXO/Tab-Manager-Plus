@@ -573,7 +573,8 @@ export class Window extends React.Component<IWindow, IWindowState> {
 			autoName: this.state.auto_name,
 			color: this.state.color,
 			incognito: this.props.window.incognito,
-			firefox: IS_FIREFOX
+			firefox: IS_FIREFOX,
+			groups: this.props.tabGroups
 		});
 		// listed first among the saved windows, written by the manager after
 		// any other change to them (../sessionStore.ts)
