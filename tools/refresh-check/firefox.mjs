@@ -49,6 +49,8 @@ if (!process.env.FIREFOX_PATH) {
 	if (!found) { console.error('no Firefox found; set FIREFOX_PATH'); process.exit(2) }
 	process.env.FIREFOX_PATH = found
 }
+// Firefox 162 wants this next to --remote-allow-system-access before its UI code can be reached
+process.env.MOZ_REMOTE_ALLOW_SYSTEM_ACCESS = '1'
 // after FIREFOX_PATH is set: the driver reads it when it loads
 const {Harness, Page, EXT, sleep} = await import('../firefox-check/lib.mjs')
 
@@ -74,7 +76,17 @@ async function measure() {
 	const notes = []
 	try {
 		await h.start()
-		await h.openControl()
+		// the control page: an extension page. Firefox 162 no longer lets the driver
+		// navigate to one; the browser's own UI code still may
+		try { await h.openControl() } catch (e) {
+			if (!/not allowed in this context|unsupported operation/.test(String(e.message))) throw e
+			await h.m.setContext('content')
+			h.ctl = (await h.m.handles())[0]
+			await h.m.switchTo(h.ctl, false)
+			await h.chrome('window.gBrowser.selectedBrowser.fixupAndLoadURIString(arguments[0], {triggeringPrincipal: window.Services.scriptSecurityManager.getSystemPrincipal()}); return null', EXT + '/PRIVACY.md')
+			for (let i = 0; i < 50 && !String(await h.m.url()).startsWith(EXT); i++) await sleep(100)
+			await sleep(300)
+		}
 		// a function over `chrome` and its arguments, run in the control page
 		const api = (fn, ...args) => h.api('const chrome = B; return await (' + fn + ')(...A)', args)
 

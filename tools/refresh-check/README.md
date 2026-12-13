@@ -158,9 +158,10 @@ everywhere; main-thread ms for a title change, a window of 10 tabs opening, a dr
 | 2019 Intel i9, Chrome 159, popup, 222 tabs | 96 | 543 | 322 |
 | 2019 Intel i9, Chrome 159, popup, 1002 tabs | 374 | 1430 | 823 |
 
-Firefox 158 (own tab, one run): the same picture, one refresh and every tile twice per event. It
-sends more events (a page load 6, 20 tabs waking 220) and two focus events per window switch, each
-with its own refresh. Its headless build reported neither sound nor an icon change.
+Firefox 158 (M4 Max) and Firefox 162 (2019 Intel), own tab, 3 runs each: the same picture, one
+refresh and every tile twice per event, and the same counts in both. Firefox sends more events (a
+page load 6, 20 tabs waking 220) and two focus events per window switch, each with its own refresh.
+Headless, it reported neither sound nor an icon change (the pages of its harness have no icon).
 
 With 1002 tabs "tiles changed" reads 26 to 400 where one tile was touched. Likely the "active 3
 minutes ago" bars of other tiles moving on with the clock at the next render (opening 1000 tabs
