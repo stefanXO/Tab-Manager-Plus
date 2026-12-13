@@ -42,7 +42,7 @@ for (let i = 0; i < argv.length; i++) {
 	else usage()
 }
 const LAYOUTS = {blocks: 'blocks', list: 'vertical'}
-if (!LAYOUTS[opt.layout] || !(opt.runs >= 1) || !(opt.windows >= 2) || !(opt.tabs >= 25)) usage()
+if (!LAYOUTS[opt.layout] || !(opt.runs >= 1) || !(opt.windows >= 4) || !(opt.tabs >= 25)) usage()
 if (!existsSync(join(opt.ext, 'manifest.json'))) { console.error('no ' + opt.ext + ': run `node build.mjs --firefox` first'); process.exit(2) }
 if (!process.env.FIREFOX_PATH) {
 	const found = ['C:/Program Files/Mozilla Firefox/firefox.exe', '/Applications/Firefox.app/Contents/MacOS/firefox', '/usr/bin/firefox'].find((p) => existsSync(p))
@@ -127,15 +127,20 @@ async function measure() {
 		console.log('Firefox ' + h.version + ': ' + counts[0] + ' windows (one is the control page), ' + counts[1] + ' tabs (' + counts[2] + ' asleep), ' + opt.saved + ' saved windows with ' + opt.saved * opt.savedTabs + ' saved tabs, layout ' + LAYOUTS[opt.layout])
 
 		// tab A's page, and the page under test in a window of its own
-		const pageA = new Page(h, await h.handleFor(first[0].url), ids[0])
+		// in the page's own scope (the driver's scripts run in a sandbox next to it)
+		const pageOf = async (url, windowId) => {
+			const page = new Page(h, await h.handleFor(url), windowId)
+			return {evaluate: (fn, arg) => page.ev('window.eval(arguments[0]); return null', 'void (' + fn + ')(' + JSON.stringify(arg ?? null) + ')')}
+		}
+		const pageA = await pageOf(first[0].url, ids[0])
+		const pages = {C: await pageOf(urls[1][0], ids[1]), D: await pageOf(urls[2][0], ids[2]), E: await pageOf(urls[3][0], ids[3])}
 		const own = await h.newWindow(EXT + '/popup.html', {width: 900, height: 800})
 		const popup = new Page(h, own.handle, own.windowId)
 		await sleep(3000)
 		if (!(await popup.ev('return !!window.wrappedJSObject.__refreshProbe'))) throw new Error('no probe in the page (popup.html not instrumented?)')
 		const c = {api, win: ids[0], win2: ids[1], own: own.windowId, A: first[0].id, B: first[1].id, n: 0, made: null, madeWin: null, dragSteps: 0,
 			url: (name) => h.page(name), background: {},
-			// in the page's own scope (the driver's scripts run in a sandbox next to it)
-			pageA: {evaluate: (fn, arg) => pageA.ev('window.eval(arguments[0]); return null', 'void (' + fn + ')(' + JSON.stringify(arg ?? null) + ')')}}
+			pageA, pages}
 
 		for (let run = 0; run < opt.runs; run++) {
 			for (const s of wanted) {

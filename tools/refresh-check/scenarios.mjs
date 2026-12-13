@@ -18,9 +18,29 @@ export const f = (v) => (typeof v !== 'number' || !isFinite(v) ? '-' : Number.is
 //   c.win, c.win2, c.own   the first and second window, the window of the page itself (--page tab)
 //   c.api(fn, ...args)     runs fn in an extension page, with `chrome` as the browser's API
 //   c.pageA.evaluate(fn, arg)   runs fn in tab A's page
+//   c.pages.C, .D, .E      the same for the active tabs of the second, third and fourth window
 //   c.url(name)            a local page titled name
 //   c.background           how a window opens without taking the focus
 //   c.drag(from, to, o)    a real drag in the page (Chrome only: `drag` scenarios)
+// run in a tab's page: a tone far too quiet to hear, loud enough for the
+// browser to call the tab audible
+const startSound = () => {
+	const ctx = new AudioContext(), osc = ctx.createOscillator(), gain = ctx.createGain()
+	gain.gain.value = 0.002
+	osc.connect(gain).connect(ctx.destination)
+	osc.start()
+	window.__sound = ctx
+}
+// run in a tab's page: a new title every second, the first after `delay` ms
+const startTicking = (delay) => {
+	let i = 0
+	window.__ticking = setTimeout(() => {
+		document.title = 'Busy 0'
+		window.__ticking = setInterval(() => { document.title = 'Busy ' + (++i) }, 1000)
+	}, delay)
+}
+const stopBusy = () => { clearTimeout(window.__ticking); clearInterval(window.__ticking); if (window.__sound) { window.__sound.close(); window.__sound = null } }
+
 export const SCENARIOS = [
 	{name: 'idle', what: 'nothing happens', act: async () => {}},
 	{name: 'title', what: 'a tab changes its title', expect: /tabs\.onUpdated .*title/,
@@ -36,15 +56,9 @@ export const SCENARIOS = [
 			link.href = '/favicon2.png?' + n
 		}, c.n),
 		undo: (c) => c.pageA.evaluate(() => { document.querySelector('link[rel=icon]').href = '/favicon.png' })},
-	{name: 'soundStart', what: 'a tab starts playing sound', expect: /tabs\.onUpdated .*audible/, optional: true,
-		act: (c) => c.pageA.evaluate(() => {
-			const ctx = new AudioContext(), osc = ctx.createOscillator(), gain = ctx.createGain()
-			// far too quiet to hear, loud enough for the browser to call the tab audible
-			gain.gain.value = 0.002
-			osc.connect(gain).connect(ctx.destination)
-			osc.start()
-			window.__sound = ctx
-		})},
+	// 5 s: the playing tile's pulse and badge take a few seconds to come to rest
+	{name: 'soundStart', what: 'a tab starts playing sound', expect: /tabs\.onUpdated .*audible/, optional: true, settle: 5000,
+		act: (c) => c.pageA.evaluate(startSound)},
 	{name: 'soundPlays', what: 'the sound keeps playing', needs: 'soundStart', act: async () => {}},
 	// the browser keeps the speaker icon for a moment after the sound ends
 	{name: 'soundStop', what: 'the sound ends', expect: /tabs\.onUpdated .*audible/, optional: true, settle: 4000,
@@ -93,6 +107,22 @@ export const SCENARIOS = [
 			const tabs = (await chrome.tabs.query({windowId})).filter((t) => t.index >= 1 && t.index <= 20)
 			await Promise.all(tabs.map((t) => chrome.tabs.discard(t.id).catch(() => {})))
 		}, c.win2)},
+	// A browser that is in use while the popup is open, for 10 seconds: two tabs
+	// (the active ones of the second and third window) change their title every
+	// second, half a second apart, and two (tab A and the active tab of the
+	// fourth window) play sound. The numbers are those 10 seconds' totals
+	{name: 'busy', what: 'for 10 seconds two tabs change their title every second and two play sound', expect: /tabs\.onUpdated .*title/, settle: 10000,
+		act: async (c) => {
+			await c.pages.C.evaluate(startTicking, 0)
+			await c.pages.D.evaluate(startTicking, 500)
+			await c.pageA.evaluate(startSound)
+			await c.pages.E.evaluate(startSound)
+		},
+		// the browser keeps the speaker icon for a moment after the sound ends
+		undo: async (c) => {
+			for (const p of [c.pages.C, c.pages.D, c.pageA, c.pages.E]) await p.evaluate(stopBusy)
+			await new Promise((r) => setTimeout(r, 3000))
+		}},
 	// a real drag (Chrome's own drag pipeline, as tools/drag-check): tab B is
 	// picked up, carried over 20 rows of its window and let go where nothing
 	// takes it. No browser event comes: what the popup does is its own doing

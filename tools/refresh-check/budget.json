@@ -20,6 +20,7 @@
 		"closeWindow": { "refreshes": 6, "commits": 12, "tilePasses": 9 },
 		"wakeMany": { "refreshes": 6, "commits": 14, "tilePasses": 13 },
 		"sleepMany": { "refreshes": 6, "commits": 14, "tilePasses": 13 },
+		"busy": { "refreshes": 26, "commits": 60, "tilePasses": 55 },
 		"dragOver": { "refreshes": 0, "commits": 45, "tilePasses": 8 },
 		"dragDrop": { "refreshes": 3, "commits": 45, "tilePasses": 11 },
 		"focus": { "refreshes": 2, "commits": 8, "tilePasses": 4.5 }
@@ -34,12 +35,13 @@
 		"openWindow": "62 events, 6 to 13 refreshes, 12 to 20 commits, tilePasses 9 to 17.6 (how the events fall into the 250 ms waits differs from run to run)",
 		"closeWindow": "11 events, 2 to 4 refreshes, 3 to 8 commits, tilePasses 3 to 7.1",
 		"titleTicks": "20 events, 1 refresh, and that one 2.3 s after the first change: the 250 ms wait starts again with every event",
-		"soundPlays": "nothing (0 to 1 commits)",
+		"soundPlays": "nothing (0 to 1 commits); the style recalculations seen right after the sound starts are over by then",
 		"wakeMany": "80 events, 1 refresh, 2 or 3 commits, tilePasses 2 to 2.2 (local pages all load within one wait)",
 		"sleepMany": "100 events, 1 refresh, 4 commits, tilePasses 2.29",
 		"dragOver": "no events, no refresh; 21 to 31 commits and tilePasses 3.6 to 5.2 in List view, 10 commits and 1.8 in Blocks",
 		"dragDrop": "1 event, 2 refreshes, 25 to 28 commits, tilePasses 7.6 (Blocks: 16 commits, 5.2)",
 		"focus": "--page tab only: 1 event, 1 refresh, 4 commits, tilePasses 2 (Firefox: 2 events, 2 refreshes)",
-		"where": "2026-12-13: Chrome 158 and Edge 159 on a MacBook Pro M4 Max, Chrome 159 on a 2019 Intel MacBook Pro, Chrome for Testing 154 on the CI runner; popup and own tab, List and Blocks, 222 and 1002 open tabs. The counts of the single-event scenarios were the same everywhere."
+		"where": "2026-12-13: Chrome 158 and Edge 159 on a MacBook Pro M4 Max, Chrome 159 on a 2019 Intel MacBook Pro, Chrome for Testing 154 on the CI runner; popup and own tab, List and Blocks, 222 and 1002 open tabs. The counts of the single-event scenarios were the same everywhere.",
+		"busy": "10 seconds: 23 events (21 title, 2 audible), 20 refreshes, 40 commits, tilePasses 40 (8880 tile renders and 8000 of saved tiles for 4 tiles that changed)"
 	}
 }

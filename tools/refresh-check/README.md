@@ -45,13 +45,14 @@ popup closes when another window takes the focus):
 | `open`, `close` | a tab opens in the background; it closes |
 | `openWindow`, `closeWindow` | a window with 10 tabs opens; it closes |
 | `wakeMany`, `sleepMany` | 20 sleeping tabs load at once; 20 tabs are discarded at once |
+| `busy` | for 10 seconds two tabs change their title every second (half a second apart) and two play sound |
 | `dragOver` | a tab is dragged over 20 rows of the list and let go outside it |
 | `dragDrop` | a tab is dragged 10 places down and dropped |
 | `focus` | another window gets the focus (`--page tab` only) |
 
 The drags are real ones, made the way `tools/drag-check` makes them (Chrome's own drag pipeline).
 
-Each scenario waits 1.5 s for the popup to settle (`--settle`), runs `--runs` times (3), and the
+Each scenario waits 1.5 s for the popup to settle (`--settle`; some take longer, `busy` its 10 s), runs `--runs` times (3), and the
 table shows the median:
 
 | column | meaning |
@@ -124,6 +125,7 @@ List view, median of 3 runs:
 | closeWindow | 11 | 3 | 24 | 5 | 1130 | 0 | 95 |
 | wakeMany | 80 | 1 | 355 | 2 | 444 | 20 | 41 |
 | sleepMany | 100 | 1 | 481 | 4 | 508 | 20 | 128 |
+| busy (10 s) | 23 | 20 | 401 | 40 | 8880 | 4 | 836 |
 | dragOver | 0 | 0 | | 22 | 799 | 4 | 121 |
 | dragDrop | 1 | 2 | 342 | 26 | 1687 | 11 | 157 |
 
@@ -137,10 +139,13 @@ List view, median of 3 runs:
   behind), and with it every other tab's update. A new tab, a closed tab and a window event
   refresh at once: a window opening with 10 tabs costs 6 to 13 refreshes.
 - A tab that starts or stops playing sound is one event and one full refresh, like a title change.
-  While it plays no event comes and nothing renders, yet the page is not idle: about 75 style
-  recalculations in 1.5 s (99 ms of main thread here, 634 ms on the Intel MacBook with 1002 tabs).
-  The playing tile is animated (`audible` in `css/motion.css`, on `background-color`, and the
-  animated speaker badge), which fits; why each recalculation costs more with more tabs is open.
+  For a few seconds after the start the page keeps recalculating styles (about 75 times in the
+  first 1.5 s: 99 ms of main thread here, 634 ms on the Intel MacBook with 1002 tabs), then it
+  comes to rest: over 6 s of playing, 10 recalculations and 12 ms. The numbers above were taken
+  with 1.5 s per scenario, so `soundPlays` there still shows that tail; the scenario now waits 5 s.
+- A browser in use (`busy`: two titles ticking, two tabs playing) refreshes the list twice a
+  second: in 10 s, 20 refreshes and 8880 tile renders for 4 tiles that changed, 0.84 s of main
+  thread.
 - A drag gets no browser event and still renders the whole list several times: carried over 20
   rows and let go, 22 commits and 799 tile renders; dropped 10 places down, 26 commits and 1687.
 - Nothing happens while nothing happens.

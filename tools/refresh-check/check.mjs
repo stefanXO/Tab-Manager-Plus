@@ -56,7 +56,7 @@ for (let i = 0; i < argv.length; i++) {
 	else usage()
 }
 const LAYOUTS = {blocks: 'blocks', list: 'vertical'}
-if (!LAYOUTS[opt.layout] || !['popup', 'tab'].includes(opt.page) || !(opt.runs >= 1) || !(opt.windows >= 2) || !(opt.tabs >= 25)) usage()
+if (!LAYOUTS[opt.layout] || !['popup', 'tab'].includes(opt.page) || !(opt.runs >= 1) || !(opt.windows >= 4) || !(opt.tabs >= 25)) usage()
 if (!existsSync(join(opt.ext, 'manifest.json'))) { console.error('no ' + opt.ext + ': run `node build.mjs` first'); process.exit(2) }
 
 function chromePath() {
@@ -173,9 +173,12 @@ async function measure() {
 		if (!first[0].active || first[1].discarded) throw new Error('fixture: the first window\'s first tab is not its active one, or its second tab is asleep')
 		const counts = await api(async () => [(await chrome.windows.getAll()).length, (await chrome.tabs.query({})).length, (await chrome.tabs.query({discarded: true})).length])
 		console.log(counts[0] + ' windows (one is the control page), ' + counts[1] + ' tabs (' + counts[2] + ' asleep), ' + opt.saved + ' saved windows with ' + opt.saved * opt.savedTabs + ' saved tabs, layout ' + LAYOUTS[opt.layout] + ', popup ' + opt.width + 'x' + opt.height)
-		const targetA = browser.targets().find((t) => t.type() === 'page' && t.url() === first[0].url)
-		if (!targetA) throw new Error('fixture: no page for ' + first[0].url)
-		const c = {api, win: ids[0], win2: ids[1], own: null, A: first[0].id, B: first[1].id, pageA: await targetA.page(), n: 0, made: null, madeWin: null, dragSteps: 0, url: page, background: {focused: false},
+		const pageOf = async (url) => {
+			const target = browser.targets().find((t) => t.type() === 'page' && t.url() === url)
+			if (!target) throw new Error('fixture: no page for ' + url)
+			return target.page()
+		}
+		const c = {api, win: ids[0], win2: ids[1], own: null, A: first[0].id, B: first[1].id, pageA: await pageOf(urls[0][0]), pages: {C: await pageOf(urls[1][0]), D: await pageOf(urls[2][0]), E: await pageOf(urls[3][0])}, n: 0, made: null, madeWin: null, dragSteps: 0, url: page, background: {focused: false},
 			// the tab at `index` of the first window
 			tabAt: (index) => api(async (windowId, index) => (await chrome.tabs.query({windowId, index}))[0].id, ids[0], index),
 			drag: (from, to, o) => drag(popup, from, to, o)}

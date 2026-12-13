@@ -20,7 +20,7 @@ const scenarios = [...scenarioFile.matchAll(/^\t\{name: '(\w+)', what: '/gm)].ma
 
 test("the harness has its scenarios, each with caps in the budget and the other way round", () => {
 	assert.ok(scenarios.length >= 12, "scenarios: " + scenarios.join(", "));
-	for (const name of ["idle", "title", "titleTicks", "soundStart", "load", "open", "close", "wakeMany", "dragOver"]) assert.ok(scenarios.includes(name), name);
+	for (const name of ["idle", "title", "titleTicks", "soundStart", "load", "open", "close", "wakeMany", "busy", "dragOver"]) assert.ok(scenarios.includes(name), name);
 	assert.deepEqual(Object.keys(budget.max).sort(), [...scenarios].sort());
 });
 
@@ -29,7 +29,7 @@ test("the caps are counts the harness reports, in sane bounds", () => {
 		assert.deepEqual(Object.keys(caps).sort(), ["commits", "refreshes", "tilePasses"], name);
 		for (const [k, cap] of Object.entries(caps)) {
 			assert.ok(scenarioFile.includes("['" + k + "', "), k + " is a column of the table");
-			assert.ok(typeof cap === "number" && cap >= 0 && cap <= 50, name + "." + k + " = " + cap);
+			assert.ok(typeof cap === "number" && cap >= 0 && cap <= 100, name + "." + k + " = " + cap);
 		}
 		assert.ok(Number.isInteger(caps.refreshes) && Number.isInteger(caps.commits), name + ": whole counts");
 	}
