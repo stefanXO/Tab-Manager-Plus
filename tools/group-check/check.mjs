@@ -187,7 +187,7 @@ try {
 		const groups = chrome.tabGroups ? await chrome.tabGroups.query({}) : []
 		const out = {}
 		for (const w of await chrome.windows.getAll({populate: true})) {
-			out[w.id] = w.tabs.map((t) => ({id: t.id, title: t.title, groupId: t.groupId}))
+			out[w.id] = w.tabs.map((t) => ({id: t.id, title: t.title, url: t.url || t.pendingUrl || '', groupId: t.groupId}))
 		}
 		return {windows: out, groups}
 	})
@@ -329,7 +329,7 @@ try {
 			const g = s.groups[0]
 			check('the group is back, with its name and color', s.groups.length === 1 && g.title === 'Work' && g.color === 'red', JSON.stringify(s.groups))
 			check('in the restored window, not in the focused one', !!g && g.windowId === newId, 'group in window ' + (g && g.windowId) + ', restored ' + newId + ', focused ' + f.a.id)
-			check('around the same two tabs', !!g && s.windows[newId]?.filter((t) => t.groupId === g.id).map((t) => t.title).join() === 'Echo,Foxtrot', JSON.stringify(s.windows[newId]))
+			check('around the same two tabs', !!g && s.windows[newId]?.filter((t) => t.groupId === g.id).map((t) => t.url.replace(/^.*\/p\//, '')).join() === 'Echo,Foxtrot', JSON.stringify(s.windows[newId]))
 			check('window A is as it was', s.windows[f.a.id]?.length === 4 && s.windows[f.a.id].every((t) => t.groupId === -1), JSON.stringify(s.windows[f.a.id]))
 			await p.close()
 		}

@@ -172,6 +172,12 @@ const STATES = [
 	{name: 'options-window', layouts: ['blocks'], scaleLayouts: [], apply: {overlay: 'options', scrollTo: 'Window settings'}},
 	{name: 'options-window-monitors-off', chromeOnly: true, layouts: ['blocks'], scaleLayouts: [], apply: {overlay: 'options', scrollTo: 'Window settings', store: {showMonitors: 'off'}}},
 	{name: 'options-window-denied', chromeOnly: true, layouts: ['blocks'], scaleLayouts: [], apply: {overlay: 'options', scrollTo: 'Window settings', store: {showMonitors: 'unset'}, granted: false}},
+	// "Show tab groups" (Chrome, Edge: tabGroups is an optional permission):
+	// granted, with "Collapse tab groups in the browser too" under it; not
+	// granted, the switch off and the collapse switch gone. Scrolled to the
+	// switch after them, so both rows and their texts are in the shot
+	{name: 'options-window-groups', chromeOnly: true, layouts: ['blocks'], scaleLayouts: [], apply: {overlay: 'options', optionalGroups: true, scrollInto: '[for="hide_own_window"]'}},
+	{name: 'options-window-groups-off', chromeOnly: true, layouts: ['blocks'], scaleLayouts: [], apply: {overlay: 'options', optionalGroups: true, granted: false, scrollInto: '[for="hide_own_window"]'}},
 	// the same screen scrolled to the "Session Management" box (export/import
 	// with the fixture's two saved sessions) and to the "Export tabs for
 	// debugging" box (its two buttons and the window/tab count). dpr 1 only
@@ -735,7 +741,7 @@ async function settle(page) {
 }
 
 /** Applies a popup state absolutely: the result never depends on what came before. */
-async function apply(page, {layout, dark, search = '', dup = false, recent = 0, overlay = null, scrollTo = null, store = {}, granted = true, savedFocused = null, clicks = [], scrollInto = null, importFile = null, importInput = '#session_import', freezeClock = false, scrollEnd = false, typeName = null, pickColor = null, savedInfo = null, freshSessions = false, savedAuto = null, savedLong = false, rtl = false, afterWait = 0, quota = false, keepNotices = false, barAt = 0, noticeHover = false, savedUpdated = null, incognito = [], savedPrivate = null, themeSetting = null, escape = false}) {
+async function apply(page, {layout, dark, search = '', dup = false, recent = 0, overlay = null, scrollTo = null, store = {}, granted = true, optionalGroups = false, savedFocused = null, clicks = [], scrollInto = null, importFile = null, importInput = '#session_import', freezeClock = false, scrollEnd = false, typeName = null, pickColor = null, savedInfo = null, freshSessions = false, savedAuto = null, savedLong = false, rtl = false, afterWait = 0, quota = false, keepNotices = false, barAt = 0, noticeHover = false, savedUpdated = null, incognito = [], savedPrivate = null, themeSetting = null, escape = false}) {
 	await page.evaluate(async (s) => {
 		const q = (sel) => document.querySelector(sel)
 		const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
@@ -757,6 +763,7 @@ async function apply(page, {layout, dark, search = '', dup = false, recent = 0, 
 		// 2. layout + theme (+ a state's own settings) through the same storage
 		// the app reads; the fake system.display permission
 		window.__fakeGranted = s.granted
+		window.__fakeOptionalGroups = s.optionalGroups
 		await window.__fake.storage.local.set({...s.store, layout: s.layout, dark: s.dark, theme: s.themeSetting || (s.dark ? 'dark' : 'light'), animations: false})
 		await frame()
 
@@ -1017,7 +1024,7 @@ async function apply(page, {layout, dark, search = '', dup = false, recent = 0, 
 		if (s.afterWait) await new Promise((r) => setTimeout(r, s.afterWait))
 		// the list scrolled to its very end: the padding the notice makes room with shows
 		if (s.scrollEnd) { const c = q('.window-container'); if (c) c.scrollTop = c.scrollHeight }
-	}, {layout, dark, search, dup, recent, overlay, store, granted, savedFocused, clicks, scrollInto, importFile, importInput, freezeClock, scrollEnd, typeName, pickColor, savedInfo, freshSessions, savedAuto, savedLong, rtl, afterWait, quota, keepNotices, barAt, noticeHover, savedUpdated, incognito, savedPrivate, themeSetting, escape})
+	}, {layout, dark, search, dup, recent, overlay, store, granted, optionalGroups, savedFocused, clicks, scrollInto, importFile, importInput, freezeClock, scrollEnd, typeName, pickColor, savedInfo, freshSessions, savedAuto, savedLong, rtl, afterWait, quota, keepNotices, barAt, noticeHover, savedUpdated, incognito, savedPrivate, themeSetting, escape})
 	await settle(page)
 	// 7. scroll the options box headed `scrollTo` to the top of its scroller
 	if (scrollTo) {

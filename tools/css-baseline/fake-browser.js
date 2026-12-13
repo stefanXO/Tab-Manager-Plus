@@ -267,5 +267,9 @@ if (fakeGroups) {
 	};
 	chromeExtra.tabs = { async group() { return 1; }, async ungroup() {} };
 }
-globalThis.chrome = Object.assign({}, globalThis.chrome, { runtime: { id: "demo" }, permissions, ...chromeExtra, system: { display: { async getInfo() { return clone(displays); } } } });
+// The Chrome manifest's optional tabGroups ("Show tab groups" in the options,
+// helpers/tabGroups groupsOptional): only for a shot that asks for it
+// (shoot.mjs `optionalGroups`), so every other options shot is unchanged.
+const runtimeExtra = { getManifest: () => ({ optional_permissions: globalThis.__fakeOptionalGroups ? ["tabGroups"] : [] }) };
+globalThis.chrome = Object.assign({}, globalThis.chrome, { runtime: { id: "demo", ...runtimeExtra }, permissions, ...chromeExtra, system: { display: { async getInfo() { return clone(displays); } } } });
 export default { storage, windows, tabs, runtime, permissions, action, extension, commands };
