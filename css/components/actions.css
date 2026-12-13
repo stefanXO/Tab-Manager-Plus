@@ -117,7 +117,7 @@
 .windowaction + .enabled {
 	background-color: var(--action-hover);
 }
-.save, .restore, .delete, .add, .close, .minimize, .maximize, .colors {
+.save, .restore, .delete, .add, .close, .minimize, .maximize, .colors, .group-selected {
 	background-color: var(--action-bg);
 	border: var(--action-border);
 }

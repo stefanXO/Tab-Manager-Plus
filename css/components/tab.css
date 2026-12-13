@@ -433,6 +433,21 @@
 	text-overflow: ellipsis;
 	font-weight: 600;
 }
+/* the name box while renaming the group, in the name's place */
+.tab-group-header .group-name-input {
+	flex: 1 1 auto;
+	min-width: 0;
+	box-sizing: border-box;
+	height: 1.2rem;
+	margin: 0;
+	padding: 0 0.3rem;
+	font: inherit;
+	font-weight: 600;
+	color: var(--text);
+	background: var(--tile-bg);
+	border: 1px solid var(--focus-ring);
+	border-radius: 3px;
+}
 .tab-group-header .group-name.unnamed {
 	font-weight: normal;
 	font-style: italic;

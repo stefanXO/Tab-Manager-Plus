@@ -22,7 +22,7 @@ import {tabDropBefore} from '../tabDropSide';
 import {actionHelp} from '../actionHelp';
 import {ACTION_BUTTON} from '../buttonKeys';
 import {cardClickEventActs} from '../cardClick';
-import {GroupRun, groupRuns, groupCss, foldedAway} from "@helpers/tabGroups";
+import {GroupRun, groupRuns, groupCss, foldedAway, groupsAvailable, groupNew} from "@helpers/tabGroups";
 import {TabGroupHeader} from "./TabGroupHeader";
 
 export class Window extends React.Component<IWindow, IWindowState> {
@@ -156,6 +156,8 @@ export class Window extends React.Component<IWindow, IWindowState> {
 		const runs = groups && groups.size > 0
 			? groupRuns(this.props.tabs, groups, (tab) => !isHiddenTab(tab.id, this.props.hiddenTabs, this.props.filterTabs, this.props.selection))
 			: [];
+		// the open tabs of this window that are selected
+		const selectedHere = this.props.tabs.filter((tab) => this.props.selection.has(tab.id));
 		const runOf : (GroupRun | undefined)[] = [];
 		for (const run of runs) for (let i = run.start; i < run.end; i++) runOf[i] = run;
 		let tabs = this.props.tabs.map((tab, index) => {
@@ -233,6 +235,16 @@ export class Window extends React.Component<IWindow, IWindowState> {
 							{...actionHelp("Open a new tab")}
 							onClick={this.addTab}
 						/>
+						{selectedHere.length > 0 && groupsAvailable() ? (
+							<div
+								className={"icon tabaction group-selected " + (isBlockLayout(this.props.layout) ? "" : "windowaction")}
+								role="button"
+								{...ACTION_BUTTON}
+								aria-label="Group selected"
+								{...actionHelp("Group selected\nPuts the " + maybePluralize(selectedHere.length, "selected tab") + " of this window in a new tab group.")}
+								onClick={this.groupSelected}
+							/>
+						) : false}
 						<div
 							className={"icon tabaction colors " + (isBlockLayout(this.props.layout) ? "" : "windowaction")}
 							role="button"
@@ -347,6 +359,8 @@ export class Window extends React.Component<IWindow, IWindowState> {
 								group={run.group}
 								count={run.end - run.start}
 								collapsed={folded.has(run.group.id)}
+								tabIds={this.props.tabs.slice(run.start, run.end).map((t) => t.id)}
+								addable={selectedHere.filter((t) => t.groupId !== run.group.id).map((t) => t.id)}
 							/>
 						);
 						if (inBoxes) box = { run, key, header, tiles: [] };
@@ -575,6 +589,17 @@ export class Window extends React.Component<IWindow, IWindowState> {
 		setTimeout(() => {
 			this.context.scrollTo("session", session.id);
 		}, 150);
+	}
+	groupSelected = async (e) => {
+		this.stopProp(e);
+		const ids = this.props.tabs.filter((tab) => this.props.selection.has(tab.id)).map((tab) => tab.id);
+		if (ids.length === 0) return;
+		try {
+			await groupNew(ids, this.props.window.id);
+		} catch (err) {
+			console.error("could not group the selected tabs", err);
+			this.context.showError(refusedText("group the selected tabs", err));
+		}
 	}
 	minimize = async (e) => {
 		this.stopProp(e);

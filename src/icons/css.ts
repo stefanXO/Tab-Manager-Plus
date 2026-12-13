@@ -16,9 +16,10 @@ export const ICON_CLASSES : Partial<Record<ActionIconName, string>> = {
 
 // The buttons of a tab group's header (views/TabGroupHeader.tsx), per class:
 // classes of their own, so a window's .icon.colors or .icon.add is never
-// one of these. Color and add are the window's drawings.
+// one of these. Color and add are the window's drawings; group-selected is the window's "Group selected".
 export const GROUP_CLASSES : Record<string, ActionIconName> = {
 	"group-recolor": "colors", "group-rename": "rename", "group-add": "add", "group-ungroup": "ungroup",
+	"group-selected": "group",
 };
 
 // The recent button's icon per level (data-level 0..3); a level the family

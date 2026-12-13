@@ -399,6 +399,13 @@ export const family : IconFamily = {
 			fill(arrow(7, 1.5, 3.6, 0.7, 1.9, 2.2), "coral"), ink(arrow(7, 1.5, 3.6, 0.7, 1.9, 2.2), 0.8),
 			fill(arrow(9, 14.5, 3.6, 0.7, 1.9, 2.2), "coral"), ink(arrow(9, 14.5, 3.6, 0.7, 1.9, 2.2), 0.8),
 		] },
+		"group": { parts: [
+			// two tabs drawn into one frame: the window's "Group selected"
+			fill(rr(1.5, 2.5, 13, 11, 1.5), "blue-soft", 0.5),
+			fill(rr(3.5, 6.5, 4, 5, 0.8), "blue-soft"), ink(rr(3.5, 6.5, 4, 5, 0.8)),
+			fill(rr(8.5, 6.5, 4, 5, 0.8), "blue-soft"), ink(rr(8.5, 6.5, 4, 5, 0.8)),
+			ink(rr(1.5, 2.5, 13, 11, 1.5)),
+		] },
 		"recent": { parts: clock(0) },
 		// recent's levels: one, two, three steps of the meter lit
 		"recent-1": { parts: clock(1) },

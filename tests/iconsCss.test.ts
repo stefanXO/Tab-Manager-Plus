@@ -158,8 +158,8 @@ test("a tab group header's buttons: classes of their own, the window's color and
 	for (const cls of Object.keys(GROUP_CLASSES)) assert.ok(rule(css, ".icon." + cls), cls);
 	assert.equal(value(rule(css, ".icon.group-recolor")), value(rule(css, ".icon.colors")));
 	assert.equal(value(rule(css, ".icon.group-add")), value(rule(css, ".icon.add")));
-	// rename and ungroup are drawings of their own
-	assert.equal(new Set(Object.keys(GROUP_CLASSES).map((cls) => value(rule(css, ".icon." + cls)))).size, 4);
+	// rename, ungroup and the window's group are drawings of their own
+	assert.equal(new Set(Object.keys(GROUP_CLASSES).map((cls) => value(rule(css, ".icon." + cls)))).size, 5);
 	// none of them is a window or toolbar class
 	for (const cls of Object.keys(GROUP_CLASSES)) assert.ok(!Object.values(ICON_CLASSES).includes(cls), cls);
 });
