@@ -1,0 +1,225 @@
+"use strict";
+
+// Browser tab groups. Chrome has them as chrome.tabGroups, Firefox (140 and up)
+// as browser.tabGroups. Chrome only shows the API after the user grants the
+// optional "tabGroups" permission, so it is looked up again on every call and
+// never kept. Without the API every call does nothing.
+
+export type GroupColor = "grey" | "blue" | "red" | "yellow" | "green" | "pink" | "purple" | "cyan" | "orange";
+
+export const GROUP_COLORS : readonly GroupColor[] =
+	["grey", "blue", "red", "yellow", "green", "pink", "purple", "cyan", "orange"];
+
+export interface TabGroup {
+	id : number;
+	windowId : number;
+	title : string;
+	color : GroupColor;
+	collapsed : boolean;
+}
+
+// What a saved session keeps of a group
+export interface SavedTabGroup {
+	id : number;
+	title : string;
+	color : GroupColor;
+	collapsed : boolean;
+}
+
+// The groupId of a tab that is in no group
+export const NO_GROUP = -1;
+
+export const GROUPS_PERMISSION = { permissions: ["tabGroups"] };
+
+// The parts of the browser objects used here, read from the globals at call time
+/* eslint-disable @typescript-eslint/no-explicit-any */
+function roots() : any[] {
+	const g = globalThis as any;
+	return [g.browser, g.chrome].filter(Boolean);
+}
+
+function api() : any {
+	for (const root of roots()) if (root.tabGroups) return root.tabGroups;
+	return undefined;
+}
+
+function tabsApi() : any {
+	for (const root of roots()) if (root.tabs) return root.tabs;
+	return undefined;
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+/** True when the manifest lists tabGroups as an optional permission. */
+export function groupsOptional() : boolean {
+	for (const root of roots()) {
+		try {
+			const list = root.runtime?.getManifest?.().optional_permissions;
+			if (Array.isArray(list) && list.includes("tabGroups")) return true;
+		} catch {
+			// try the next one
+		}
+	}
+	return false;
+}
+
+/** True when the browser has the tab groups API right now. */
+export function groupsAvailable() : boolean {
+	return api() !== undefined;
+}
+
+/** All groups of all windows by id; empty without the API or when it fails. */
+export async function loadGroups() : Promise<Map<number, TabGroup>> {
+	const groups = new Map<number, TabGroup>();
+	const tabGroups = api();
+	if (!tabGroups) return groups;
+	try {
+		const list : TabGroup[] = await tabGroups.query({});
+		for (const group of list) groups.set(group.id, group);
+	} catch (error) {
+		console.error("Could not read the tab groups", error);
+	}
+	return groups;
+}
+
+/** The events that say groups changed; empty without the API. */
+export function groupEvents() : { addListener : (listener : () => void) => void, removeListener : (listener : () => void) => void }[] {
+	const tabGroups = api();
+	if (!tabGroups) return [];
+	return [tabGroups.onCreated, tabGroups.onUpdated, tabGroups.onRemoved, tabGroups.onMoved].filter(Boolean);
+}
+
+export function nextColor(color : GroupColor) : GroupColor {
+	return GROUP_COLORS[(GROUP_COLORS.indexOf(color) + 1) % GROUP_COLORS.length];
+}
+
+// Close to the colours Chrome uses for its tab groups
+const CSS_COLORS : Record<GroupColor, string> = {
+	grey: "#5f6368",
+	blue: "#1a73e8",
+	red: "#d93025",
+	yellow: "#f9ab00",
+	green: "#188038",
+	pink: "#d01884",
+	purple: "#9334e6",
+	cyan: "#007b83",
+	orange: "#fa903e",
+};
+
+/** A CSS colour for a group colour. */
+export function groupCss(color : GroupColor) : string {
+	return CSS_COLORS[color] ?? CSS_COLORS.grey;
+}
+
+export function groupLabel(group : { title : string }) : string {
+	return group.title === "" ? "Unnamed group" : group.title;
+}
+
+export interface GroupRun {
+	group : TabGroup;
+	// indexes into the window's tab array; end is not part of the run
+	start : number;
+	end : number;
+}
+
+/** The runs of neighbouring tabs that share a known group, in tab order. */
+export function groupRuns(tabs : { groupId? : number }[], groups : Map<number, TabGroup>) : GroupRun[] {
+	const runs : GroupRun[] = [];
+	let open : GroupRun | undefined;
+	tabs.forEach((tab, index) => {
+		const group = tab.groupId === undefined ? undefined : groups.get(tab.groupId);
+		if (!group) {
+			open = undefined;
+		} else if (open && open.group.id === group.id) {
+			open.end = index + 1;
+		} else {
+			open = { group, start: index, end: index + 1 };
+			runs.push(open);
+		}
+	});
+	return runs;
+}
+
+/**
+ * What to do with tabs that were just moved, given the tab order after the move.
+ * A moved tab between two tabs of one group joins that group. Any other moved
+ * tab that is still in a group leaves it. Other moved tabs are not neighbours.
+ */
+export function dropRegroup(
+	order : { id : number, groupId? : number }[],
+	moved : ReadonlySet<number>,
+) : { join : Map<number, number[]>, leave : number[] } {
+	const join = new Map<number, number[]>();
+	const leave : number[] = [];
+	order.forEach((tab, index) => {
+		if (!moved.has(tab.id)) return;
+		const before = order.slice(0, index).reverse().find((t) => !moved.has(t.id));
+		const after = order.slice(index + 1).find((t) => !moved.has(t.id));
+		const target = before?.groupId;
+		if (target !== undefined && target !== NO_GROUP && target === after?.groupId) {
+			if (tab.groupId !== target) join.set(target, [...(join.get(target) ?? []), tab.id]);
+		} else if (tab.groupId !== undefined && tab.groupId !== NO_GROUP) {
+			leave.push(tab.id);
+		}
+	});
+	return { join, leave };
+}
+
+/** The groups that at least one of the tabs is in, ready to save. */
+export function savedGroups(tabs : { groupId? : number }[], groups : Map<number, TabGroup>) : SavedTabGroup[] {
+	const used = new Set(tabs.map((tab) => tab.groupId));
+	const saved : SavedTabGroup[] = [];
+	for (const group of groups.values()) {
+		if (used.has(group.id)) saved.push({ id: group.id, title: group.title, color: group.color, collapsed: group.collapsed });
+	}
+	return saved;
+}
+
+/** For each saved group, the positions of the restored tabs that were in it. */
+export function restorePlan(
+	tabs : { groupId? : number }[],
+	saved : SavedTabGroup[] | undefined,
+) : { group : SavedTabGroup, positions : number[] }[] {
+	if (!saved) return [];
+	const plan : { group : SavedTabGroup, positions : number[] }[] = [];
+	for (const group of saved) {
+		const positions : number[] = [];
+		tabs.forEach((tab, index) => { if (tab.groupId === group.id) positions.push(index); });
+		if (positions.length > 0) plan.push({ group, positions });
+	}
+	return plan;
+}
+
+/** Puts the tabs in a new group in the window; the new id, or undefined without the API. */
+export async function groupNew(tabIds : number[], windowId : number) : Promise<number | undefined> {
+	if (!groupsAvailable()) return undefined;
+	return tabsApi().group({ tabIds, createProperties: { windowId } });
+}
+
+export async function groupInto(tabIds : number[], groupId : number) : Promise<void> {
+	if (!groupsAvailable()) return;
+	await tabsApi().group({ tabIds, groupId });
+}
+
+/** Takes the known tabs out of the group, which removes the group. */
+export async function ungroupAll(groupId : number, known : number[]) : Promise<void> {
+	if (!groupsAvailable() || known.length === 0) return;
+	await tabsApi().ungroup(known);
+}
+
+export async function updateGroup(id : number, props : Partial<Pick<TabGroup, "title" | "color" | "collapsed">>) : Promise<void> {
+	const tabGroups = api();
+	if (!tabGroups) return;
+	await tabGroups.update(id, props);
+}
+
+/** After tabs moved in a window: tabs between two tabs of a group join it, the rest leave theirs. */
+export async function regroupMoved(windowId : number, moved : ReadonlySet<number>) : Promise<void> {
+	if (!groupsAvailable() || moved.size === 0) return;
+	const tabs = tabsApi();
+	const order : { id : number, groupId? : number, index : number }[] = (await tabs.query({ windowId }))
+		.filter((tab : { id? : number }) => tab.id !== undefined)
+		.sort((a : { index : number }, b : { index : number }) => a.index - b.index);
+	const { join, leave } = dropRegroup(order, moved);
+	if (leave.length > 0) await tabs.ungroup(leave);
+	for (const [groupId, tabIds] of join) await tabs.group({ tabIds, groupId });
+}
