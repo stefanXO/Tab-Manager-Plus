@@ -246,12 +246,17 @@ export function dropRegroup(
 	}
 	order.forEach((tab, index) => {
 		if (!moved.has(tab.id)) return;
-		const before = order[index - 1]?.groupId;
-		const after = order[index + 1]?.groupId;
 		const own = tab.groupId !== undefined && tab.groupId !== NO_GROUP ? tab.groupId : undefined;
-		if (before !== undefined && before !== NO_GROUP && before === after) {
-			if (own !== before) join.set(before, [...(join.get(before) ?? []), tab.id]);
-		} else if (own !== undefined && own !== before && own !== after && (size.get(own) ?? 0) > 1) {
+		if (own !== undefined && (order[index - 1]?.groupId === own || order[index + 1]?.groupId === own)) return;
+		// the nearest tabs that were not moved
+		let a = index - 1;
+		while (a >= 0 && moved.has(order[a].id)) a--;
+		let b = index + 1;
+		while (b < order.length && moved.has(order[b].id)) b++;
+		const target = order[a]?.groupId;
+		if (target !== undefined && target !== NO_GROUP && target === order[b]?.groupId) {
+			join.set(target, [...(join.get(target) ?? []), tab.id]);
+		} else if (own !== undefined && (size.get(own) ?? 0) > 1) {
 			leave.push(tab.id);
 		}
 	});

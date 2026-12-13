@@ -40,10 +40,10 @@ export interface StatsWindow {
 
 // the small pictures a card can put in front of a line or a word: the list
 // view's state chip badges (asleep, muted, playing, pinned), a few of the
-// toolbar images (position, opener, copies), and line drawings (active: a
-// clock, zoom, group, tabs, sites, used, window, monitor, hint)
-export type StatsIcon = "active" | "asleep" | "muted" | "playing" | "pinned" | "position" | "opener" | "copies"
-	| "zoom" | "group" | "tabs" | "sites" | "used" | "window" | "monitor" | "hint" | "saved";
+// toolbar images (position, opener, copies, group), and line drawings (active: a
+// clock, zoom, tabs, sites, used, window, monitor, hint)
+export type StatsIcon = "active" | "asleep" | "muted" | "playing" | "pinned" | "position" | "opener" | "copies" | "group"
+	| "zoom" | "tabs" | "sites" | "used" | "window" | "monitor" | "hint" | "saved";
 
 // one word group of a line, drawn with its own icon ("· "-separated)
 export interface StatsItem {

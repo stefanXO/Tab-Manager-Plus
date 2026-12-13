@@ -88,11 +88,10 @@ export async function fetchBootData(version : string, live : LiveStorage<LiveKey
 		const saved = browser.storage.local.get(S.sessions).then(
 			(stored) => stored[S.sessions] ?? {},
 			(e) => { console.error("the saved windows could not be read", e); return null; });
-		const groupsOn = await groupsOnNow();
-		const [stored, windows, tabGroups, collapsed] = await Promise.all([
+		const [stored, windows, { groupsOn, tabGroups }, collapsed] = await Promise.all([
 			browser.storage.local.get([...SETTING_READ_KEYS, ...FIRST_KEYS]),
 			browser.windows.getAll({ populate: true }),
-			groupsOn ? loadGroups() : Promise.resolve(new Map<number, TabGroup>()),
+			groupsOnNow().then(async (on) => ({ groupsOn: on, tabGroups: on ? await loadGroups() : new Map<number, TabGroup>() })),
 			readCollapsed()
 		]);
 		live.take(stored, mark, FIRST_KEYS);

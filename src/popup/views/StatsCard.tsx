@@ -62,7 +62,6 @@ const DRAWN : Partial<Record<StatsIcon | "url", React.ReactElement>> = {
 	url: GLOBE,
 	sites: GLOBE,
 	zoom: <svg {...svgProps}><circle cx="7" cy="7" r="4.8" /><path d="M10.5 10.5L14 14M5 7h4M7 5v4" /></svg>,
-	group: <svg {...svgProps}><path d="M2 3.4h6.4" /><rect x="1.8" y="6.2" width="12.4" height="7.6" rx="1.5" /></svg>,
 	tabs: <svg {...svgProps}><rect x="1.8" y="5.3" width="10" height="8.4" rx="1.4" /><path d="M4.6 2.6h8.2c.8 0 1.4.6 1.4 1.4v6.6" /></svg>,
 	used: <svg {...svgProps}><path d="M4 1.8h8M4 14.2h8M5 1.8C5 5.6 11 6 11 8s-6 2.4-6 6.2M11 1.8C11 5.6 5 6 5 8s6 2.4 6 6.2" /></svg>,
 	window: <svg {...svgProps}>{WINDOW_PATHS}</svg>,

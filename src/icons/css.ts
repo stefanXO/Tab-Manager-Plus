@@ -40,6 +40,7 @@ const FAVICON_SELECTORS = [".icon.tab::after", ".iconoverlay"];
 // it was opened from (add) and its copies (duplicates).
 export const STATS_CLASSES : Record<string, ActionIconName> = {
 	"stats-icon-position": "view-vertical", "stats-icon-opener": "add", "stats-icon-copies": "duplicates",
+	"stats-icon-group": "group",
 };
 // the stats card's page icon for a tab without a favicon (StatsCard.tsx);
 // not under a tile, so no --fav to fall back from

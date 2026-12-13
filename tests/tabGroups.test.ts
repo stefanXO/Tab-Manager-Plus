@@ -88,6 +88,16 @@ describe("dropRegroup", () => {
 		assert.deepEqual([...r.join], [[1, [2]]]);
 		assert.deepEqual(r.leave, []);
 	});
+	test("tabs dropped together between two tabs of a group all join it", () => {
+		const r = dropRegroup([{ id: 1, groupId: 1 }, { id: 2 }, { id: 3, groupId: 4 }, { id: 5, groupId: 1 }], new Set([2, 3]));
+		assert.deepEqual([...r.join], [[1, [2, 3]]]);
+		assert.deepEqual(r.leave, []);
+	});
+	test("a block of another group dropped between two tabs of a group keeps its own", () => {
+		const r = dropRegroup([{ id: 1, groupId: 1 }, { id: 2, groupId: 2 }, { id: 3, groupId: 2 }, { id: 4, groupId: 1 }], new Set([2, 3]));
+		assert.equal(r.join.size, 0);
+		assert.deepEqual(r.leave, []);
+	});
 	test("a tab dropped far from the rest of its group leaves while the group has other tabs", () => {
 		const r = dropRegroup([{ id: 1, groupId: 1 }, { id: 3 }, { id: 2, groupId: 1 }], new Set([2]));
 		assert.equal(r.join.size, 0);

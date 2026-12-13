@@ -100,13 +100,13 @@ test("no favicon icon: the tab.css fallback stays", () => {
 	assert.ok(!familyCss({ id: "muted", label: "F", icons: { save: def } } as IconFamily).includes("--fav"));
 });
 
-test("the stats card's line icons: position, opener and copies use the family's list, add and duplicates icons", () => {
+test("the stats card's line icons: position, opener, copies and group use the family's list, add and duplicates icons", () => {
 	const css = familyCss(fam);
 	for (const [cls, name] of Object.entries(STATS_CLASSES)) {
-		assert.ok(ICON_CLASSES[name as keyof typeof ICON_CLASSES], name + " is a toolbar icon");
+		assert.ok(ICON_NAMES.includes(name), name + " is a toolbar icon");
 		assert.ok(rule(css, "." + cls), cls);
 	}
-	assert.deepEqual(STATS_CLASSES, { "stats-icon-position": "view-vertical", "stats-icon-opener": "add", "stats-icon-copies": "duplicates" });
+	assert.deepEqual(STATS_CLASSES, { "stats-icon-position": "view-vertical", "stats-icon-opener": "add", "stats-icon-copies": "duplicates", "stats-icon-group": "group" });
 	// the same image as the toolbar button it stands for
 	assert.equal(value(rule(css, ".stats-icon-opener")), value(rule(css, ".icon.add")));
 	assert.equal(value(rule(css, ".stats-icon-copies")), value(rule(css, ".icon.duplicates")));

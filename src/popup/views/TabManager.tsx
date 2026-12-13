@@ -2062,10 +2062,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// the order (windowAge) and when each window was last active are the
 		// worker's records, followed in `live`: only the windows (and the tab
 		// groups, which go with them) are asked for
-		const groupsOn = await groupsOnNow();
-		const [windows, tabGroups] = await Promise.all([
+		const [windows, { groupsOn, tabGroups }] = await Promise.all([
 			browser.windows.getAll({ populate: true }),
-			groupsOn ? loadGroups() : Promise.resolve(new Map<number, TabGroup>())
+			groupsOnNow().then(async (on) => ({ groupsOn: on, tabGroups: on ? await loadGroups() : new Map<number, TabGroup>() }))
 		]);
 		const patch = { ...this.windowState(this.sorted(windows, this.state)), tabGroups, groupsOn };
 		for (let id of this.state.selection.keys()) {
@@ -3222,7 +3221,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			}
 		}
 		// moved tabs between two tabs of a group join it, the others leave theirs
-		if (moved.size > 0) await regroupMoved(windowId, moved);
+		if (moved.size > 0 && this.state.groupsOn) await regroupMoved(windowId, moved);
 		if (moved.size < kinds.go.length) left.push({ reason: "move-refused", n: kinds.go.length - moved.size });
 		// a moved tab the search does not match stays selected, and so on
 		// screen (../searchPicks.ts movedLeaving); it is the user's now
