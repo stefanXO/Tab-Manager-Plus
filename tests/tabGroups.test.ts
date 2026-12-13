@@ -65,13 +65,36 @@ describe("dropRegroup", () => {
 		assert.deepEqual([...r.join], [[1, [2]]]);
 		assert.deepEqual(r.leave, []);
 	});
-	test("a grouped tab that landed at the edge of its group leaves", () => {
+	test("a tab dropped at the edge of its own group keeps its group", () => {
 		const r = dropRegroup([{ id: 1, groupId: 1 }, { id: 2, groupId: 1 }, { id: 3 }], new Set([2]));
+		assert.equal(r.join.size, 0);
+		assert.deepEqual(r.leave, []);
+		const first = dropRegroup([{ id: 2, groupId: 1 }, { id: 1, groupId: 1 }, { id: 3 }], new Set([2]));
+		assert.equal(first.join.size, 0);
+		assert.deepEqual(first.leave, []);
+	});
+	test("a group of one tab that was moved stays a group", () => {
+		const r = dropRegroup([{ id: 1 }, { id: 2, groupId: 4 }, { id: 3, groupId: 5 }], new Set([2]));
+		assert.equal(r.join.size, 0);
+		assert.deepEqual(r.leave, []);
+	});
+	test("a whole group dragged as a block keeps its group", () => {
+		const r = dropRegroup([{ id: 9 }, { id: 1, groupId: 1 }, { id: 2, groupId: 1 }, { id: 3, groupId: 1 }, { id: 8 }], new Set([1, 2, 3]));
+		assert.equal(r.join.size, 0);
+		assert.deepEqual(r.leave, []);
+	});
+	test("a tab of another group dropped between two tabs of a group joins it", () => {
+		const r = dropRegroup([{ id: 1, groupId: 1 }, { id: 2, groupId: 2 }, { id: 3, groupId: 1 }, { id: 4, groupId: 2 }], new Set([2]));
+		assert.deepEqual([...r.join], [[1, [2]]]);
+		assert.deepEqual(r.leave, []);
+	});
+	test("a tab dropped far from the rest of its group leaves while the group has other tabs", () => {
+		const r = dropRegroup([{ id: 1, groupId: 1 }, { id: 3 }, { id: 2, groupId: 1 }], new Set([2]));
 		assert.equal(r.join.size, 0);
 		assert.deepEqual(r.leave, [2]);
 	});
 	test("a grouped tab dropped before another group leaves", () => {
-		const r = dropRegroup([{ id: 2, groupId: 2 }, { id: 1, groupId: 1 }], new Set([2]));
+		const r = dropRegroup([{ id: 2, groupId: 2 }, { id: 1, groupId: 1 }, { id: 3, groupId: 2 }], new Set([2]));
 		assert.equal(r.join.size, 0);
 		assert.deepEqual(r.leave, [2]);
 	});
@@ -141,7 +164,7 @@ describe("with the API", () => {
 		globals.chrome = {
 			tabGroups: {},
 			tabs: {
-				query: async () => [{ id: 3, groupId: 1, index: 2 }, { id: 1, groupId: 1, index: 0 }, { id: 2, groupId: -1, index: 1 }, { id: 4, groupId: 2, index: 3 }, { id: 5, groupId: 2, index: 4 }, { id: 6, groupId: 2, index: 5 }],
+				query: async () => [{ id: 3, groupId: 1, index: 2 }, { id: 1, groupId: 1, index: 0 }, { id: 2, groupId: -1, index: 1 }, { id: 4, groupId: 2, index: 3 }, { id: 5, groupId: 2, index: 4 }, { id: 7, groupId: -1, index: 5 }, { id: 6, groupId: 2, index: 6 }],
 				ungroup: async (ids : number[]) => { log.push("ungroup " + ids); },
 				group: async (o : { tabIds : number[]; groupId : number }) => { log.push("group " + o.tabIds + " " + o.groupId); },
 			},

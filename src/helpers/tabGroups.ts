@@ -209,8 +209,10 @@ export function foldedAway(
 
 /**
  * What to do with tabs that were just moved, given the tab order after the move.
- * A moved tab between two tabs of one group joins that group. Any other moved
- * tab that is still in a group leaves it. Other moved tabs are not neighbours.
+ * A moved tab between two tabs of one group joins that group. A moved tab that
+ * is next to a tab of its own group stays in it. A moved tab in a group with no
+ * neighbour of that group leaves it, unless it is the only tab of the group in
+ * the window. Neighbours can be moved tabs too.
  */
 export function dropRegroup(
 	order : { id : number, groupId? : number }[],
@@ -218,14 +220,18 @@ export function dropRegroup(
 ) : { join : Map<number, number[]>, leave : number[] } {
 	const join = new Map<number, number[]>();
 	const leave : number[] = [];
+	const size = new Map<number, number>();
+	for (const tab of order) {
+		if (tab.groupId !== undefined && tab.groupId !== NO_GROUP) size.set(tab.groupId, (size.get(tab.groupId) ?? 0) + 1);
+	}
 	order.forEach((tab, index) => {
 		if (!moved.has(tab.id)) return;
-		const before = order.slice(0, index).reverse().find((t) => !moved.has(t.id));
-		const after = order.slice(index + 1).find((t) => !moved.has(t.id));
-		const target = before?.groupId;
-		if (target !== undefined && target !== NO_GROUP && target === after?.groupId) {
-			if (tab.groupId !== target) join.set(target, [...(join.get(target) ?? []), tab.id]);
-		} else if (tab.groupId !== undefined && tab.groupId !== NO_GROUP) {
+		const before = order[index - 1]?.groupId;
+		const after = order[index + 1]?.groupId;
+		const own = tab.groupId !== undefined && tab.groupId !== NO_GROUP ? tab.groupId : undefined;
+		if (before !== undefined && before !== NO_GROUP && before === after) {
+			if (own !== before) join.set(before, [...(join.get(before) ?? []), tab.id]);
+		} else if (own !== undefined && own !== before && own !== after && (size.get(own) ?? 0) > 1) {
 			leave.push(tab.id);
 		}
 	});
@@ -288,7 +294,7 @@ export async function updateGroup(id : number, props : Partial<Pick<TabGroup, "t
 	await tabGroups.update(id, props);
 }
 
-/** After tabs moved in a window: tabs between two tabs of a group join it, the rest leave theirs. Never rejects. */
+/** After tabs moved in a window: tabs between two tabs of a group join it, a tab away from the rest of its group leaves it. Never rejects. */
 export async function regroupMoved(windowId : number, moved : ReadonlySet<number>) : Promise<void> {
 	if (!groupsAvailable() || moved.size === 0) return;
 	try {
