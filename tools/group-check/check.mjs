@@ -252,7 +252,7 @@ try {
 			// the search finds tabs of a collapsed group
 			await p.click('.searchBoxInput')
 			await p.keyboard.type('Foxtrot')
-			check('a search shows the matching tab of the collapsed group', !!await until(() => p.$$eval('.tab.grouped', (els) => els.length === 1 && els[0].id === 'tab-' + f.b.tabs[1])))
+			check('a search shows the matching tab of the collapsed group', !!await until(() => p.$$eval('.tab.grouped', (els, id) => els.length === 1 && els[0].id === id, 'tab-' + f.b.tabs[1])))
 			await p.$eval('.searchBoxInput', (el) => { el.select() })
 			await p.keyboard.press('Backspace')
 			// and whatever the search picked is let go
