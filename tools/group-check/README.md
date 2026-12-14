@@ -33,12 +33,17 @@ What it checks:
   a click on it collapses the browser's group and leaves the line alone; expanding in the browser brings the rows
   back; its ⋯ opens the menu without collapsing.
 - **Move a group** with real drags (Chrome's drag pipeline, as `tools/drag-check` drives it: the label pressed
-  and moved, `Input.setInterceptDrags`, `Input.dispatchDragEvent`): the label of window B dropped on the left half
-  of a tab of window A puts the whole group there, before that tab, with its name, color and tabs, and window B
-  loses them; dragged within its window onto the last tab's right half it goes to the end; dropped into the
-  middle of another group it lands right after that group and both stay whole. The menu: "New tab in group"
-  adds a tab at the group's end, "Move to new window" puts the group in a new window with its name and color and
-  no blank tab. The List view's header line dragged onto the top of the first tab puts the group first.
+  and moved, `Input.setInterceptDrags`, `Input.dispatchDragEvent`; every drag ends with a drop or a dragCancel and
+  the interception off, also when a step fails): a press on ⋯ starts no drag; the drag carries the group and no
+  text; the label of window B dropped on the left half of a tab of window A puts the whole group there, before that
+  tab, with its name, color and tabs, and window B loses them; dragged forward within its window onto the last
+  tab's right half it goes to the end; dropped in the first half of another group of three it lands right before
+  that group, in its second half right after it, both whole; `[Solo] a [Two Two] b`: Solo dropped before b goes
+  past Two, and dropped before Two it goes back to right after a. The menu: "New tab in group" on a collapsed group
+  adds a tab at the group's end and expands it, "Move to new window" leaves a new window holding exactly the
+  group's tabs with its name and color. The List view's header line dragged onto the top of the first tab puts the
+  group first. A failed check prints every window's tabs with their group ids, the groups and the popup's last
+  notice.
 - **Group selected** with the popup in another window than the tabs: the new group is made in the tabs' own window.
   (Left to itself the browser makes a new group in the popup's window and moves the tabs there.)
 - **A saved tab opened between two tabs of a group** joins it; opened at the end of the window it does not.

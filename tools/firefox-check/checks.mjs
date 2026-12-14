@@ -1211,12 +1211,16 @@ export function checks(ctx) {
 		await p.waitFor(`document.querySelector('.group-menu-item[data-action="move-window"]') ? true : false`, 5000)
 		expect(await p.ev(`return [...document.querySelectorAll('.group-menu-item')].map((e) => e.dataset.action)`), ['new-tab', 'move-window', 'ungroup'], 'menu entries')
 		await p.click('.group-menu-item[data-action="move-window"]')
+		// the whole result at once: the group in another window, and that window
+		// holding exactly the group's two tabs (the blank tab gone)
 		let now = w2
-		for (const t0 = Date.now(); now === w2 && Date.now() - t0 < 8000;) {
+		let done = false
+		for (const t0 = Date.now(); !done && Date.now() - t0 < 10000;) {
 			await sleep(150)
 			now = await h.api(`return (await B.tabGroups.get(A)).windowId`, g)
+			done = now !== w2 && same(await titlesOf(now), ['Delta', 'Echo'])
 		}
-		if (now === w2) throw new Error('the group is still in its window ' + w2)
+		if (!done) throw new Error('after "Move to new window": the group is in window ' + now + ' (was ' + w2 + '), its tabs: ' + JSON.stringify(await titlesOf(now)) + ', groups: ' + JSON.stringify(await h.api(`return (await B.tabGroups.query({})).map((x) => [x.id, x.title, x.color, x.windowId])`)))
 		expect(await groupsIn(now), [['Work', 'red']], 'groups in the new window')
 		expect(await titlesOf(now), ['Delta', 'Echo'], 'tabs of the new window')
 		expect(await titlesOf(w2), ['Foxtrot'], 'tabs left in the old window')

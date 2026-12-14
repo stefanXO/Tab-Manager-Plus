@@ -371,7 +371,9 @@ try {
 		// does: the mouse pressed and moved on the source starts the html5 drag,
 		// Input.setInterceptDrags hands it back here, Input.dispatchDragEvent
 		// delivers the dragovers and the drop. A drop the page does not take
-		// never fires, as in a real drag.
+		// never fires, as in a real drag. Every drag ends with a drop or a
+		// dragCancel and the mouse released, and the interception is switched
+		// off again, also when a step fails.
 		console.log('\nmove a group')
 		const pointOf = async (p, sel, fx = 0.5, fy = 0.5) => {
 			const at = await p.evaluate((sel, fx, fy) => {
@@ -384,98 +386,168 @@ try {
 			if (!at) throw new Error('not on the page: ' + sel)
 			return at
 		}
-		const realDrag = async (p, from, to) => {
+		// `to` null: the drag is started and cancelled where it is; resolves with
+		// the drag's data, or null when no drag started (`expectNone`)
+		const realDrag = async (p, from, to, {expectNone = false} = {}) => {
 			const cdp = await p.createCDPSession()
+			let data = null
+			let src = null
+			let at = null
 			try {
 				await cdp.send('Input.setInterceptDrags', {enabled: true})
-				const src = await pointOf(p, from.sel, from.fx ?? 0.3, from.fy ?? 0.5)
-				const intercepted = new Promise((ok, fail) => {
-					const timer = setTimeout(() => fail(new Error('no drag started at ' + from.sel)), 3000)
+				src = await pointOf(p, from.sel, from.fx ?? 0.3, from.fy ?? 0.5)
+				at = src
+				let timer
+				const intercepted = new Promise((ok) => {
+					timer = setTimeout(() => ok(null), expectNone ? 1500 : 3000)
 					cdp.once('Input.dragIntercepted', (e) => { clearTimeout(timer); ok(e.data) })
 				})
-				const mouse = (type, at, extra = {}) => cdp.send('Input.dispatchMouseEvent', {type, x: at.x, y: at.y, button: 'left', ...extra})
+				const mouse = (type, pt, extra = {}) => cdp.send('Input.dispatchMouseEvent', {type, x: pt.x, y: pt.y, button: 'left', ...extra})
 				await mouse('mouseMoved', src, {button: 'none'})
 				await mouse('mousePressed', src, {buttons: 1, clickCount: 1})
 				for (let i = 1; i <= 5; i++) await mouse('mouseMoved', {x: src.x + i * 3, y: src.y + i * 3}, {buttons: 1})
-				const data = await intercepted
-				const dst = await pointOf(p, to.sel, to.fx ?? 0.5, to.fy ?? 0.5)
-				const dragEvent = (type, at) => cdp.send('Input.dispatchDragEvent', {type, x: at.x, y: at.y, data})
+				data = await intercepted
+				if (!data) {
+					if (!expectNone) throw new Error('no drag started at ' + from.sel)
+					return null
+				}
+				const dragEvent = (type, pt) => cdp.send('Input.dispatchDragEvent', {type, x: pt.x, y: pt.y, data})
 				const from0 = {x: src.x + 15, y: src.y + 15}
+				at = from0
 				await dragEvent('dragEnter', from0)
+				if (!to) { await dragEvent('dragCancel', from0); return data }
+				const dst = await pointOf(p, to.sel, to.fx ?? 0.5, to.fy ?? 0.5)
 				const steps = Math.max(1, Math.round(Math.hypot(dst.x - from0.x, dst.y - from0.y) / 24))
 				for (let i = 1; i <= steps; i++) {
-					await dragEvent('dragOver', {x: from0.x + (dst.x - from0.x) * i / steps, y: from0.y + (dst.y - from0.y) * i / steps})
+					at = {x: from0.x + (dst.x - from0.x) * i / steps, y: from0.y + (dst.y - from0.y) * i / steps}
+					await dragEvent('dragOver', at)
 					await sleep(8)
 				}
 				for (let i = 0; i < 3; i++) { await dragEvent('dragOver', dst); await sleep(30) }
 				await dragEvent('drop', dst)
-				await mouse('mouseReleased', dst, {buttons: 0, clickCount: 1})
+				at = null
 				return data
+			} catch (e) {
+				// a drag left hanging would block the page: end it
+				if (data && at) await cdp.send('Input.dispatchDragEvent', {type: 'dragCancel', x: at.x, y: at.y, data}).catch(() => {})
+				throw e
 			} finally {
+				if (src) await cdp.send('Input.dispatchMouseEvent', {type: 'mouseReleased', x: (at || src).x, y: (at || src).y, button: 'left', buttons: 0, clickCount: 1}).catch(() => {})
 				await cdp.send('Input.setInterceptDrags', {enabled: false}).catch(() => {})
 				await cdp.detach().catch(() => {})
 			}
 		}
 		const titlesIn = (s, windowId) => (s.windows[windowId] || []).map((t) => t.url.replace(/^.*\/p\//, ''))
 		const groupOf = (s, id) => s.groups.find((g) => g.id === id)
-		// marks the label named Work, wherever it is now, for the selectors below
-		const mark = (p) => p.evaluate(() => {
-			for (const el of document.querySelectorAll('[data-check]')) el.removeAttribute('data-check')
-			const el = [...document.querySelectorAll('.tab-group-label')].find((e) => e.querySelector('.group-name')?.textContent === 'Work')
-			if (el) el.setAttribute('data-check', 'work')
-			return !!el
-		})
 		const inGroup = (s, windowId, id) => (s.windows[windowId] || []).filter((t) => t.groupId === id).map((t) => t.url.replace(/^.*\/p\//, '')).join()
+		// what a failed check shows: every window in order with each tab's
+		// group, the groups, and the popup's last notice
+		const dump = async (p) => {
+			const s = await state()
+			const windows = Object.fromEntries(Object.entries(s.windows).map(([id, tabs]) => [id, tabs.map((t) => (t.url.replace(/^.*\/p\//, '') || t.title) + (t.groupId === -1 ? '' : '@' + t.groupId))]))
+			const notice = await p.$$eval('.notice-text', (els) => els.map((e) => e.textContent).pop() || '').catch(() => '')
+			return JSON.stringify({windows, groups: s.groups.map((g) => [g.id, g.title, g.color, g.windowId, g.collapsed]), notice})
+		}
+		// waits for `want(state)`, then checks it, with the dump on failure
+		const settleCheck = async (p, name, want, ms = 6000) => {
+			const ok = !!await until(async () => want(await state()), ms)
+			check(name, ok, ok ? '' : await dump(p))
+			return ok
+		}
+		// marks the label named `title`, wherever it is now, for the selectors below
+		const mark = (p, title = 'Work') => p.evaluate((title) => {
+			for (const el of document.querySelectorAll('[data-check]')) el.removeAttribute('data-check')
+			const el = [...document.querySelectorAll('.tab-group-label, .tab-group-header')].find((e) => e.querySelector('.group-name')?.textContent === title)
+			if (el) el.setAttribute('data-check', title)
+			return !!el
+		}, title)
+		// a group made in a window from the control page: its window given, or
+		// the browser makes it in the control window and moves the tabs there
+		const makeGroupIn = (windowId, ids, title, color) => api(async (windowId, ids, title, color) => {
+			const id = await chrome.tabs.group({tabIds: ids, createProperties: {windowId}})
+			await chrome.tabGroups.update(id, {title, color})
+			return id
+		}, windowId, ids, title, color)
 		{
 			const f = await fixture()
 			const p = await openPopup()
 			await p.waitForSelector('#window-' + f.b.id + ' .tab-group-label', {timeout: 5000})
+			// a press on ⋯ starts no drag
+			await p.hover('#window-' + f.b.id + ' .tab-group-label')
+			const none = await realDrag(p, {sel: '#window-' + f.b.id + ' .tab-group-label .group-more', fx: 0.5}, null, {expectNone: true}).catch((e) => ({error: String(e)}))
+			check('a drag that starts on ⋯ is no drag', none === null, JSON.stringify(none))
+			await p.keyboard.press('Escape')
+			await until(() => p.$$eval('.group-menu', (els) => els.length === 0))
 			// (a) onto Bravo, in its left half: before Bravo in window A
 			const data = await realDrag(p, {sel: '#window-' + f.b.id + ' .tab-group-label'}, {sel: '#tab-' + f.a.tabs[1], fx: 0.2})
-			check('the drag carries the group', JSON.stringify(data.items || data).includes('x-tab-manager-group'), JSON.stringify(data).slice(0, 300))
-			let s = await until(async () => { const st = await state(); return groupOf(st, f.groupId)?.windowId === f.a.id ? st : null }) || await state()
-			check('the dropped group is in window A, before Bravo', titlesIn(s, f.a.id).join() === 'Alpha,Echo,Foxtrot,Bravo,Charlie,Delta', JSON.stringify(titlesIn(s, f.a.id)))
-			check('with its name, color and both tabs', groupOf(s, f.groupId)?.title === 'Work' && groupOf(s, f.groupId)?.color === 'red' && inGroup(s, f.a.id, f.groupId) === 'Echo,Foxtrot', JSON.stringify(s.groups))
-			check('window B lost them', titlesIn(s, f.b.id).join() === 'Golf', JSON.stringify(titlesIn(s, f.b.id)))
+			check('the drag carries the group, and no text', JSON.stringify(data).includes('x-tab-manager-group') && !/"text\/plain"/.test(JSON.stringify(data)), JSON.stringify(data).slice(0, 400))
+			await settleCheck(p, 'the dropped group is in window A, before Bravo', (s) => titlesIn(s, f.a.id).join() === 'Alpha,Echo,Foxtrot,Bravo,Charlie,Delta')
+			await settleCheck(p, 'with its name, color and both tabs; window B lost them', (s) => groupOf(s, f.groupId)?.title === 'Work' && groupOf(s, f.groupId)?.color === 'red' && inGroup(s, f.a.id, f.groupId) === 'Echo,Foxtrot' && titlesIn(s, f.b.id).join() === 'Golf')
 			check('the popup shows the label in window A', !!await until(() => p.$('#window-' + f.a.id + ' .tab-group-label').then((el) => !!el)))
 			// (b) within window A, onto Delta's right half: to the end
-			await realDrag(p, {sel: '#window-' + f.a.id + ' .tab-group-label'}, {sel: '#tab-' + f.a.tabs[3], fx: 0.85})
-			s = await until(async () => { const st = await state(); return titlesIn(st, f.a.id).join() === 'Alpha,Bravo,Charlie,Delta,Echo,Foxtrot' ? st : null }) || await state()
-			check('dragged within its window it goes to the end', titlesIn(s, f.a.id).join() === 'Alpha,Bravo,Charlie,Delta,Echo,Foxtrot', JSON.stringify(titlesIn(s, f.a.id)))
-			check('and keeps its tabs', inGroup(s, f.a.id, f.groupId) === 'Echo,Foxtrot')
-			// (c) into the middle of another group: Alpha and Bravo in "Two"; a
-			// drop before Bravo is in the middle of Two: Work goes after Two
-			const two = await api(async (ids) => { const id = await chrome.tabs.group({tabIds: ids}); await chrome.tabGroups.update(id, {title: 'Two', color: 'blue'}); return id }, f.a.tabs.slice(0, 2))
-			await until(() => p.$$eval('#window-' + f.a.id + ' .tab-group-label', (els) => els.length === 2))
 			await mark(p)
-			await realDrag(p, {sel: '[data-check="work"]'}, {sel: '#tab-' + f.a.tabs[1], fx: 0.2})
-			s = await until(async () => { const st = await state(); return titlesIn(st, f.a.id).join() === 'Alpha,Bravo,Echo,Foxtrot,Charlie,Delta' ? st : null }) || await state()
-			check('dropped into another group\'s middle it lands right after that group', titlesIn(s, f.a.id).join() === 'Alpha,Bravo,Echo,Foxtrot,Charlie,Delta', JSON.stringify(titlesIn(s, f.a.id)))
-			check('both groups stay whole', inGroup(s, f.a.id, two) === 'Alpha,Bravo' && inGroup(s, f.a.id, f.groupId) === 'Echo,Foxtrot', JSON.stringify(s.windows[f.a.id]))
-			// (e) the menu: a new tab at the group's end, in the group
+			await realDrag(p, {sel: '[data-check="Work"]'}, {sel: '#tab-' + f.a.tabs[3], fx: 0.85})
+			await settleCheck(p, 'dragged forward within its window it goes to the end, keeping its tabs', (s) => titlesIn(s, f.a.id).join() === 'Alpha,Bravo,Charlie,Delta,Echo,Foxtrot' && inGroup(s, f.a.id, f.groupId) === 'Echo,Foxtrot')
+			// (c) into another group of three: Alpha, Bravo, Charlie in "Two"
+			const two = await makeGroupIn(f.a.id, f.a.tabs.slice(0, 3), 'Two', 'blue')
+			await settleCheck(p, 'the second group is made in window A', (s) => inGroup(s, f.a.id, two) === 'Alpha,Bravo,Charlie')
+			await until(() => p.$$eval('#window-' + f.a.id + ' .tab-group-label', (els) => els.length === 2))
+			// before Bravo: Two's first half, so Work goes before Two
+			await mark(p)
+			await realDrag(p, {sel: '[data-check="Work"]'}, {sel: '#tab-' + f.a.tabs[1], fx: 0.2})
+			await settleCheck(p, 'dropped in the first half of another group it lands right before that group', (s) => titlesIn(s, f.a.id).join() === 'Echo,Foxtrot,Alpha,Bravo,Charlie,Delta' && inGroup(s, f.a.id, two) === 'Alpha,Bravo,Charlie' && inGroup(s, f.a.id, f.groupId) === 'Echo,Foxtrot')
+			// before Charlie: Two's second half, so Work goes right after Two
+			await mark(p)
+			await realDrag(p, {sel: '[data-check="Work"]'}, {sel: '#tab-' + f.a.tabs[2], fx: 0.2})
+			await settleCheck(p, 'dropped in the second half it lands right after that group, both stay whole', (s) => titlesIn(s, f.a.id).join() === 'Alpha,Bravo,Charlie,Echo,Foxtrot,Delta' && inGroup(s, f.a.id, two) === 'Alpha,Bravo,Charlie' && inGroup(s, f.a.id, f.groupId) === 'Echo,Foxtrot')
+			// (e) the menu on the collapsed group: a new tab at the group's end, in the group, the group expanded
 			const openMenuOf = async (sel) => {
 				await p.hover(sel)
 				await click(p, sel + ' .group-more')
 				return !!await p.waitForSelector('.group-menu', {timeout: 3000}).catch(() => null)
 			}
+			await api((id) => chrome.tabGroups.update(id, {collapsed: true}), f.groupId)
+			await until(() => p.$$eval('.tab-group-label.collapsed', (els) => els.length === 1))
 			await mark(p)
-			check('the menu has New tab in group and Move to new window before Ungroup', await openMenuOf('[data-check="work"]') && await p.$$eval('.group-menu-item', (els) => els.map((e) => e.dataset.action).join()) === 'new-tab,move-window,ungroup')
+			check('the menu has New tab in group and Move to new window before Ungroup', await openMenuOf('[data-check="Work"]') && await p.$$eval('.group-menu-item', (els) => els.map((e) => e.dataset.action).join()) === 'new-tab,move-window,ungroup', await dump(p))
 			await click(p, '.group-menu-item[data-action="new-tab"]')
-			s = await until(async () => { const st = await state(); return (st.windows[f.a.id] || []).filter((t) => t.groupId === f.groupId).length === 3 ? st : null }) || await state()
-			const tabsA = s.windows[f.a.id] || []
-			const workTabs = tabsA.filter((t) => t.groupId === f.groupId)
-			check('"New tab in group" adds a tab at the group\'s end', workTabs.length === 3 && tabsA.indexOf(workTabs[2]) === tabsA.indexOf(workTabs[1]) + 1 && !/\/p\//.test(workTabs[2].url), JSON.stringify(tabsA))
+			await settleCheck(p, '"New tab in group" on a collapsed group: one more tab at the group\'s end, the group expanded', (s) => {
+				const tabsA = s.windows[f.a.id] || []
+				const work = tabsA.filter((t) => t.groupId === f.groupId)
+				return work.length === 3 && tabsA.indexOf(work[2]) === tabsA.indexOf(work[1]) + 1 && !/\/p\//.test(work[2].url) && groupOf(s, f.groupId)?.collapsed === false
+			})
 			// (d) Move to new window
 			await until(() => p.$$eval('.group-menu', (els) => els.length === 0))
+			const before = Object.keys((await state()).windows)
 			await mark(p)
-			await openMenuOf('[data-check="work"]')
-			const before = Object.keys(s.windows)
+			await openMenuOf('[data-check="Work"]')
 			await click(p, '.group-menu-item[data-action="move-window"]')
-			s = await until(async () => { const st = await state(); const w = groupOf(st, f.groupId)?.windowId; return w && !before.includes(String(w)) ? st : null }) || await state()
-			const nw = groupOf(s, f.groupId)?.windowId
-			check('"Move to new window" puts the group in a new window', !!nw && !before.includes(String(nw)), JSON.stringify(s.groups))
-			check('with its name, color and its three tabs, and no blank tab left', groupOf(s, f.groupId)?.title === 'Work' && groupOf(s, f.groupId)?.color === 'red' && (s.windows[nw] || []).length === 3 && (s.windows[nw] || []).every((t) => t.groupId === f.groupId), JSON.stringify(s.windows[nw]))
-			check('window A keeps its own tabs and Two', titlesIn(s, f.a.id).join() === 'Alpha,Bravo,Charlie,Delta' && inGroup(s, f.a.id, two) === 'Alpha,Bravo', JSON.stringify(titlesIn(s, f.a.id)))
+			await settleCheck(p, '"Move to new window": a new window holds exactly the group\'s three tabs, name and color kept, no blank tab', (s) => {
+				const g = groupOf(s, f.groupId)
+				const w = g && s.windows[g.windowId]
+				return !!g && !before.includes(String(g.windowId)) && g.title === 'Work' && g.color === 'red' && !!w && w.length === 3 && w.every((t) => t.groupId === f.groupId)
+			}, 8000)
+			await settleCheck(p, 'window A keeps its own tabs and Two', (s) => titlesIn(s, f.a.id).join() === 'Alpha,Bravo,Charlie,Delta' && inGroup(s, f.a.id, two) === 'Alpha,Bravo,Charlie')
+			check('the popup logged no error', p.errors.length === 0, p.errors.join(' | '))
+			await p.close()
+		}
+		{
+			// [Work] a [Two Two] b in one window: Work before b, then back right after a
+			const f = await fixture()
+			const ids = f.a.tabs
+			// "Solo": window B's fixture group is called Work
+			const work = await makeGroupIn(f.a.id, [ids[0]], 'Solo', 'red')
+			await makeGroupIn(f.a.id, [ids[2], ids[3]], 'Two', 'blue')
+			const extra = await api(async (windowId, url) => (await chrome.tabs.create({windowId, url, active: false})).id, f.a.id, page('Hotel'))
+			await until(async () => titlesIn(await state(), f.a.id).join() === 'Alpha,Bravo,Charlie,Delta,Hotel')
+			const p = await openPopup()
+			await until(() => p.$$eval('#window-' + f.a.id + ' .tab-group-label', (els) => els.length === 2))
+			await mark(p, 'Solo')
+			await realDrag(p, {sel: '[data-check="Solo"]'}, {sel: '#tab-' + extra, fx: 0.2})
+			await settleCheck(p, '[Solo] a [Two Two] b: Solo dropped before b goes past Two', (s) => titlesIn(s, f.a.id).join() === 'Bravo,Charlie,Delta,Alpha,Hotel' && inGroup(s, f.a.id, work) === 'Alpha')
+			await mark(p, 'Solo')
+			await realDrag(p, {sel: '[data-check="Solo"]'}, {sel: '#tab-' + ids[2], fx: 0.2})
+			await settleCheck(p, 'and dropped before Two it goes back to right after a', (s) => titlesIn(s, f.a.id).join() === 'Bravo,Alpha,Charlie,Delta,Hotel')
 			check('the popup logged no error', p.errors.length === 0, p.errors.join(' | '))
 			await p.close()
 		}
@@ -485,8 +557,7 @@ try {
 			const p = await openPopup()
 			await p.waitForSelector('#window-' + f.b.id + ' .tab-group-header', {timeout: 5000})
 			await realDrag(p, {sel: '#window-' + f.b.id + ' .tab-group-header .group-name', fx: 0.5}, {sel: '#tab-' + f.a.tabs[0], fy: 0.2})
-			const s = await until(async () => { const st = await state(); return groupOf(st, f.groupId)?.windowId === f.a.id ? st : null }) || await state()
-			check('List: the header line dragged onto Alpha puts the group first in window A', titlesIn(s, f.a.id).join() === 'Echo,Foxtrot,Alpha,Bravo,Charlie,Delta' && inGroup(s, f.a.id, f.groupId) === 'Echo,Foxtrot', JSON.stringify(titlesIn(s, f.a.id)))
+			await settleCheck(p, 'List: the header line dragged onto Alpha puts the group first in window A', (s) => titlesIn(s, f.a.id).join() === 'Echo,Foxtrot,Alpha,Bravo,Charlie,Delta' && inGroup(s, f.a.id, f.groupId) === 'Echo,Foxtrot')
 			check('the popup logged no error', p.errors.length === 0, p.errors.join(' | '))
 			await p.close()
 		}
