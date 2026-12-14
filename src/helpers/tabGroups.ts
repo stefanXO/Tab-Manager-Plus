@@ -263,12 +263,15 @@ export function dropRegroup(
 	return { join, leave };
 }
 
-/** The groups that at least one of the tabs is in, ready to save. */
+/** The groups that at least one of the tabs is in, ready to save: each once, in the order the tabs first use it. */
 export function savedGroups(tabs : { groupId? : number }[], groups : Map<number, TabGroup>) : SavedTabGroup[] {
-	const used = new Set(tabs.map((tab) => tab.groupId));
+	const seen = new Set<number>();
 	const saved : SavedTabGroup[] = [];
-	for (const group of groups.values()) {
-		if (used.has(group.id)) saved.push({ id: group.id, title: group.title, color: group.color, collapsed: group.collapsed });
+	for (const tab of tabs) {
+		if (tab.groupId === undefined || seen.has(tab.groupId)) continue;
+		seen.add(tab.groupId);
+		const group = groups.get(tab.groupId);
+		if (group) saved.push({ id: group.id, title: group.title, color: group.color, collapsed: group.collapsed });
 	}
 	return saved;
 }

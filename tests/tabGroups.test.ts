@@ -127,6 +127,10 @@ describe("savedGroups", () => {
 });
 
 describe("savedGroups order", () => {
+	test("keeps each group once, in the order the tabs first use it", () => {
+		const groups = new Map([[1, g(1)], [2, g(2)], [3, g(3)]]);
+		assert.deepEqual(savedGroups([{ groupId: 2 }, { groupId: 2 }, { groupId: -1 }, { groupId: 1 }], groups).map((x) => x.id), [2, 1]);
+	});
 	test("an empty groups map gives an empty list", () => {
 		assert.deepEqual(savedGroups([{ groupId: 2 }], new Map()), []);
 	});
