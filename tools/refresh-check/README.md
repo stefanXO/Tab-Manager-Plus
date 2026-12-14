@@ -192,3 +192,12 @@ windows are being read share one more read. Same Mac, same fixture, median of 3 
 | dragOver | 0 | 22 to 21 | 799 | 32 to 28 |
 
 A refresh still renders every tile, changed or not, and a drag's renders are untouched.
+
+### No more than a second behind (2026-12-13)
+
+Updates of a tab still wait 250 ms for more to come, but a run of them that does not stop no
+longer holds the list back for good: the wait ends a second after its first update at the latest.
+`titleTicks` (20 title changes in 2 s): the first refresh 1.1 s after the first change, where it
+was 2.3 s, and 2 refreshes for 1. `budget.json` caps that time (`firstRefreshMs`), its one cap that
+is not a count. Nothing else in the table moved.
+
