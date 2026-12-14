@@ -195,13 +195,23 @@ export function notReopenedText(total : number, failed : number) : string {
 
 // How to close the tabs `ids`: a window all of whose tabs go is closed as a
 // window (one entry in the browser's recently closed list, which then brings
-// it back whole), the other tabs one by one.
+// it back whole), the other tabs one by one, in each window from the right:
+// no tab moves before it closes, so the list holds each one at the place
+// noted for it (closeStep), and two tabs with the same address are told
+// apart by it. Tabs the windows do not list close last, in the order given.
 export function closePlan(ids : readonly number[], windows : readonly OpenWindowLike[]) : { windows : number[], tabs : number[] } {
 	const set = new Set(ids);
 	const whole = wholeWindows(set, windows).filter((w) => typeof w.id === "number");
 	const inWhole = new Set<number>();
 	for (const w of whole) for (const t of w.tabs || []) inWhole.add(t.id!);
-	return { windows: whole.map((w) => w.id!), tabs: ids.filter((id, at) => !inWhole.has(id) && ids.indexOf(id) === at) };
+	const place = new Map<number, [number, number]>();
+	windows.forEach((w, wi) => { for (const t of w.tabs || []) if (typeof t.id === "number") place.set(t.id, [wi, t.index]); });
+	const tabs = ids.filter((id, at) => !inWhole.has(id) && ids.indexOf(id) === at);
+	const known = tabs.filter((id) => place.has(id)).sort((a, b) => {
+		const [wa, ia] = place.get(a)!, [wb, ib] = place.get(b)!;
+		return wa - wb || ib - ia;
+	});
+	return { windows: whole.map((w) => w.id!), tabs: [...known, ...tabs.filter((id) => !place.has(id))] };
 }
 
 // ---- the browser's recently closed list ----
@@ -296,8 +306,12 @@ export function matchRecent(record : CloseRecord, recent : readonly RecentLike[]
 				// lists closed tabs with windowId 0)
 				const fits = (e : RecentLike) => !!e.tab && !!e.tab.sessionId && (e.tab.url || "") === t.url &&
 					(typeof e.tab.windowId !== "number" || e.tab.windowId <= 0 || e.tab.windowId === t.windowId);
-				// the entry at the same place first (the same address twice)
-				at = best(fits, (e) => e.tab!.index === t.index);
+				// the entry at the same place first; with the same address twice
+				// in this close only that one (the tabs close from the right,
+				// so the place is exact): no guess, by address otherwise
+				const twice = step.tabs.some((o) => o !== t && o.url === t.url && o.windowId === t.windowId);
+				const place = (e : RecentLike) => e.tab!.index === t.index;
+				at = best(twice ? (e) => fits(e) && place(e) : fits, place);
 			}
 			if (at < 0) {
 				left.push(t);

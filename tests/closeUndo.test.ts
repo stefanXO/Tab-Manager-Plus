@@ -101,10 +101,11 @@ describe("the notice's text", () => {
 
 describe("how tabs are closed", () => {
 	test("a window whose tabs all go closes as a window, the rest tab by tab", () => {
-		assert.deepEqual(closePlan([20, 11, 21, 13], windows()), { windows: [2], tabs: [11, 13] });
+		assert.deepEqual(closePlan([20, 11, 21, 13], windows()), { windows: [2], tabs: [13, 11] });
 	});
-	test("some tabs of a window: tab by tab, in the order given, each once", () => {
-		assert.deepEqual(closePlan([13, 11, 13], windows()), { windows: [], tabs: [13, 11] });
+	test("some tabs of a window: tab by tab, from the right, each once", () => {
+		assert.deepEqual(closePlan([11, 13, 11], windows()), { windows: [], tabs: [13, 11] });
+		assert.deepEqual(closePlan([21, 10, 14, 99, 12], windows()), { windows: [], tabs: [14, 12, 10, 21, 99] });
 	});
 	test("a tab the list does not know still closes", () => {
 		assert.deepEqual(closePlan([99], windows()), { windows: [], tabs: [99] });
@@ -173,6 +174,19 @@ describe("finding the closed tabs in the browser's list", () => {
 		]);
 		assert.deepEqual(m.sessionIds, ["second", "first"]);
 		assert.deepEqual(m.covers.map((c) => c[0].index), [2, 0]);
+		// the list in the other order: still each by its place
+		const back = matchRecent(r, [
+			{ tab: { sessionId: "first", url: "https://same.test/", index: 0 } },
+			{ tab: { sessionId: "second", url: "https://same.test/", index: 2 } },
+		]);
+		assert.deepEqual(back.covers.map((c) => [c[0].index, back.sessionIds[back.covers.indexOf(c)]]), [[0, "first"], [2, "second"]]);
+		// no entry at its place: that one comes back by address, no guess
+		const odd = matchRecent(r, [
+			{ tab: { sessionId: "first", url: "https://same.test/", index: 0 } },
+			{ tab: { sessionId: "moved", url: "https://same.test/", index: 1 } },
+		]);
+		assert.deepEqual(odd.sessionIds, ["first"]);
+		assert.deepEqual(odd.rest.steps.map((s) => s.tabs.map((t) => t.index)), [[2]]);
 	});
 
 	test("a tab with the same address closed later, by other means, is not taken for this close", () => {

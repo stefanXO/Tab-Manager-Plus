@@ -345,6 +345,42 @@ async function runMode(mode) {
 			}
 		}
 
+		// Three tabs at the same address, each with its own history (A01, A03
+		// and A05 went on to the same page), closed together: through the list each
+		// comes back with its own (the tabs close from the right, so the list
+		// holds each at its place)
+		if (mode === 'sessions') {
+			const ctx = await fresh()
+			const p = await openPopup()
+			try {
+				for (const i of [0, 2, 4]) await api((id, url) => chrome.tabs.update(id, {url}), ctx.a.tabs[i].id, pageUrl('Dup'))
+				await sleep(300)
+				await settled()
+				const a = (await state()).find((w) => w.tabs.length === 6)
+				const before = shape(await state())
+				await p.keyboard.down(mod)
+				for (const t of a.tabs.filter((t) => t.name === 'Dup')) await p.click('#tab-' + t.id)
+				await p.keyboard.up(mod)
+				await sleep(150)
+				await closeKey(p)
+				await waitFor(async () => (await notices(p)).length === 1, 3000)
+				await undoButton(p)
+				const back = await waitFor(async () => shape(await state()) === before, 6000)
+				await settled()
+				const now = (await state()).find((w) => w.tabs.length === 6)
+				for (const t of now.tabs.filter((t) => t.name === 'Dup')) await api((id) => chrome.tabs.goBack(id), t.id).catch(() => {})
+				await sleep(500)
+				await settled()
+				const after = shape(await state())
+				report(!!back && after.startsWith('A01 A02 A03* A04 A05 A06'), mode + ': the same address three times, closed together: each comes back with its own history',
+					'back ' + !!back + ', after going back ' + after)
+			} catch (e) {
+				report(false, mode + ': the same address twice', String(e && e.stack || e))
+			} finally {
+				await p.close().catch(() => {})
+			}
+		}
+
 		// the notice runs out: the close stands, Ctrl+Z does nothing
 		{
 			const ctx = await fresh()
