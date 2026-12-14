@@ -1,7 +1,10 @@
 "use strict"
 
 import {Tab} from "@views";
-import {isBlockLayout} from "@helpers/settings";
+import {isBlockLayout, LAYOUT} from "@helpers/settings";
+import {TabGroup, GroupRun, groupRuns} from "@helpers/tabGroups";
+import {TabGroupHeader} from "./TabGroupHeader";
+import {groupBand, BandEntry} from "./groupBand";
 import * as React from "react";
 import {maybePluralize} from "@helpers/utils";
 import * as browser from 'webextension-polyfill';
@@ -76,16 +79,25 @@ export class Session extends React.Component<ISession, ISessionState> {
 		// (../sessionKeys.ts). Render copies carrying the key, so the stored
 		// session is never changed by rendering; restoring still sends the index.
 		const sessionTabs = this.props.tabs.map((tab) => Object.assign({}, tab, {id: savedTabKeys.key(this.props.session.id, tab.index)}));
-		// the saved groups by id, for the color bar of the grouped saved tabs (bar only, no header)
-		const savedGroups = this.props.groupsOn ? this.props.session.tabGroups : undefined;
-		let tabs = sessionTabs.map((tab) => {
+		// The saved groups by id, and the runs of tabs in one, once per render:
+		// on their band with a name label (tiles) or header line (list), no
+		// collapse, no menu. A run whose tabs the search hides all gets none.
+		const savedGroups = new Map<number, TabGroup>();
+		if (this.props.groupsOn) for (const g of this.props.session.tabGroups ?? []) savedGroups.set(g.id, { ...g, windowId: -1, collapsed: false });
+		const runOf : (GroupRun | undefined)[] = [];
+		if (savedGroups.size > 0) {
+			const runs = groupRuns(sessionTabs, savedGroups, (tab) => tabShow(tab.id, this.props.hiddenTabs, this.props.filterTabs, this.props.selection) !== "hidden");
+			for (const run of runs) for (let i = run.start; i < run.end; i++) runOf[i] = run;
+		}
+		const shown : boolean[] = [];
+		let tabs = sessionTabs.map((tab, index) => {
 			// a selected tab is never hidden: it fades like any non-match
 			const show = tabShow(tab.id, this.props.hiddenTabs, this.props.filterTabs, this.props.selection);
 			let isHidden = show === "hidden";
 			let isSelected = this.props.selection.has(tab.id);
 			let isFaded: boolean = show === "faded";
 			if (!isHidden) hideWindow = false;
-			const saved = savedGroups && tab.groupId !== undefined ? savedGroups.find((g) => g.id === tab.groupId) : undefined;
+			shown.push(!isHidden);
 			return (
 				<Tab
 					ref={savedTileRef(tab.id) as React.RefObject<Tab>}
@@ -99,7 +111,7 @@ export class Session extends React.Component<ISession, ISessionState> {
 					selected={isSelected}
 					hidden={isHidden}
 					faded={isFaded}
-					group={saved ? { ...saved, windowId: -1, collapsed: false } : undefined}
+					group={runOf[index]?.group}
 					draggable={false}
 					searchActive={this.props.searchActive}
 					query={this.props.query}
@@ -173,6 +185,22 @@ export class Session extends React.Component<ISession, ISessionState> {
 			var children = [];
 			if (!!titleAdded) {
 				children.push(tabs.shift());
+			}
+			if (savedGroups.size > 0) {
+				// the tiles on their group bands, then the rest as it is
+				const entries : BandEntry[] = sessionTabs.map((tab, index) => ({ el: tabs[index], run: runOf[index], visible: shown[index] }));
+				children.push(...groupBand(entries, this.props.layout === LAYOUT.list, "saved_" + this.props.session.id + "_", (run, key) => (
+					<TabGroupHeader
+						key={"grouplabel_" + key}
+						group={run.group}
+						count={run.end - run.start}
+						list={this.props.layout === LAYOUT.list}
+						interactive={false}
+						tabIds={[]}
+						addable={[]}
+					/>
+				)));
+				tabs = tabs.slice(sessionTabs.length);
 			}
 			for (var j = 0; j < tabs.length; j++) {
 				children.push(tabs[j]);
