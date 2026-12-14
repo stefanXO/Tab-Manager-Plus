@@ -29,6 +29,7 @@ import {sizePopup, popupScreen, hidesTopBar} from "@helpers/popup_size";
 import {restoreDisplays} from "../restoreDisplays";
 import {scheduleWorkerCheck, requiredWorkerVersion, staleWorkerText} from "../workerCheck";
 import {applyTheme, nextTheme} from "@helpers/theme";
+import {applyTextStyle} from "@helpers/textStyle";
 import {optionWrites, followedSettings} from "../optionWrites";
 import {isOwnPage, isOwnWindow, lastActiveBrowserWindow, shownWindows} from "@helpers/ownWindow";
 import {actionHelp, trashKeys, newWindowKeys, newWindowLabel, newWindowHelp, themeHelp, themeLabel, POPOUT_LABEL, POPOUT_HELP} from "../actionHelp";
@@ -310,6 +311,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			tabHeight: tabHeight,
 			compact: compact,
 			theme: theme,
+			textSize: s.textSize,
+			textWeight: s.textWeight,
 			tabactions: tabactions,
 			tabCard: s.tabCard,
 			windowCard: s.windowCard,
@@ -492,7 +495,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		return {
 			layout: st.layout, tabLimit: st.tabLimit, tabWidth: st.tabWidth, tabHeight: st.tabHeight,
 			animations: st.animations, windowTitles: st.windowTitles, tabactions: st.tabactions, badge: st.badge, badgeCount: st.badgeCount,
-			openInOwnTab: st.openInOwnTab, compact: st.compact, theme: st.theme, sessionsFeature: st.sessionsFeature,
+			openInOwnTab: st.openInOwnTab, compact: st.compact, theme: st.theme, textSize: st.textSize, textWeight: st.textWeight, sessionsFeature: st.sessionsFeature,
 			hideWindows: st.hideWindows, supportLinks: st.supportLinks, "filter-tabs": st.filterTabs,
 			tabCard: st.tabCard, windowCard: st.windowCard, hideOwnWindow: st.hideOwnWindow, openInOwnWindow: st.openInOwnWindow,
 			sortOrder: st.sortOrder, sortReverse: st.sortReverse, separateMinimized: st.separateMinimized
@@ -506,6 +509,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		const relist = s.hideOwnWindow !== this.state.hideOwnWindow || s.sortOrder !== this.state.sortOrder
 			|| s.sortReverse !== this.state.sortReverse || s.separateMinimized !== this.state.separateMinimized;
 		applyTheme(s.theme);
+		applyTextStyle(s.textSize, s.textWeight);
 		if (window.inPopup) sizePopup(s.tabWidth, s.tabHeight);
 		writeBootCache(s);
 		this.setState({
@@ -518,6 +522,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			tabHeight: s.tabHeight,
 			compact: s.compact,
 			theme: s.theme,
+			textSize: s.textSize,
+			textWeight: s.textWeight,
 			tabactions: s.tabactions,
 			tabCard: s.tabCard,
 			windowCard: s.windowCard,
@@ -540,8 +546,11 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			// the list is built without Tab Manager Plus's own window, or with it
 			// (windowState), and in the window order (sorted)
 			if (key === "hideOwnWindow" || key === "sortOrder" || key === "sortReverse" || key === "separateMinimized") this.update();
+			// the text settings are attributes on <html> (helpers/textStyle.ts): also
+			// when a refused save puts the stored value back
+			if (key === "textSize" || key === "textWeight") applyTextStyle(this.state.textSize, this.state.textWeight);
 			// keep the synchronous boot cache current for the next open
-			writeBootCache({ tabWidth: this.state.tabWidth, tabHeight: this.state.tabHeight, theme: this.state.theme, layout: this.state.layout, compact: this.state.compact });
+			writeBootCache({ tabWidth: this.state.tabWidth, tabHeight: this.state.tabHeight, theme: this.state.theme, layout: this.state.layout, compact: this.state.compact, textSize: this.state.textSize, textWeight: this.state.textWeight });
 		});
 	}
 	hoverOver = (e : React.MouseEvent<HTMLDivElement>) => perfSpan("hoverOver", () => {
@@ -870,6 +879,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						onBack={window.optionPage ? undefined : this.toggleOptions}
 						compact={this.state.compact}
 						theme={this.state.theme}
+						textSize={this.state.textSize}
+						textWeight={this.state.textWeight}
 						animations={this.state.animations}
 						windowTitles={this.state.windowTitles}
 						tabLimit={this.state.tabLimit}
@@ -2752,7 +2763,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// no dirty: the windows did not change, only how they are drawn. A
 		// refused save puts the stored layout back and says so (../optionWrites.ts)
 		const show = (v : unknown) => this.setState({ layout: v as Layout },
-			() => writeBootCache({ tabWidth: this.state.tabWidth, tabHeight: this.state.tabHeight, theme: this.state.theme, layout: this.state.layout, compact: this.state.compact }));
+			() => writeBootCache({ tabWidth: this.state.tabWidth, tabHeight: this.state.tabHeight, theme: this.state.theme, layout: this.state.layout, compact: this.state.compact, textSize: this.state.textSize, textWeight: this.state.textWeight }));
 		try {
 			if (!await optionWrites.write("layout", newLayout, this.state.layout, show, (v) => saveSetting("layout", v as Layout))) return;
 		} catch (err) {

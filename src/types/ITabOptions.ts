@@ -1,5 +1,6 @@
 import {ISavedSession} from "./ISavedSession";
 import {Theme} from "../helpers/theme";
+import type {TextSize, TextWeight} from "../helpers/textStyle";
 import {WindowOrder} from "../helpers/windowOrder";
 import type {BadgeCount} from "../helpers/badgeText";
 
@@ -9,6 +10,8 @@ export interface ITabOptions {
 	badgeCount: BadgeCount,
 	compact: boolean,
 	theme: Theme,
+	textSize: TextSize,
+	textWeight: TextWeight,
 	hideWindows: boolean,
 	openInOwnTab: boolean,
 	sessionsFeature: boolean,

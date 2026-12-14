@@ -1,6 +1,7 @@
 import {Layout} from "../helpers/settings";
 import type {BadgeCount} from "../helpers/badgeText";
 import {Theme} from "../helpers/theme";
+import type {TextSize, TextWeight} from "../helpers/textStyle";
 import {WindowOrder} from "../helpers/windowOrder";
 import {SearchQuery} from "../popup/search";
 ﻿import * as browser from "webextension-polyfill";
@@ -17,6 +18,8 @@ export interface ITabManagerState {
 	badgeCount: BadgeCount,
 	compact: boolean,
 	theme: Theme,
+	textSize: TextSize,
+	textWeight: TextWeight,
 	filterTabs: boolean,
 	hideWindows: boolean,
 	lastOpenWindow: number,

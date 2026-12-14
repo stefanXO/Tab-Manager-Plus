@@ -6,6 +6,7 @@ import {sizePopup} from "@helpers/popup_size";
 import {isPopoutSearch, isPopoutUrl, pickPopout, popupAsked} from "@helpers/popout";
 import {watchPopoutBounds} from "./popoutBounds";
 import {applyTheme, readTheme} from "@helpers/theme";
+import {applyTextStyle} from "@helpers/textStyle";
 import {trackWidthClasses} from "@helpers/widthClasses";
 import {fetchBootData, startLive} from "./boot";
 import * as browser from 'webextension-polyfill';
@@ -108,6 +109,7 @@ async function loadApp() {
 		//    very first frame has the right popup size and colours
 		const cache = readBootCache();
 		applyTheme(readTheme(cache.theme, cache.dark));
+		applyTextStyle(cache.textSize, cache.textWeight);
 		if (window.inPopup) sizePopup(cache.tabWidth || 0, cache.tabHeight || 0);
 		else sizePage();
 
@@ -124,6 +126,7 @@ async function loadApp() {
 			return;
 		}
 		applyTheme(boot.settings.theme);
+		applyTextStyle(boot.settings.textSize, boot.settings.textWeight);
 		if (window.inPopup) sizePopup(boot.settings.tabWidth, boot.settings.tabHeight);
 
 		if (window.inPopout) watchPopoutBounds(boot.settings.tabWidth, boot.settings.tabHeight).catch((e) => console.error("pop-out window: place", e));
