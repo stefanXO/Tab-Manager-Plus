@@ -27,7 +27,7 @@ The project site has the [Help](https://stefanxo.github.io/Tab-Manager-Plus/help
 * **Window names and colors last.** The names and colors you give your windows now survive a browser restart, even when the tabs in a window have changed since.
 * **Hover cards.** When you rest the mouse on a tab, a card shows when you last used it and what state it is in. A window's card also adds a small map of your monitors that shows where the window sits.
 * **Faster.** The popup now opens with its final layout already in place, so nothing jumps around or fills in after it appears.
-* **Tab groups.** The browser's tab groups show in the list on a band in their color, with their names. A click on a group's name collapses or expands it, in the popup and in the browser. Its ⋯ button lets you rename, recolor and ungroup it, and saved windows keep their groups. In Chrome and Edge, turn on "Show tab groups" in the options first.
+* **Tab groups.** The browser's tab groups show in the list on a band in their color, with their names. A click on a group's name collapses or expands it, in the popup and in the browser. Drag the name to move the whole group to another place or window. Its ⋯ button lets you rename, recolor and ungroup it, and saved windows keep their groups. In Chrome and Edge, turn on "Show tab groups" in the options first.
 
 The [changelog](./CHANGELOG.md) lists every change in this version and in all the earlier ones.
 
