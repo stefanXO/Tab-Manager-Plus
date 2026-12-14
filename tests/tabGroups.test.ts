@@ -7,7 +7,7 @@ import { test, describe, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import {
 	groupRuns, foldedAway, dropRegroup, savedGroups, restorePlan, nextColor, groupLabel, groupsAvailable,
-	loadGroups, regroupMoved, groupsOptional, groupCss, groupNew, groupInto, ungroupAll, updateGroup, groupsEnabled, groupsOnNow,
+	loadGroups, regroupMoved, groupsOptional, groupCss, groupNew, groupInto, ungroupAll, updateGroup, groupsEnabled, groupsOnNow, labelCells, groupVars,
 	type TabGroup, type SavedTabGroup,
 } from "../src/helpers/tabGroups.ts";
 
@@ -40,6 +40,44 @@ describe("groupRuns", () => {
 		const tabs = [{ id: 1, groupId: 5 }, { id: 2, groupId: 5 }, { id: 3, groupId: 5 }];
 		assert.deepEqual(groupRuns(tabs, groups, (tab) => tab.id === 3), [{ group: g(5), start: 0, end: 3 }]);
 	});
+});
+
+describe("labelCells", () => {
+	test("picks 1, 2 or 3 tile cells by the name's length", () => {
+		assert.equal(labelCells("X"), 1);
+		assert.equal(labelCells("Reddit"), 2);
+		assert.equal(labelCells("Tab Manager work"), 3);
+	});
+	test("an unnamed group takes 1 cell (it shows a dot)", () => {
+		assert.equal(labelCells(""), 1);
+		assert.equal(labelCells("   "), 1);
+	});
+	test("the edges: 2 columns fit 1 cell, 7 fit 2", () => {
+		assert.equal(labelCells("AB"), 1);
+		assert.equal(labelCells("ABC"), 2);
+		assert.equal(labelCells("Youtube"), 2);
+		assert.equal(labelCells("Shopping"), 3);
+	});
+	test("spaces around the name do not count", () => {
+		assert.equal(labelCells("  X  "), 1);
+	});
+	test("a wide character (CJK, emoji) counts as two columns", () => {
+		assert.equal(labelCells("仕"), 1);
+		assert.equal(labelCells("仕事"), 2);
+		assert.equal(labelCells("仕事です"), 3);
+		assert.equal(labelCells("🎵"), 1);
+		assert.equal(labelCells("🎵 Music"), 3);
+	});
+});
+
+test("groupVars gives the colour, wash, fill and text of the group's colour", () => {
+	assert.deepEqual(groupVars("cyan"), {
+		"--group-color": "var(--group-cyan, #007b83)",
+		"--group-wash": "var(--group-wash-cyan)",
+		"--group-fill": "var(--group-fill-cyan)",
+		"--group-text": "var(--group-text-cyan)",
+	});
+	assert.deepEqual(groupVars("nope" as never), groupVars("grey"));
 });
 
 describe("foldedAway", () => {

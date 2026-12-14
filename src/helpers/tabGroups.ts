@@ -137,6 +137,45 @@ export function groupCss(color : GroupColor) : string {
 	return "var(--group-" + name + ", " + CSS_COLORS[name] + ")";
 }
 
+/**
+ * The group's colours for its band and label, as CSS custom properties:
+ * --group-color (groupCss), --group-wash (the band under its tiles or rows),
+ * --group-fill (laid over the wash on the name label) and --group-text (the
+ * name on the label). The tokens per colour and theme are in
+ * css/base/tokens.css and css/themes/dark.css.
+ */
+export function groupVars(color : GroupColor) : Record<string, string> {
+	const name = Object.prototype.hasOwnProperty.call(CSS_COLORS, color) ? color : "grey";
+	return {
+		"--group-color": groupCss(name),
+		"--group-wash": "var(--group-wash-" + name + ")",
+		"--group-fill": "var(--group-fill-" + name + ")",
+		"--group-text": "var(--group-text-" + name + ")",
+	};
+}
+
+// a character that takes about two columns: CJK, Hangul, full-width forms, emoji
+function wide(ch : string) : boolean {
+	const c = ch.codePointAt(0) ?? 0;
+	return (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3) ||
+		(c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff00 && c <= 0xff60) ||
+		(c >= 0xffe0 && c <= 0xffe6) || c >= 0x1f000;
+}
+
+/**
+ * How many tile cells a group's name label takes in the tile views: 1 for no
+ * name (the label shows a dot) or a name of up to 2 columns, 2 for up to 7,
+ * else 3 (the name is cut with an ellipsis). A wide character (CJK, emoji)
+ * counts as 2 columns.
+ */
+export function labelCells(name : string) : 1 | 2 | 3 {
+	let cols = 0;
+	for (const ch of name.trim()) cols += wide(ch) ? 2 : 1;
+	if (cols <= 2) return 1;
+	if (cols <= 7) return 2;
+	return 3;
+}
+
 export function groupLabel(group : { title : string }) : string {
 	return group.title === "" ? "Unnamed group" : group.title;
 }

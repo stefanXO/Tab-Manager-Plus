@@ -24,11 +24,22 @@
 		--surface: var(--dk-panel);
 		--surface-sunken: var(--dk-ground);
 		--surface-incognito: var(--gray-900);
-		/* tab group colours (src/helpers/tabGroups.ts groupCss) that are under
-		   3:1 on the dark card (#1e252b): grey 2.6, purple 2.9. Lighter ones,
-		   5.9 and 5.1; the others keep the light theme's colour */
-		--group-grey: #9aa0a6;
-		--group-purple: #ad7bf0;
+		/* tab group colours (src/helpers/tabGroups.ts groupCss, groupVars):
+		   the browser's own for its dark tab strip, and for each the band's
+		   wash, the label's fill and the name's colour. Each wash is as
+		   strong as it has to be for a tile to stand off the band (1.32:1 or
+		   more), and a tile on a band gets the stronger edge. */
+		--group-grey: #dadce0; --group-wash-grey: rgba(218,220,224, 0.18); --group-fill-grey: rgba(218,220,224, 0.28); --group-text-grey: #e5e6e9;
+		--group-blue: #8ab4f8; --group-wash-blue: rgba(138,180,248, 0.24); --group-fill-blue: rgba(138,180,248, 0.34); --group-text-blue: #d0e1fc;
+		--group-red: #f28b82; --group-wash-red: rgba(242,139,130, 0.26); --group-fill-red: rgba(242,139,130, 0.36); --group-text-red: #fbc6c1;
+		--group-yellow: #fdd663; --group-wash-yellow: rgba(253,214,99, 0.19); --group-fill-yellow: rgba(253,214,99, 0.29); --group-text-yellow: #fee69e;
+		--group-green: #81c995; --group-wash-green: rgba(129,201,149, 0.23); --group-fill-green: rgba(129,201,149, 0.33); --group-text-green: #cde9d5;
+		--group-pink: #ff8bcb; --group-wash-pink: rgba(255,139,203, 0.25); --group-fill-pink: rgba(255,139,203, 0.35); --group-text-pink: #ffd3eb;
+		--group-purple: #c58af9; --group-wash-purple: rgba(197,138,249, 0.27); --group-fill-purple: rgba(197,138,249, 0.37); --group-text-purple: #e6cffd;
+		--group-cyan: #78d9ec; --group-wash-cyan: rgba(120,217,236, 0.20); --group-fill-cyan: rgba(120,217,236, 0.30); --group-text-cyan: #b9eef8;
+		--group-orange: #fcad70; --group-wash-orange: rgba(252,173,112, 0.22); --group-fill-orange: rgba(252,173,112, 0.32); --group-text-orange: #fedbc0;
+		--group-on: #1b1f23;
+		--group-tile-edge: var(--dk-line-strong);
 
 		--shadow-card: 0 0 0 1px var(--dk-line);
 		/* 12% white over --dk-ground, see tokens.css */

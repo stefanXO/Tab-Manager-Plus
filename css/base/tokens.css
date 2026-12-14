@@ -313,4 +313,24 @@
 	--win-23: #e3c4ff; --win-23-hover: #d6b7fc;   /* violet strong */
 	--win-24: #ffbae3; --win-24-hover: #f7add6;   /* pink strong */
 	--win-25: #dedede; --win-25-hover: #d1d1d1;   /* grey */
+
+	/* Tab groups (src/helpers/tabGroups.ts groupVars, css/components/tab.css):
+	   per browser colour the band's wash under the group's tiles and rows,
+	   the fill laid over it on the name label (10 points more), and the
+	   name's colour on the label. The washes are strong enough to stand off
+	   the card (about 1.2:1); yellow and orange need more. The dark theme has
+	   its own (themes/dark.css). */
+	--group-wash-grey: rgba(95,99,104, 0.13); --group-fill-grey: rgba(95,99,104, 0.23); --group-text-grey: #4c4f53;
+	--group-wash-blue: rgba(26,115,232, 0.14); --group-fill-blue: rgba(26,115,232, 0.24); --group-text-blue: #114c99;
+	--group-wash-red: rgba(217,48,37, 0.12); --group-fill-red: rgba(217,48,37, 0.22); --group-text-red: #a3231b;
+	--group-wash-yellow: rgba(249,171,0, 0.24); --group-fill-yellow: rgba(249,171,0, 0.34); --group-text-yellow: #734f00;
+	--group-wash-green: rgba(24,128,56, 0.13); --group-fill-green: rgba(24,128,56, 0.23); --group-text-green: #115c28;
+	--group-wash-pink: rgba(208,24,132, 0.11); --group-fill-pink: rgba(208,24,132, 0.21); --group-text-pink: #96115f;
+	--group-wash-purple: rgba(147,52,230, 0.11); --group-fill-purple: rgba(147,52,230, 0.21); --group-text-purple: #6a1fb0;
+	--group-wash-cyan: rgba(0,123,131, 0.14); --group-fill-cyan: rgba(0,123,131, 0.24); --group-text-cyan: #005a60;
+	--group-wash-orange: rgba(250,144,62, 0.22); --group-fill-orange: rgba(250,144,62, 0.32); --group-text-orange: #7d481f;
+	/* the count badge on a collapsed group's label, on the group's colour */
+	--group-on: #fff;
+	/* a tile's edge on a band; the dark theme makes it stronger */
+	--group-tile-edge: var(--tile-border);
 }

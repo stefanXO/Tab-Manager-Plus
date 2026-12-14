@@ -129,7 +129,7 @@ export class Tab extends React.Component<ITab, ITabState> {
 				(this.props.keyCursor ? "key-cursor " : "") +
 				(this.props.tab.pinned ? "pinned " : "") +
 				(this.props.tab.highlighted ? "highlighted " : "") +
-				(this.props.hidden || this.props.groupHidden ? "hidden " : "") +
+				(this.props.hidden ? "hidden " : "") +
 				((this.props.tab.mutedInfo && this.props.tab.mutedInfo.muted) ? "muted " : "") +
 				(this.props.tab.audible ? "audible " : "") +
 				(this.props.tab.discarded ? "discarded " : "") +

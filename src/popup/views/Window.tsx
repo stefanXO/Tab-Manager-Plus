@@ -22,8 +22,9 @@ import {tabDropBefore} from '../tabDropSide';
 import {actionHelp} from '../actionHelp';
 import {ACTION_BUTTON} from '../buttonKeys';
 import {cardClickEventActs} from '../cardClick';
-import {GroupRun, groupRuns, groupCss, foldedAway, groupNew} from "@helpers/tabGroups";
+import {GroupRun, groupRuns, foldedAway, groupNew} from "@helpers/tabGroups";
 import {TabGroupHeader} from "./TabGroupHeader";
+import {groupBand, BandEntry} from "./groupBand";
 
 export class Window extends React.Component<IWindow, IWindowState> {
 	static contextType = ManagerContext;
@@ -186,8 +187,6 @@ export class Window extends React.Component<IWindow, IWindowState> {
 					hidden={isHidden}
 					faded={isFaded}
 					group={run?.group}
-					// in a group the browser has collapsed: not shown, unless selected or a search match
-					groupHidden={!!run && foldedAway(tab, groups, this.props.selection, !!this.props.searchActive, this.props.hiddenTabs)}
 					searchActive={this.props.searchActive}
 					query={this.props.query}
 					draggable={true}
@@ -306,74 +305,36 @@ export class Window extends React.Component<IWindow, IWindowState> {
 			if (!!titleAdded) {
 				children.push(tabs.shift());
 			}
-			// the tab tiles go in one wrapper, so a layout can treat them as a single
-			// column (strip view: title | tiles, wrapping | actions); elsewhere the
-			// wrapper is display: contents and changes nothing
-			let tiles = [];
-			// A tab group's run starts with its header. In the tile views the
-			// header and the run's tiles go in a box in the group's color; in
-			// the list the header is a row and each tab has the color bar (Tab).
-			const inBoxes = this.props.layout !== LAYOUT.list;
-			let tabIndex = 0;
-			let run : GroupRun | undefined;
-			let box : { run : GroupRun, key : string, header : React.ReactNode, tiles : React.ReactNode[] } | null = null;
-			// keyed by the group, not by where the run starts: a tab opened or
-			// closed before it does not remount the run's tiles. A group id that
-			// comes back in the window (a split run) gets a count
-			const runsOfGroup = new Map<number, number>();
-			const closeBox = () => {
-				if (!box) return;
-				tiles.push(
-					<div key={"groupbox_" + box.key} className="tab-group-box" style={{ "--group-color": groupCss(box.run.group.color) } as React.CSSProperties}>
-						{box.header}
-						<div className="tab-group-tiles">{box.tiles}</div>
-					</div>
-				);
-				box = null;
-			};
-			for (let j = 0; j < tabs.length; j++) {
-				let tab = tabs[j].props.tab;
-				if (!tab) {
-					// not a tile (the newliner and the actions bar): flush the tiles first
-					if (tabs[j].key.startsWith("windowtab_")) continue;
-					closeBox();
-					if (tiles.length) {
-						children.push(<div key={"tabs_" + this.props.window.id} className="tabs">{tiles}</div>);
-						tiles = [];
-					}
-					children.push(tabs[j]);
-					continue;
-				}
-				const at = runOf[tabIndex++];
-				if (at !== run) {
-					closeBox();
-					run = at;
-					if (run) {
-						const seen = runsOfGroup.get(run.group.id) || 0;
-						runsOfGroup.set(run.group.id, seen + 1);
-						const key = this.props.window.id + "_" + run.group.id + (seen ? "_" + seen : "");
-						const header = (
-							<TabGroupHeader
-								key={"groupheader_" + key}
-								group={run.group}
-								count={run.end - run.start}
-								collapsed={run.group.collapsed}
-								tabIds={this.props.tabs.slice(run.start, run.end).map((t) => t.id)}
-								addable={selectedHere.filter((t) => t.groupId !== run.group.id).map((t) => t.id)}
-							/>
-						);
-						if (inBoxes) box = { run, key, header, tiles: [] };
-						else tiles.push(header);
-					}
-				}
-				let isHidden = !!tab.id && isHiddenTab(tab.id, this.props.hiddenTabs, this.props.filterTabs, this.props.selection);
-				if (isHidden) continue;
-				(box ? box.tiles : tiles).push(tabs[j]);
-			}
-			closeBox();
+			// The tab tiles go in one wrapper, so a layout can treat them as a
+			// single column (strip view: title | tiles, wrapping | actions);
+			// elsewhere the wrapper is display: contents and changes nothing.
+			// A tab group's tiles sit on its band with its name first
+			// (./groupBand.tsx). A tab the search hides is left out, so is a
+			// tab of a group the browser has collapsed (not a selected one,
+			// nor one that matches the search).
+			const n = this.props.tabs.length;
+			const entries : BandEntry[] = this.props.tabs.map((tab, index) => {
+				const run = runOf[index];
+				const away = isHiddenTab(tab.id, this.props.hiddenTabs, this.props.filterTabs, this.props.selection) ||
+					(!!run && foldedAway(tab, groups!, this.props.selection, !!this.props.searchActive, this.props.hiddenTabs));
+				return { el: away ? null : tabs[index], run, visible: true };
+			});
+			const tiles = groupBand(entries, this.props.layout === LAYOUT.list, this.props.window.id + "_", (run, key) => (
+				<TabGroupHeader
+					key={"grouplabel_" + key}
+					group={run.group}
+					count={run.end - run.start}
+					list={this.props.layout === LAYOUT.list}
+					interactive={true}
+					tabIds={this.props.tabs.slice(run.start, run.end).map((t) => t.id)}
+					addable={selectedHere.filter((t) => t.groupId !== run.group.id).map((t) => t.id)}
+				/>
+			));
 			if (tiles.length) {
 				children.push(<div key={"tabs_" + this.props.window.id} className="tabs">{tiles}</div>);
 			}
+			// what comes after the tiles: the age, the newliner, the actions
+			children.push(...tabs.slice(n));
 			// one definition of "current", decided in TabManager.update()
 			const focused = this.props.lastOpenWindow === this.props.window.id;
 			return (

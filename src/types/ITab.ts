@@ -14,10 +14,8 @@ export interface ITab {
 	keyCursor?: boolean,
 	hidden: boolean,
 	faded: boolean,
-	// the browser's tab group the tab is in, and whether the group is folded
-	// in this list (the tab is not shown then)
+	// the browser's tab group the tab is in
 	group?: TabGroup,
-	groupHidden?: boolean,
 	id: string,
 
 	searchActive: boolean,
