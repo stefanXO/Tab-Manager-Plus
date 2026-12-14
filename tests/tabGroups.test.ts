@@ -126,6 +126,12 @@ describe("savedGroups", () => {
 	});
 });
 
+describe("savedGroups order", () => {
+	test("an empty groups map gives an empty list", () => {
+		assert.deepEqual(savedGroups([{ groupId: 2 }], new Map()), []);
+	});
+});
+
 describe("restorePlan", () => {
 	const saved : SavedTabGroup = { id: 3, title: "A", color: "red", collapsed: true };
 	test("lists the positions of each saved group", () => {
@@ -137,6 +143,33 @@ describe("restorePlan", () => {
 	test("a group id without a saved group is ignored", () => {
 		assert.deepEqual(restorePlan([{ groupId: 4 }], [saved]), []);
 	});
+});
+
+describe("restorePlan more", () => {
+	const sg = (id : number) : SavedTabGroup => ({ id, title: "S" + id, color: "red", collapsed: false });
+	test("a saved group no tab uses is skipped, positions come by saved group", () => {
+		const plan = restorePlan([{ groupId: 8 }, { groupId: 3 }, {}, { groupId: 8 }], [sg(3), sg(5), sg(8)]);
+		assert.deepEqual(plan.map((p) => [p.group.id, p.positions]), [[3, [1]], [8, [0, 3]]]);
+	});
+});
+
+test("dropRegroup: one move can join, keep and leave", () => {
+	const order = [{ id: 1, groupId: 1 }, { id: 3 }, { id: 2, groupId: 1 }, { id: 4 }, { id: 6, groupId: 1 }];
+	const r = dropRegroup(order, new Set([3, 4, 6]));
+	assert.deepEqual([...r.join], [[1, [3]]]);
+	assert.deepEqual(r.leave, [6]);
+});
+
+test("groupLabel keeps a non-Latin name, groupCss covers all nine colours", () => {
+	assert.equal(groupLabel({ title: "SideStore 安装与 JIT" }), "SideStore 安装与 JIT");
+	for (const c of ["grey", "blue", "red", "yellow", "green", "pink", "purple", "cyan", "orange"] as const) {
+		const css = groupCss(c);
+		assert.ok(css.startsWith("var(--group-" + c + ", #") && /#[0-9a-f]{6}\)$/.test(css), css);
+	}
+});
+
+test("nextColor of an unknown colour starts the cycle at grey", () => {
+	assert.equal(nextColor("nope" as never), "grey");
 });
 
 test("colours and labels", () => {

@@ -29,6 +29,11 @@ describe("buildSavedWindow: tab groups", () => {
 		assert.deepEqual(s.tabGroups, [{ id: 5, title: "Work", color: "blue", collapsed: false }]);
 		assert.equal(s.tabs[0].groupId, 5);
 	});
+	test("carries a collapsed group through", () => {
+		const tabs = [tab(1, 0, "https://a.com", { groupId: 5 })];
+		const s = buildSavedWindow({ ...base, tabs, groups: new Map([[5, { ...grp(5, "Work"), collapsed: true }]]) });
+		assert.equal(s.tabGroups?.[0].collapsed, true);
+	});
 	test("has no tabGroups key when no tab is in a group", () => {
 		const tabs = [tab(1, 0, "https://a.com")];
 		assert.equal("tabGroups" in buildSavedWindow({ ...base, tabs, groups: new Map([[5, grp(5, "Work")]]) }), false);
