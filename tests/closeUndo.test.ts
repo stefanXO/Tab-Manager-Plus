@@ -8,7 +8,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { closeStep, joinClose, closedText, closedCounts, notReopenedText, closePlan, matchRecent, undoClose, asksForSessions, wholeWindows } from "../src/helpers/closeUndo.ts";
+import { closeStep, joinClose, closedText, closedCounts, notReopenedText, closePlan, matchRecent, undoClose, asksForSessions, wholeWindows, livePending } from "../src/helpers/closeUndo.ts";
 import type { CloseRecord, CloseUndoBrowser, OpenWindowLike, RecentLike } from "../src/helpers/closeUndo.ts";
 
 const NOW = 1_900_000_000_000;
@@ -173,6 +173,21 @@ describe("finding the closed tabs in the browser's list", () => {
 		]);
 		assert.deepEqual(m.sessionIds, ["second", "first"]);
 		assert.deepEqual(m.covers.map((c) => c[0].index), [2, 0]);
+	});
+
+	test("a tab with the same address closed later, by other means, is not taken for this close", () => {
+		const r = record([11]);
+		const recent : RecentLike[] = [
+			{ lastModified: sec(NOW + 6000), tab: { sessionId: "later", url: "https://b.test/" } },
+			{ lastModified: sec(NOW), tab: { sessionId: "ours", url: "https://b.test/" } },
+		];
+		assert.deepEqual(matchRecent(r, recent).sessionIds, ["ours"]);
+		const w = record([20, 21]);
+		const windows : RecentLike[] = [
+			{ lastModified: NOW + 7000, window: { sessionId: "later", tabs: [{ url: "https://x.test/" }, { url: "https://y.test/" }] } },
+			{ lastModified: NOW + 50, window: { sessionId: "ours", tabs: [{ url: "https://x.test/" }, { url: "https://y.test/" }] } },
+		];
+		assert.deepEqual(matchRecent(w, windows).sessionIds, ["ours"]);
 	});
 
 	test("a tab entry from another window is not taken, where the browser says which", () => {
@@ -403,6 +418,17 @@ describe("the Undo", () => {
 		await undoClose(record([11, 13]), api);
 		assert.deepEqual(calls.map((c) => c[0]), ["restore", "createTab", "moveTab", "moveTab", "updateTab"]);
 		assert.deepEqual(calls.filter((c) => c[0] === "moveTab").map((c) => c.slice(2)), [[1, 1], [1, 3]]);
+	});
+});
+
+describe("closes kept for the next page", () => {
+	test("only those that would still show, in order; one record or junk is read too", () => {
+		const r = record([11]);
+		const list = [{ record: r, until: NOW - 1 }, { record: r, until: NOW + 100 }, { record: { steps: [] }, until: NOW + 100 }, null, { until: NOW + 100 }];
+		assert.equal(livePending(list, NOW).length, 1);
+		assert.equal(livePending({ record: r, until: NOW + 5 }, NOW).length, 1);
+		assert.deepEqual(livePending(undefined, NOW), []);
+		assert.deepEqual(livePending("x", NOW), []);
 	});
 });
 

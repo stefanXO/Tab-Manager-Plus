@@ -78,6 +78,14 @@ export interface PendingClose {
 	until : number;
 }
 
+// The kept closes in storage.session (a list; an older value may be one
+// record) that would still show at `now`, oldest first
+export function livePending(value : unknown, now = Date.now()) : PendingClose[] {
+	const list = Array.isArray(value) ? value : value ? [value] : [];
+	return list.filter((p) : p is PendingClose => !!p && typeof p === "object" && typeof p.until === "number" && p.until > now &&
+		!!p.record && Array.isArray(p.record.steps) && p.record.steps.length > 0);
+}
+
 // the parts of an open tab and window read here
 export interface OpenTabLike {
 	id? : number;
@@ -243,6 +251,23 @@ export function matchRecent(record : CloseRecord, recent : readonly RecentLike[]
 			const m = modifiedMs(e);
 			return m === undefined || m >= step.at - CLOSED_SLACK_MS;
 		};
+		// Of the entries that fit, the one closed nearest to this close's time
+		// (a tab with the same address closed since, by other means, is
+		// newer); `place` first where given; then the list's order (newest
+		// first). An entry without a time counts as on time.
+		const best = (fits : (e : RecentLike, i : number) => boolean, place? : (e : RecentLike) => boolean) : number => {
+			let at = -1, key : number[] = [];
+			recent.forEach((e, i) => {
+				if (used.has(i) || !fresh(e) || !fits(e, i)) return;
+				const m = modifiedMs(e);
+				const k = [place && !place(e) ? 1 : 0, m === undefined ? 0 : Math.abs(m - step.at)];
+				if (at < 0 || k[0] < key[0] || (k[0] === key[0] && k[1] < key[1])) {
+					at = i;
+					key = k;
+				}
+			});
+			return at;
+		};
 		const left : ClosedTab[] = [];
 		const leftWindows : ClosedWindow[] = [];
 		for (const w of step.windows) {
@@ -250,10 +275,10 @@ export function matchRecent(record : CloseRecord, recent : readonly RecentLike[]
 			const urls = JSON.stringify(mine.map((t) => t.url));
 			let at = -1;
 			// private windows are not in the list
-			if (!w.incognito) at = recent.findIndex((e, i) => !used.has(i) && fresh(e) && (
+			if (!w.incognito) at = best((e) =>
 				(!!e.window && !!e.window.sessionId && JSON.stringify((e.window.tabs || []).map((t) => t.url || "")) === urls) ||
 				// a window with one tab may be listed as that tab
-				(mine.length === 1 && !!e.tab && !!e.tab.sessionId && (e.tab.url || "") === mine[0].url)));
+				(mine.length === 1 && !!e.tab && !!e.tab.sessionId && (e.tab.url || "") === mine[0].url));
 			if (at < 0) {
 				left.push(...mine);
 				leftWindows.push(w);
@@ -269,11 +294,10 @@ export function matchRecent(record : CloseRecord, recent : readonly RecentLike[]
 			if (!t.incognito) {
 				// from the same window, where the browser says which (Chrome
 				// lists closed tabs with windowId 0)
-				const fits = (e : RecentLike, i : number) => !used.has(i) && fresh(e) && !!e.tab && !!e.tab.sessionId && (e.tab.url || "") === t.url &&
+				const fits = (e : RecentLike) => !!e.tab && !!e.tab.sessionId && (e.tab.url || "") === t.url &&
 					(typeof e.tab.windowId !== "number" || e.tab.windowId <= 0 || e.tab.windowId === t.windowId);
 				// the entry at the same place first (the same address twice)
-				at = recent.findIndex((e, i) => fits(e, i) && e.tab!.index === t.index);
-				if (at < 0) at = recent.findIndex(fits);
+				at = best(fits, (e) => e.tab!.index === t.index);
 			}
 			if (at < 0) {
 				left.push(t);

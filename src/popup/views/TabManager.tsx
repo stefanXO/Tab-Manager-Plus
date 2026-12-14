@@ -54,8 +54,8 @@ import {splitByKind, planMove, planAdd, whyUnsavable, dropErrorText, openMoveVer
 import {SavedWrites, SavedChange} from "../savedWrites";
 import {stampUpdated} from "../savedUpdated";
 import {moveUndoRecord, undoMove, emptiedText, undoneText, UndoOffers, MoveUndo} from "../moveUndo";
-import {SESSIONS_PERMISSION, closeStep, joinClose, closedText, notReopenedText, asksForSessions} from "@helpers/closeUndo";
-import type {CloseRecord, CloseUndoResult, PendingClose} from "@helpers/closeUndo";
+import {SESSIONS_PERMISSION, closeStep, joinClose, closedText, notReopenedText, asksForSessions, livePending} from "@helpers/closeUndo";
+import type {CloseRecord, CloseUndoResult} from "@helpers/closeUndo";
 import type {SavedTabRef} from "../sessionKeys";
 import {stackTiles, stackKind, encodeSaved, encodeIds, TabDrag, isOwnDrag, isTextField} from "../dragPayload";
 import {setStackImage, StackTile} from "../dragImage";
@@ -2195,8 +2195,14 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// before the close goes out.
 		const dies = step.windows.some((w) => w.id === host.windowId) || step.tabs.some((t) => t.id === host.tabId);
 		if (dies && browser.storage.session) {
-			const pending : PendingClose = { record, until: Date.now() + UNDO_MS };
-			await browser.storage.session.set({ [S.closeUndoPending]: pending }).catch((e) => console.error(e));
+			try {
+				// a list: another page may have closed with its window too
+				const kept = livePending((await browser.storage.session.get(S.closeUndoPending))[S.closeUndoPending]);
+				kept.push({ record, until: Date.now() + UNDO_MS });
+				await browser.storage.session.set({ [S.closeUndoPending]: kept });
+			} catch (e) {
+				console.error(e);
+			}
 		}
 	}
 	// the window this page belongs to, and its own tab when it is one (not
@@ -2218,13 +2224,17 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private async takePendingClose() {
 		if (!browser.storage.session) return;
 		try {
-			const pending = (await browser.storage.session.get(S.closeUndoPending))[S.closeUndoPending] as PendingClose | undefined;
-			if (!pending || !pending.record || !(pending.until > Date.now())) return;
+			const kept = livePending((await browser.storage.session.get(S.closeUndoPending))[S.closeUndoPending]);
+			if (kept.length === 0) return;
 			await browser.storage.session.remove(S.closeUndoPending);
-			if (this.unmounted || !Array.isArray(pending.record.steps) || pending.record.steps.length === 0) return;
-			void this.readSessionsPermission();
-			const key = this.closeOffers.offer({ record: pending.record, text: closedText(pending.record) });
-			this.noticeShown({ source: "close", key });
+			// whether the Undo may ask for the permission, before it is offered
+			await this.readSessionsPermission();
+			if (this.unmounted) return;
+			// the oldest first: the newest is on top, as Ctrl+Z takes it first
+			for (const pending of kept) {
+				const key = this.closeOffers.offer({ record: pending.record, text: closedText(pending.record) });
+				this.noticeShown({ source: "close", key });
+			}
 		} catch (e) {
 			console.error(e);
 		}
