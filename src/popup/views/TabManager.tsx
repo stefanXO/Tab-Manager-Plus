@@ -55,7 +55,7 @@ import {SavedWrites, SavedChange} from "../savedWrites";
 import {stampUpdated} from "../savedUpdated";
 import {moveUndoRecord, undoMove, emptiedText, undoneText, UndoOffers, MoveUndo} from "../moveUndo";
 import {SESSIONS_PERMISSION, closeStep, joinClose, closedText, notReopenedText, asksForSessions} from "@helpers/closeUndo";
-import type {CloseRecord, CloseUndoResult} from "@helpers/closeUndo";
+import type {CloseRecord, CloseUndoResult, PendingClose} from "@helpers/closeUndo";
 import type {SavedTabRef} from "../sessionKeys";
 import {stackTiles, stackKind, encodeSaved, encodeIds, TabDrag, isOwnDrag, isTextField} from "../dragPayload";
 import {setStackImage, StackTile} from "../dragImage";
@@ -1158,6 +1158,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			this.update();
 		}
 		this.unwatchLive = this.live.watch(this.onLive);
+		// an Undo kept from a page that closed with its window
+		void this.takePendingClose();
 		this.syncMasonry();
 		this.armFreshTimer();
 		// with boot data the settings are already in place (and cached)
@@ -2130,24 +2132,30 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		const tabs = this.selectedTabs();
 		if (tabs.length) {
 			await this.noteClose(tabs.map((t) => t.id));
-			browser.runtime.sendMessage<ICommand>({command: S.close_tabs, tabs: tabs});
+			void this.sendClose(tabs);
 		} else {
 			const t = await this.currentTab();
 			if (!t) return;
 			await this.noteClose([t.id]);
-			await browser.tabs.remove(t.id);
+			await this.sendClose([t]);
 		}
 	}
 	// middle click on an open tab
 	async deleteTab(tabId : number) {
 		await this.noteClose([tabId]);
-		await browser.tabs.remove(tabId);
+		await this.sendClose([{ id: tabId } as browser.Tabs.Tab]);
 	}
-	// a window's close button
+	// a window's close button: the window closes with every tab in it
 	async closeWindow(windowId : number) {
 		const w = this.state.windows.find((w) => w.id === windowId);
 		await this.noteClose((w?.tabs || []).map((t) => t.id), windowId);
-		await browser.windows.remove(windowId);
+		await this.sendClose([], windowId);
+	}
+	// Every close goes through the worker (background/closeUndo.ts): it takes
+	// one close after the other, an Undo waits for the close before it, and a
+	// close still happens when this page goes with it (its own window).
+	private sendClose(tabs : browser.Tabs.Tab[], windowId? : number) : Promise<unknown> {
+		return browser.runtime.sendMessage<ICommand>({command: S.close_tabs, tabs, window_id: windowId}).catch((e) => console.error(e));
 	}
 	// Open tabs (or the whole window `windowId`) are about to be closed from
 	// here: what they are is noted for the Undo notice, which comes up at
@@ -2163,23 +2171,63 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		}
 	}
 	private async noteClose_(ids : number[], windowId? : number) {
-		let windows : browser.Windows.Window[] = this.state.windows;
-		try {
-			windows = await browser.windows.getAll({ populate: true });
-		} catch (e) {
-			console.error(e);
-		}
+		// the windows as they are now; whether the Undo may ask for the
+		// permission (known before the notice comes up); where this page is
+		const [all, , host] = await Promise.all([
+			browser.windows.getAll({ populate: true }).catch((e) => { console.error(e); return null; }),
+			this.readSessionsPermission(),
+			this.hostPlace(),
+		]);
+		const windows : browser.Windows.Window[] = all || this.state.windows;
 		const whole = windowId === undefined ? undefined : windows.find((w) => w.id === windowId);
 		const want = new Set(ids);
 		const tabs = whole ? (whole.tabs || []) : windows.flatMap((w) => w.tabs || []).filter((t) => want.has(t.id));
 		const step = closeStep(tabs, windows, Date.now());
 		if (!step || this.unmounted) return;
-		void this.readSessionsPermission();
 		const newest = this.undoNotices().pop();
 		const before = newest && newest.source === "close" ? this.closeOffers.take(newest.key) : null;
 		const record = joinClose(before ? before.record : null, step);
 		const key = this.closeOffers.offer({ record, text: closedText(record) });
 		this.noticeShown({ source: "close", key });
+		// This page goes with the close (the window the toolbar popup or the
+		// sidebar belongs to, or this own tab): the Undo is kept for the next
+		// Tab Manager Plus page that opens while it would still show. Written
+		// before the close goes out.
+		const dies = step.windows.some((w) => w.id === host.windowId) || step.tabs.some((t) => t.id === host.tabId);
+		if (dies && browser.storage.session) {
+			const pending : PendingClose = { record, until: Date.now() + UNDO_MS };
+			await browser.storage.session.set({ [S.closeUndoPending]: pending }).catch((e) => console.error(e));
+		}
+	}
+	// the window this page belongs to, and its own tab when it is one (not
+	// in the toolbar popup, the sidebar or the pop-out window)
+	private host : Promise<{ windowId? : number, tabId? : number }> | null = null;
+	private hostPlace() {
+		const quiet = async <T,>(call : () => Promise<T>) : Promise<T | undefined> => {
+			try {
+				return await call();
+			} catch {
+				return undefined;
+			}
+		};
+		if (!this.host) this.host = Promise.all([quiet(() => browser.windows.getCurrent()), quiet(() => browser.tabs.getCurrent())])
+			.then(([w, t]) => ({ windowId: w?.id, tabId: t?.id }));
+		return this.host;
+	}
+	// A close whose page went with it (above): its Undo comes up here, once.
+	private async takePendingClose() {
+		if (!browser.storage.session) return;
+		try {
+			const pending = (await browser.storage.session.get(S.closeUndoPending))[S.closeUndoPending] as PendingClose | undefined;
+			if (!pending || !pending.record || !(pending.until > Date.now())) return;
+			await browser.storage.session.remove(S.closeUndoPending);
+			if (this.unmounted || !Array.isArray(pending.record.steps) || pending.record.steps.length === 0) return;
+			void this.readSessionsPermission();
+			const key = this.closeOffers.offer({ record: pending.record, text: closedText(pending.record) });
+			this.noticeShown({ source: "close", key });
+		} catch (e) {
+			console.error(e);
+		}
 	}
 	private async readSessionsPermission() {
 		try {
@@ -2644,7 +2692,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			if (tabs.length) {
 				this.closedByKey = true;
 				await this.noteClose(tabs.map((t) => t.id));
-				browser.runtime.sendMessage<ICommand>({command: S.close_tabs, tabs: tabs});
+				void this.sendClose(tabs);
 			}
 			return;
 		}

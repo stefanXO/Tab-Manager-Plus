@@ -138,12 +138,12 @@ async function runMode(mode) {
 			ws = await state()
 			return {a: ws.find((w) => w.tabs.length === 6), b: ws.find((w) => w.tabs.length === 3), all: ws}
 		}
-		async function openPopup() {
+		async function openPopup(windowId = own) {
 			// opened in the harness's own window: a plain newPage lands in the
 			// last focused window, which in Edge is one of the test windows
 			const host = extOrigin + '/LICENSE.md?popup-host=' + Date.now()
 			const made = browser.waitForTarget((t) => t.url() === host, {timeout: 8000})
-			await api(async (own, url) => { await chrome.tabs.create({windowId: own, url, active: true}) }, own, host)
+			await api(async (windowId, url) => { await chrome.tabs.create({windowId, url, active: true}) }, windowId, host)
 			const p = await (await made).page()
 			await p.setViewport({width: 1000, height: 900})
 			await p.evaluateOnNewDocument(() => { window.close = () => { window.__closed = true } })
@@ -283,6 +283,38 @@ async function runMode(mode) {
 			text: 'Closed 4 tabs', closed: 'A01 A02 A03* A05 A06', undo: undoButton,
 		})
 
+		// The page's own window closes (the toolbar popup's, or a Tab Manager
+		// Plus tab's): the page goes with it, and the next page that opens
+		// within the 8 seconds offers the Undo.
+		{
+			const ctx = await fresh()
+			const inB = await openPopup(ctx.b.id)
+			const p2 = []
+			try {
+				await inB.hover('#window-' + ctx.b.id)
+				await inB.click('#window-' + ctx.b.id + ' .icon.tabaction.close')
+				const gone = await waitFor(async () => !(await state()).some((w) => w.id === ctx.b.id), 4000)
+				const p = await openPopup()
+				p2.push(p)
+				const said = await waitFor(async () => { const n = await notices(p); return n.length ? n : null }, 3000)
+				report(!!gone && !!said && said.length === 1 && said[0] === 'Closed a window with 4 tabs', mode + ": the page's own window closes: the next page offers the Undo",
+					'gone ' + !!gone + ', notices ' + JSON.stringify(said))
+				await undoButton(p)
+				const names = (w) => w.tabs.map((t) => t.name).filter((n) => /^B0\d$/.test(n)).join(' ')
+				const back = await waitFor(async () => (await state()).some((w) => names(w) === 'B01 B02 B03'), 6000)
+				report(!!back, mode + ": the page's own window closes: Undo brings the window back", 'windows ' + shape(await state()))
+				const p3 = await openPopup()
+				p2.push(p3)
+				await sleep(300)
+				report((await notices(p3)).length === 0, mode + ": the page's own window closes: the kept Undo is offered once", JSON.stringify(await notices(p3)))
+			} catch (e) {
+				report(false, mode + ": the page's own window closes", String(e && e.stack || e))
+			} finally {
+				await inB.close().catch(() => {})
+				for (const p of p2) await p.close().catch(() => {})
+			}
+		}
+
 		// the history: a tab that went from one page to the next
 		{
 			const ctx = await fresh()
@@ -295,13 +327,16 @@ async function runMode(mode) {
 				const before = shape(await state())
 				await middle(p, a, 'A05b')
 				await waitFor(async () => (await notices(p)).length === 1, 3000)
+				// what the browser's list says about the closed tab (shown when the check fails)
+				const listed = mode === 'sessions' ? await api(async () => (await chrome.sessions.getRecentlyClosed({maxResults: 3}))
+					.map((e) => e.tab ? {url: e.tab.url, windowId: e.tab.windowId, index: e.tab.index} : {window: (e.window.tabs || []).length})) : []
 				await undoButton(p)
 				const back = await waitFor(async () => shape(await state()) === before, 6000)
 				await settled()
 				let length = 0
 				for (const page of await browser.pages()) if (page.url() === pageUrl('A05b')) length = await page.evaluate(() => history.length)
 				report(!!back && (mode === 'sessions' ? length >= 2 : length >= 1), mode + ': a tab with a history comes back' + (mode === 'sessions' ? ' with its history' : ' (by address: without its history)'),
-					'history.length ' + length + ', windows ' + shape(await state()))
+					'history.length ' + length + ', windows ' + shape(await state()) + '; window ' + a.id + ', list ' + JSON.stringify(listed))
 				console.log('     (history.length of the tab that came back: ' + length + ')')
 			} catch (e) {
 				report(false, mode + ': history', String(e && e.stack || e))

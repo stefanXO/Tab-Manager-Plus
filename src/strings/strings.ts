@@ -57,3 +57,5 @@ export const popoutBounds = "popoutBounds";
 export const sessions = "sessions";
 // true once the Undo of a close asked for the "sessions" permission (helpers/closeUndo.ts)
 export const closeUndoAsked = "closeUndoAsked";
+// storage.session: the Undo of a close whose page closed with it (helpers/closeUndo.ts PendingClose)
+export const closeUndoPending = "closeUndoPending";

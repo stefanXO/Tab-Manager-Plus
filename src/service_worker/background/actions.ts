@@ -82,7 +82,7 @@ function dispatch(request : ICommand) : Promise<unknown> | void {
 		case S.worker_version:
 			return Promise.resolve(workerVersion());
 		case S.close_tabs:
-			return closeTabs(request.tabs);
+			return closeTabs(request.tabs, request.window_id);
 		case S.undo_close:
 			return undoClosedTabs(request.closed, request.wait);
 		case S.undo_close_answered:

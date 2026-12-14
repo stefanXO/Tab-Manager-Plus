@@ -16,7 +16,18 @@ import {holdWindow, releaseWindow} from "@background/limitHold";
 import {ANSWER_WAIT_MS, SESSIONS_PERMISSION, closePlan, undoClose} from "@helpers/closeUndo";
 import type {CloseRecord, CloseUndoBrowser, CloseUndoResult, RecentLike} from "@helpers/closeUndo";
 
-export async function closeTabs(tabs : browser.Tabs.Tab[] = []) {
+// the closes under way: an Undo waits for them, so the browser's recently
+// closed list has every tab of the close and none is still open
+let closing : Promise<void> = Promise.resolve();
+
+// `windowId`: a window's close button, the window goes with every tab in it
+export function closeTabs(tabs : browser.Tabs.Tab[] = [], windowId? : number) : Promise<void> {
+	const run = closing.then(() => typeof windowId === "number" ? browser.windows.remove(windowId).catch((e) => console.error(e)) : closeTabs_(tabs));
+	closing = run.catch(() => {});
+	return run;
+}
+
+async function closeTabs_(tabs : browser.Tabs.Tab[]) {
 	const ids = tabs.map((t) => t.id).filter((id) : id is number => typeof id === "number");
 	let plan = { windows: [] as number[], tabs: ids };
 	try {
@@ -24,7 +35,20 @@ export async function closeTabs(tabs : browser.Tabs.Tab[] = []) {
 	} catch (e) {
 		console.error(e);
 	}
+	const want = new Set(ids);
 	for (const windowId of plan.windows) {
+		// a tab that came into the window since is not part of the close
+		// (and not in the Undo): then the window's tabs close one by one
+		let now : number[] = [];
+		try {
+			now = (await browser.tabs.query({ windowId })).map((t) => t.id).filter((id) : id is number => typeof id === "number");
+		} catch (e) {
+			console.error(e);
+		}
+		if (now.length === 0 || now.some((id) => !want.has(id))) {
+			plan.tabs.push(...now.filter((id) => want.has(id)));
+			continue;
+		}
 		try {
 			await browser.windows.remove(windowId);
 		} catch (e) {
@@ -79,11 +103,14 @@ export async function undoClosedTabs(record : CloseRecord | undefined, wait = fa
 			waiting.push(resolve);
 			setTimeout(resolve, ANSWER_WAIT_MS);
 		});
-		// asked once: a no stands (helpers/closeUndo.ts asksForSessions)
-		await setLocalStorage(S.closeUndoAsked, true);
+		// asked once: a no stands (helpers/closeUndo.ts asksForSessions);
+		// if that cannot be stored, the Undo still goes on
+		await setLocalStorage(S.closeUndoAsked, true).catch((e) => console.error(e));
 		const has = await browser.permissions.contains(SESSIONS_PERMISSION).catch(() => false);
 		if (!has) await answer;
 	}
+	// the close itself may still be under way
+	await closing;
 	const sessions = sessionsApi();
 	// the tab limit leaves the tabs that come back where they were
 	const held : number[] = [];
@@ -113,6 +140,7 @@ export async function undoClosedTabs(record : CloseRecord | undefined, wait = fa
 			return { id: w.id, tabId: first };
 		},
 		updateTab: (tabId, data) => browser.tabs.update(tabId, data),
+		moveTab: (tabId, windowId, index) => browser.tabs.move(tabId, { windowId, index }),
 		setWindowState: (windowId, state) => browser.windows.update(windowId, { state: state as browser.Windows.WindowState }),
 	};
 	if (sessions) {

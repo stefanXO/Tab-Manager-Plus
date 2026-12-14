@@ -15,7 +15,9 @@ It opens two windows of local pages and the popup, closes tabs the ways the popu
 Ctrl/Cmd+Delete, the trash button, a window's close button) with the browser's own mouse and key input,
 reads the Undo notice, takes the close back (the Undo button or Ctrl/Cmd+Z) and compares the windows
 the browser reports with the ones from before: the same tabs in the same order, pinned and active as
-they were, a closed window back with its place and size.
+they were, a closed window back with its place and size. It also closes the window a Tab Manager Plus
+page sits in (the page goes with it) and checks that the next page offers that Undo, once. The popup
+page opens as a tab in the harness's own window (Edge would put a plain new page into a test window).
 
 Three modes, one browser each:
 
