@@ -722,7 +722,8 @@
 }
 
 /* The group's options (GroupMenu.tsx): in the page's body at a fixed place
-   under the label, kept inside the popup by the component */
+   under the label (tile views) or right-aligned under the header line's ⋯
+   (list), kept inside the popup by the component */
 .group-menu {
 	position: fixed;
 	z-index: 100000;

@@ -95,7 +95,11 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, ITabGroupHe
 				{this.state.menu && this.ref.current ? (
 					<GroupMenu
 						group={group}
-						anchor={this.ref.current}
+						// the list: under its ⋯ button at the line's right end, not
+						// under the whole line; the tile views: under the label
+						anchor={list && this.more.current ? this.more.current : this.ref.current}
+						right={list}
+						opener={this.more.current}
 						tabIds={this.props.tabIds}
 						addable={this.props.addable}
 						onClose={this.closeMenu}

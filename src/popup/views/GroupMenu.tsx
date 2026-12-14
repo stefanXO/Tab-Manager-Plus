@@ -21,8 +21,12 @@ import {nativeButtonKeyDown} from "../buttonKeys";
 
 interface IGroupMenu {
 	group : TabGroup;
-	// the label or header line it opens under
+	// what it opens under: the label (tile views), its left edge on the
+	// label's; or the ⋯ button (`right`, the list), its right edge on the button's
 	anchor : HTMLElement;
+	right? : boolean;
+	// the ⋯ button that opened it
+	opener : HTMLElement | null;
 	// the tabs of the group's run, and the selected open tabs of the window outside the group
 	tabIds : number[];
 	addable : number[];
@@ -79,8 +83,9 @@ export class GroupMenu extends React.Component<IGroupMenu, IGroupMenuState> {
 		if (this.state.color !== undefined && prev.group.color !== this.props.group.color) this.setState({ color: undefined });
 	}
 
-	// under the anchor, its left edges on the anchor's; moved left (and above
-	// the anchor, when there is no room under it) to stay inside the popup
+	// under the anchor, its left (or right) edge on the anchor's; moved
+	// sideways (and above the anchor, when there is no room under it) to stay
+	// inside the popup
 	place() {
 		const menu = this.ref.current;
 		if (!menu) return;
@@ -89,7 +94,7 @@ export class GroupMenu extends React.Component<IGroupMenu, IGroupMenuState> {
 		const h = menu.offsetHeight;
 		const vw = document.documentElement.clientWidth || window.innerWidth;
 		const vh = document.documentElement.clientHeight || window.innerHeight;
-		const left = Math.max(EDGE, Math.min(a.left, vw - w - EDGE));
+		const left = Math.max(EDGE, Math.min(this.props.right ? a.right - w : a.left, vw - w - EDGE));
 		let top = a.bottom + 4;
 		if (top + h > vh - EDGE && a.top - 4 - h >= EDGE) top = a.top - 4 - h;
 		top = Math.max(EDGE, Math.min(top, vh - h - EDGE));
@@ -172,7 +177,7 @@ export class GroupMenu extends React.Component<IGroupMenu, IGroupMenuState> {
 		const target = e.target as Node | null;
 		if (target && this.ref.current?.contains(target)) return;
 		// the ⋯ button that opened it closes it itself
-		if (target instanceof Element && this.props.anchor.contains(target) && target.closest(".group-more")) return;
+		if (target instanceof Element && target.closest(".group-more") === this.props.opener) return;
 		this.close(true, false);
 	}
 	away = (e : Event) => {
