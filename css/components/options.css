@@ -17,7 +17,7 @@
 /* the credits: the last lines of the page, small and muted */
 .licenses {
 	padding: 0 1rem 1rem;
-	font-size: 0.6rem;
+	font-size: calc(0.6rem * var(--tmp-font-size));
 	color: var(--text-muted);
 }
 
@@ -92,7 +92,7 @@
 	list-style: none;
 	margin: 0.4rem 0;
 	padding: 0;
-	font-size: 0.75rem;
+	font-size: calc(0.75rem * var(--tmp-font-size));
 }
 .shortcut-list li {
 	display: flex;
@@ -177,6 +177,6 @@
 	clear: both;
 	padding-bottom: 20px;
 	/* under its label (0.75rem bold), not at the body's 16px like a heading */
-	font-size: 0.75rem;
+	font-size: calc(0.75rem * var(--tmp-font-size));
 	line-height: 1.45;
 }

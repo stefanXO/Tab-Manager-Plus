@@ -21,6 +21,7 @@ import type { Settings } from "../helpers/settings.ts";
 import { BADGE_COUNTS } from "../helpers/badgeText.ts";
 import { WINDOW_ORDERS } from "../helpers/windowOrder.ts";
 import { LIST_COLUMNS } from "../helpers/listColumns.ts";
+import { TEXT_SIZES, TEXT_WEIGHTS } from "../helpers/textStyle.ts";
 import { EXPORT_FORMAT, EVERYTHING_KIND, SESSIONS_KIND } from "./sessionsFile.ts";
 
 export const SETTINGS_KIND = "settings";
@@ -67,6 +68,8 @@ export const SETTING_RULES : { [K in keyof Settings] : SettingRule } = {
 	openInOwnWindow: { label: "Icon opens pop-out window" },
 	compact: { label: "Compact mode" },
 	theme: { label: "Theme", choices: ["system", "light", "dark"] },
+	textSize: { label: "Text size", choices: TEXT_SIZES },
+	textWeight: { label: "Text weight", choices: TEXT_WEIGHTS },
 	sessionsFeature: { label: "Save Windows for Later" },
 	hideWindows: { label: "Minimize inactive windows", needsDisplay: (v) => v === true },
 	supportLinks: { label: "Donate and Rate buttons" },

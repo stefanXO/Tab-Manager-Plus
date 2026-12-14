@@ -3,6 +3,7 @@
 import * as browser from 'webextension-polyfill';
 import {readShowMonitors, resolveShowMonitors, ShowMonitors} from "./monitors";
 import {readTheme, Theme} from "./theme";
+import {readTextSize, readTextWeight, TextSize, TextWeight} from "./textStyle";
 import {readWindowOrder, WindowOrder} from "./windowOrder";
 import {mayHoldOldSessionsDefault, upgradeSessionsFeature} from "./sessionsUpgrade";
 import {storedNumber, repairedNumbers} from "../popup/numberField";
@@ -44,6 +45,9 @@ export interface Settings {
 	compact : boolean;
 	// "system" | "light" | "dark", see ./theme.ts
 	theme : Theme;
+	// how large the popup's text is and whether plain text is bold (#99), see ./textStyle.ts
+	textSize : TextSize;
+	textWeight : TextWeight;
 	sessionsFeature : boolean;
 	hideWindows : boolean;
 	// the header's Donate and Rate buttons
@@ -91,6 +95,8 @@ export const SETTING_DEFAULTS : Settings = {
 	openInOwnTab: false,
 	compact: false,
 	theme: "system",
+	textSize: "normal",
+	textWeight: "normal",
 	sessionsFeature: true,
 	hideWindows: false,
 	supportLinks: true,
@@ -151,6 +157,8 @@ export async function settingsFromStored(version : string, all : Record<string, 
 	await browser.storage.local.set(missing);
 	const settings = { ...SETTING_DEFAULTS, ...stored, ...missing } as Settings;
 	settings.theme = readTheme(settings.theme);
+	settings.textSize = readTextSize(settings.textSize);
+	settings.textWeight = readTextWeight(settings.textWeight);
 	settings.sortOrder = readWindowOrder(settings.sortOrder);
 	settings.listColumns = readListColumns(settings.listColumns);
 	settings.listColumnWidth = readColumnWidth(settings.listColumnWidth, MIN_COLUMN.vertical);
@@ -203,6 +211,9 @@ export interface BootCache {
 	dark? : boolean;
 	layout : Layout;
 	compact : boolean;
+	// boot caches written before 7.2.0 have neither: normal
+	textSize? : TextSize;
+	textWeight? : TextWeight;
 }
 const BOOT_CACHE = "tmpBootCache";
 
@@ -214,9 +225,9 @@ export function readBootCache() : Partial<BootCache> {
 	}
 }
 
-export function writeBootCache(s : Pick<Settings, "tabWidth" | "tabHeight" | "theme" | "layout" | "compact">) {
+export function writeBootCache(s : Pick<Settings, "tabWidth" | "tabHeight" | "theme" | "layout" | "compact" | "textSize" | "textWeight">) {
 	try {
-		const cache : BootCache = { tabWidth: s.tabWidth, tabHeight: s.tabHeight, theme: s.theme, layout: s.layout, compact: s.compact };
+		const cache : BootCache = { tabWidth: s.tabWidth, tabHeight: s.tabHeight, theme: s.theme, layout: s.layout, compact: s.compact, textSize: s.textSize, textWeight: s.textWeight };
 		localStorage.setItem(BOOT_CACHE, JSON.stringify(cache));
 	} catch (e) {
 		// storage full or blocked: the next open just takes the slow path

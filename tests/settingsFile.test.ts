@@ -17,7 +17,7 @@ import { settingsExportNote } from "../src/popup/exportNotes.ts";
 // (which needs the browser to load); a test below keeps the two in step
 const DEFAULTS = {
 	layout: "blocks", tabLimit: 0, tabWidth: 800, tabHeight: 600, animations: true, windowTitles: true,
-	tabactions: true, badge: true, badgeCount: "tabs", openInOwnTab: false, compact: false, theme: "system", sessionsFeature: true,
+	tabactions: true, badge: true, badgeCount: "tabs", openInOwnTab: false, compact: false, theme: "system", textSize: "normal", textWeight: "normal", sessionsFeature: true,
 	hideWindows: false, supportLinks: true, showMonitors: "unset", "filter-tabs": false, tabCard: true, windowCard: true, hideOwnWindow: true, openInOwnWindow: false,
 	sortOrder: "age", sortReverse: false, separateMinimized: true, listColumns: "auto", listColumnWidth: 0, blocksColumnWidth: 0, bigBlocksColumnWidth: 0,
 };

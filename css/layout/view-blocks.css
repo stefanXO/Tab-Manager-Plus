@@ -88,7 +88,7 @@
 	display: block;
 	margin: 0 0 0.25rem 0;
 	text-align: center;
-	font-size: var(--title-size);
+	font-size: calc(var(--title-size) * var(--tmp-font-size));
 	line-height: 1.5rem;
 	white-space: nowrap;
 	overflow: hidden;
@@ -126,4 +126,11 @@
 }
 .compact .window.block .windowcontainer {
 	padding: 0 !important;
+}
+
+/* "25 minutes ago" shares the last line of a card with up to five action
+   buttons, and a card is as narrow as its tiles allow: it keeps its size at
+   every Text size setting (base/tokens.css), or it would run under the buttons */
+.window.block .window-age {
+	font-size: 11px;
 }

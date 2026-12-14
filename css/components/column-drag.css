@@ -40,7 +40,7 @@
 	border-radius: 999px;
 	background: var(--focus-ring);
 	color: #fff;
-	font-size: 0.8rem;
+	font-size: calc(0.8rem * var(--tmp-font-size));
 	font-weight: 600;
 	white-space: nowrap;
 	pointer-events: none;
