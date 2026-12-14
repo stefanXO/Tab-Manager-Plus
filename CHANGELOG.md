@@ -8,7 +8,9 @@ A Number For Every Window
 - Hover over the icon to see more: how many tabs and windows you have open, how many tabs your largest window holds, and how many tabs are asleep, pinned, playing sound, muted, open twice or private
 
 Columns As Wide As You Like
-- In the List, Block and Big Block views you can drag the edge between any two columns to make the columns wider or narrower, or all the way to the right for one column. New option List columns: Auto or One column (#302, #157)
+- In the List, Block and Big Block views you can drag the gap between any two columns to make the columns wider or narrower. Tab Manager Plus remembers the width for each view and fits as many columns as there is room for, so the popup and a tab of its own both look right. A double click on the gap brings the usual width back (#157)
+- In the List view, drag the gap all the way to the right for one column, at any width. The same choice is in the options under Window style: List columns, Auto or One column (#302)
+- Block and Big Block windows fill their whole width with tabs: the tiles grow a little, so there is no empty strip at the right of a window
 
 Undo For Closed Tabs
 - When you close tabs or a whole window from Tab Manager Plus, a notice now lets you take it back: click Undo, or press Ctrl+Z (Cmd+Z on a Mac), within 8 seconds and the tabs open again where they were. The first time, your browser asks whether Tab Manager Plus may use your recently closed tabs; say yes and the tabs come back with their history, say no and they open again at the same address (#362)
@@ -18,6 +20,8 @@ Bigger Or Bolder Text
 
 Fixes And Small Changes
 - Microsoft Edge: opening saved tabs left an empty new tab in the new window. It is closed now, and the window opens on the tab that was in front when you saved it
+- In the Block and Big Block views, a window's age ("43 minutes ago") covered its buttons when the window was narrow. It now sits next to the buttons, or on the line above them
+- While Tab Manager Plus is open, it does half the work when a tab changes. A tab that keeps changing (a title that counts up, a blinking message count) no longer holds back the list: other changes show within a second
 
 7.1.0 (2026-12-10)
 =====

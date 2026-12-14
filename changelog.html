@@ -25,7 +25,7 @@
 						Your windows, saved windows and settings are all still there. New this time:
 						<ul>
 							<li><a href="#v7.2.0-your-tab-groups-in-the-list">Tab groups</a>: your browser's tab groups show in the list, and you can rename, recolor, collapse and ungroup them.</li>
-							<li><a href="#v7.2.0-columns-as-wide-as-you-like">Column width</a>: drag the edge between two columns to make them wider or narrower.</li>
+							<li><a href="#v7.2.0-columns-as-wide-as-you-like">Column width</a>: drag the gap between two columns to make them wider or narrower.</li>
 							<li>Also: Undo after you close tabs or a window, bigger or bolder text, and a number on the icon for every window.</li>
 						</ul>
 						<p class="updated-rate only-chrome"><strong>Do you like Tab Manager Plus? Please rate it.</strong> It takes one minute, and ratings are how other people find it: <a href="https://chrome.google.com/webstore/detail/tab-manager-plus-for-chro/cnkdjjdmfiffagllbiiilooaoofcoeff/reviews" target="_blank" rel="noopener">rate it on the Chrome Web Store</a>.</p>
@@ -72,11 +72,19 @@
 						</ul>
 						<h4 id="v7.2.0-columns-as-wide-as-you-like">Columns As Wide As You Like</h4>
 						<ul>
-							<li>In the List, Block and Big Block views you can drag the edge between any two
-								columns to make the columns wider or narrower, or all the way to the right for
-								one column. New option List columns: Auto or One column
-								(<a href="https://github.com/stefanXO/Tab-Manager-Plus/issues/302" target="_blank" rel="noopener">#302</a>, <a href="https://github.com/stefanXO/Tab-Manager-Plus/issues/157" target="_blank" rel="noopener">#157</a>)
+							<li>In the List, Block and Big Block views you can drag the gap between any two
+								columns to make the columns wider or narrower. Tab Manager Plus remembers the
+								width for each view and fits as many columns as there is room for, so the popup
+								and a tab of its own both look right. A double click on the gap brings the usual
+								width back
+								(<a href="https://github.com/stefanXO/Tab-Manager-Plus/issues/157" target="_blank" rel="noopener">#157</a>)
 							</li>
+							<li>In the List view, drag the gap all the way to the right for one column, at any
+								width. The same choice is in the options under Window style: List columns, Auto
+								or One column
+								(<a href="https://github.com/stefanXO/Tab-Manager-Plus/issues/302" target="_blank" rel="noopener">#302</a>)
+							</li>
+							<li>Block and Big Block windows fill their whole width with tabs: the tiles grow a little, so there is no empty strip at the right of a window</li>
 						</ul>
 						<h4 id="v7.2.0-undo-for-closed-tabs">Undo For Closed Tabs</h4>
 						<ul>
@@ -102,6 +110,12 @@
 							<li>Microsoft Edge: opening saved tabs left an empty new tab in the new window. It
 								is closed now, and the window opens on the tab that was in front when you saved
 								it</li>
+							<li>In the Block and Big Block views, a window's age ("43 minutes ago") covered its
+								buttons when the window was narrow. It now sits next to the buttons, or on the
+								line above them</li>
+							<li>While Tab Manager Plus is open, it does half the work when a tab changes. A tab
+								that keeps changing (a title that counts up, a blinking message count) no longer
+								holds back the list: other changes show within a second</li>
 						</ul>
 
 						<h3>7.1.0 <time datetime="2026-12-10" title="2026-12-10"></time></h3>
