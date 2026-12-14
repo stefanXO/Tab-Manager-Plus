@@ -17,6 +17,7 @@ export const restore_diagnostic = "restore_diagnostic";
 export const worker_version = "worker_version";
 export const close_tabs = "close_tabs";
 export const open_saved_tabs = "open_saved_tabs";
+export const move_group_to_new_window = "move_group_to_new_window";
 export const switch_to_previous_active_tab = "switch_to_previous_active_tab";
 export const refresh_windows = "refresh_windows";
 export const open_popout = "open_popout";

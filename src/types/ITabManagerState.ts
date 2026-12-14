@@ -1,5 +1,6 @@
 import {Layout} from "../helpers/settings";
 import type {BadgeCount} from "../helpers/badgeText";
+import type {TabGroup} from "../helpers/tabGroups";
 import {Theme} from "../helpers/theme";
 import type {TextSize, TextWeight} from "../helpers/textStyle";
 import {WindowOrder} from "../helpers/windowOrder";
@@ -51,6 +52,10 @@ export interface ITabManagerState {
 
 	windows: browser.Windows.Window[],
 	lastActive: Map<number, number>,
+	// the browser's tab groups by id, read together with `windows`
+	tabGroups: Map<number, TabGroup>,
+	// the popup uses tab groups (the API is there and the permission, if optional, is granted)
+	groupsOn: boolean,
 	// the names and colors the user gave open windows, by window id: as
 	// storage has them (popup/liveStorage.ts), replaced, never changed in place
 	windowNames: Map<number, string>,

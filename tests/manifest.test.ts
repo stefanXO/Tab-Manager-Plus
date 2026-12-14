@@ -93,7 +93,14 @@ describe("the Chrome manifest", () => {
 	// asking for it up front cannot disable the extension on update
 	test("asks for system.display up front, not as an optional permission", () => {
 		assert.ok(realBase.permissions.includes("system.display"));
-		assert.equal("optional_permissions" in realBase, false);
+		assert.equal((realBase.optional_permissions ?? []).includes("system.display"), false);
+	});
+
+	// tabGroups shows a question when asked for, so it is only optional,
+	// and the switch in the options asks for it from a click
+	test("offers tabGroups as an optional permission only", () => {
+		assert.ok(realBase.optional_permissions.includes("tabGroups"));
+		assert.equal(realBase.permissions.includes("tabGroups"), false);
 	});
 });
 
@@ -126,7 +133,13 @@ describe("the Firefox manifest", () => {
 		assert.deepEqual(firefox.optional_permissions, ["sessions"]);
 		assert.equal(firefox.permissions.includes("sessions"), false);
 		assert.equal(realBase.permissions.includes("sessions"), false);
-		assert.equal("optional_permissions" in realBase, false);
+		assert.equal((realBase.optional_permissions ?? []).includes("sessions"), false);
+	});
+
+	// Firefox asks nothing for tab groups, so it is a plain permission there
+	test("has tabGroups as a plain permission, not an optional one", () => {
+		assert.ok(firefox.permissions.includes("tabGroups"));
+		assert.equal(firefox.optional_permissions.includes("tabGroups"), false);
 	});
 
 	test("has no system.display: Firefox has no such API", () => {

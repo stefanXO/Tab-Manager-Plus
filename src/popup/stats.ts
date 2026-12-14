@@ -40,9 +40,9 @@ export interface StatsWindow {
 
 // the small pictures a card can put in front of a line or a word: the list
 // view's state chip badges (asleep, muted, playing, pinned), a few of the
-// toolbar images (position, opener, copies), and line drawings (active: a
+// toolbar images (position, opener, copies, group), and line drawings (active: a
 // clock, zoom, tabs, sites, used, window, monitor, hint)
-export type StatsIcon = "active" | "asleep" | "muted" | "playing" | "pinned" | "position" | "opener" | "copies"
+export type StatsIcon = "active" | "asleep" | "muted" | "playing" | "pinned" | "position" | "opener" | "copies" | "group"
 	| "zoom" | "tabs" | "sites" | "used" | "window" | "monitor" | "hint" | "saved";
 
 // one word group of a line, drawn with its own icon ("· "-separated)
@@ -79,6 +79,8 @@ export interface TabStatsContext {
 	zoom? : number;
 	// the names of the saved windows that hold this tab's url (savedWindowsWith)
 	savedIn? : string[];
+	// the name of the browser's tab group the tab is in (groupLabel), if any
+	group? : string;
 }
 
 // the card of a tab of a saved window
@@ -180,6 +182,8 @@ export function tabStats(tab : StatsTab, ctx : TabStatsContext) : StatsCard {
 	if (typeof tab.index === "number" && ctx.windowTabs.length > 0) {
 		add("position", "tab " + (tab.index + 1) + " of " + ctx.windowTabs.length, "position");
 	}
+
+	if (ctx.group) add("group", "in group " + ctx.group, "group");
 
 	const all = [...ctx.allTabs];
 	if (tab.openerTabId !== undefined && tab.openerTabId !== tab.id) {

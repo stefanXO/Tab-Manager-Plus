@@ -32,6 +32,8 @@ export type LeftReason =
 	// the dragged tabs are gone
 	| "dragged-saved-gone"
 	| "dragged-open-gone"
+	// the dragged tab group is gone (ungrouped or closed meanwhile)
+	| "dragged-group-gone"
 	// private and normal never mix: open tabs between open windows, open tabs
 	// into saved windows, saved tabs between saved windows
 	| "private-to-normal-window"
@@ -170,6 +172,7 @@ export function leftClause(left : Left) : string {
 		case "target-open-tab-gone": return "the tab you dropped on is closed";
 		case "dragged-saved-gone": return n === 1 ? "the dragged saved tab is gone" : n + " dragged saved tabs are gone";
 		case "dragged-open-gone": return n === 1 ? "the dragged tab is closed" : n + " dragged tabs are closed";
+		case "dragged-group-gone": return "the dragged group is gone";
 		case "private-to-normal-window": return count(n, "private tab") + " can't move to a normal window";
 		case "normal-to-private-window": return count(n, "normal tab") + " can't move to a private window";
 		case "private-to-normal-saved": return count(n, "private tab") + " can't be added to a normal saved window";

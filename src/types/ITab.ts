@@ -2,6 +2,7 @@ import {Layout} from "../helpers/settings";
 import {SearchQuery} from "../popup/search";
 import * as browser from "webextension-polyfill";
 import {ISavedSession} from "./ISavedSession";
+import type {TabGroup} from "../helpers/tabGroups";
 import {MouseEvent} from "react";
 
 export interface ITab {
@@ -13,6 +14,8 @@ export interface ITab {
 	keyCursor?: boolean,
 	hidden: boolean,
 	faded: boolean,
+	// the browser's tab group the tab is in
+	group?: TabGroup,
 	id: string,
 
 	searchActive: boolean,

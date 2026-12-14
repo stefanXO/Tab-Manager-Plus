@@ -11,7 +11,7 @@ node tools/firefox-check/run.mjs --skip-upgrade  # without the 5.2.4 download an
 node tools/firefox-check/run.mjs --headless      # no desktop window: every check that needs a real drag is MANUAL
 ```
 
-`FFCHECK_NORETRY=1` runs each check once (no second try on failure). Real mouse input only goes to the Firefox the harness
+`FFCHECK_NORETRY=1` runs each check once (no second try on failure). `FFCHECK_PORT=<n>` moves the Marionette port off 2871, for two runs on one machine at a time. Real mouse input only goes to the Firefox the harness
 started: a drag is refused when another process's window (your own Firefox included) is under any point of it.
 
 Needs Firefox at `C:\Program Files\Mozilla Firefox\firefox.exe` (or `FIREFOX_PATH`), `gh` for the 5.2.4 download, Windows

@@ -1,6 +1,7 @@
 import {getLocalStorage, setLocalStorage, getLocalStorageMap} from "@helpers/storage";
 import {LiveStorage, LiveMark, idMap, idList} from "../liveStorage";
 import {LIVE_KEYS, LiveKey} from "../boot";
+import {TabGroup, loadGroups, groupEvents, groupsAvailable, groupsOnNow, GROUPS_PERMISSION, foldedAway, regroupMoved, updateGroup, groupMovePlan, moveGroup} from "@helpers/tabGroups";
 import {readSettings, writeBootCache, SETTING_DEFAULTS, Settings, Layout, LAYOUT, saveSetting, isBlockLayout} from "@helpers/settings";
 import {sortWindows} from "@helpers/windows";
 import {pickWindowOrder, boundsSignature, BOUNDS_POLL_MS, WindowOrder, WINDOW_ORDER_LABELS, WINDOW_ORDER_DIRECTIONS} from "@helpers/windowOrder";
@@ -59,8 +60,8 @@ import {SavedWrites, SavedChange} from "../savedWrites";
 import {stampUpdated} from "../savedUpdated";
 import {moveUndoRecord, undoMove, emptiedText, undoneText, UndoOffers, MoveUndo} from "../moveUndo";
 import type {SavedTabRef} from "../sessionKeys";
-import {stackTiles, stackKind, encodeSaved, encodeIds, TabDrag, isOwnDrag, isTextField} from "../dragPayload";
-import {setStackImage, StackTile} from "../dragImage";
+import {stackTiles, stackKind, encodeSaved, encodeIds, encodeGroup, TabDrag, GroupDrag, isOwnDrag, isTextField} from "../dragPayload";
+import {setStackImage, setGroupImage, StackTile} from "../dragImage";
 import {ACTION_BUTTON, nativeButtonKeyDown} from "../buttonKeys";
 import {Icon} from "@icons/Icon";
 import {ICON_FAMILY} from "../icons";
@@ -201,6 +202,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// from dragstart until the drop or the drag's end: dropped on a saved
 	// window they are copied into it (../savedAdd.ts)
 	private draggingOpen : browser.Tabs.Tab[] | null = null;
+	// the tab group being dragged by its name (../dragPayload.ts GroupDrag),
+	// from dragstart until the drop or the drag's end
+	private draggingGroup : GroupDrag | null = null;
 	// the saved window whose card is being dragged (../sessionOrder.ts), from
 	// dragstart until the drop or the drag's end
 	private draggingSession : string | null = null;
@@ -334,6 +338,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			hideWindows: hideWindows,
 			sessionsFeature: sessionsFeature,
 			supportLinks: supportLinks,
+			tabGroups: boot ? boot.tabGroups : new Map<number, TabGroup>(),
+			groupsOn: boot ? boot.groupsOn : false,
 			lastOpenWindow: -1,
 			windows: [],
 			lastActive: idMap<number>(this.live.get(S.windowLastActive)),
@@ -382,7 +388,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			selectTo: (id, tabs) => this.selectTo(id, tabs),
 			cursorTo: (id) => this.setState({keyCursor: id, keyCursorShown: false}),
 			deleteTab: (id) => this.deleteTab(id),
+			toggleBrowserCollapse: (groupId) => { void this.toggleBrowserCollapse(groupId); },
 			drag: (e, id) => this.drag(e, id),
+			dragGroup: (e, group, name, color) => this.dragGroup(e, group, name, color),
+			groupToNewWindow: (groupId) => { void this.groupToNewWindow(groupId); },
 			drop: (id, before, dragged) => { this.drop(id, before, dragged); },
 			dropWindow: (windowId, dragged) => { this.dropWindow(windowId, dragged); },
 			dragFavicon: (icon) => this.dragFavicon(icon),
@@ -471,6 +480,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.boundsEvent()?.removeListener(this.onBoundsChanged);
 		browser.windows.onCreated.removeListener(this.runUpdate);
 		browser.windows.onRemoved.removeListener(this.runUpdate);
+		this.unsubscribeGroups();
+		browser.permissions.onAdded?.removeListener(this.onGroupsPermission);
+		browser.permissions.onRemoved?.removeListener(this.onGroupsPermission);
 
 		browser.runtime.onMessage.removeListener(this.onRuntimeMessage);
 
@@ -864,6 +876,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 								key={"window" + window.id}
 								window={window}
 								tabs={window.tabs}
+								tabGroups={this.state.tabGroups}
+								groupsOn={this.state.groupsOn}
 								incognito={window.incognito}
 								layout={this.state.layout}
 								selection={this.state.selection}
@@ -904,6 +918,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 								key={"window" + window.id}
 								window={window}
 								tabs={window.tabs}
+								tabGroups={this.state.tabGroups}
+								groupsOn={this.state.groupsOn}
 								incognito={window.incognito}
 								layout={this.state.layout}
 								selection={this.state.selection}
@@ -938,6 +954,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 										key={"session" + window.id}
 										session={window}
 										tabs={window.tabs}
+										groupsOn={this.state.groupsOn}
 										incognito={window.incognito}
 										layout={this.state.layout}
 										selection={this.state.selection}
@@ -1295,6 +1312,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.syncBoundsPoll();
 		browser.windows.onCreated.addListener(this.runUpdate);
 		browser.windows.onRemoved.addListener(this.runUpdate);
+		this.subscribeGroups();
+		browser.permissions.onAdded?.addListener(this.onGroupsPermission);
+		browser.permissions.onRemoved?.addListener(this.onGroupsPermission);
 
 		browser.runtime.onMessage.addListener(this.onRuntimeMessage);
 
@@ -1624,6 +1644,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		return false;
 	}
 	private openDropAnswer(windowId : number, tabId : number | undefined, before : boolean) : { verdict : DropVerdict, text : string } {
+		if (this.draggingGroup) return this.groupDropAnswer(this.draggingGroup, windowId, tabId, before);
 		// a drag started in another Tab Manager page is not known here: taken, the drop reads its data
 		const saved = this.draggingSaved;
 		if (saved && saved.length > 0) {
@@ -1644,6 +1665,26 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			return { verdict: v.verdict, text: dropErrorText("moved", "tab", open.length, 0, v.left) };
 		}
 		return { verdict: "moves", text: "" };
+	}
+	// A tab group dragged over an open window or tab: refused across private
+	// and normal (as tabs are), nothing when it would not move
+	// (groupMovePlan: dropped inside itself or next to itself)
+	private groupDropAnswer(group : GroupDrag, windowId : number, tabId : number | undefined, before : boolean) : { verdict : DropVerdict, text : string } {
+		const target = this.state.windowsbyid.get(windowId);
+		if (!target) return { verdict: "moves", text: "" };
+		const left = this.groupKindLeft(group, !!target.incognito);
+		if (left) return { verdict: "refused", text: dropErrorText("moved", "tab", group.tabIds.length, 0, [left]) };
+		const order = (target.tabs || []).slice().sort((a, b) => a.index - b.index).map((t) => ({ id: t.id!, groupId: t.groupId, pinned: t.pinned }));
+		const next = tabId === undefined ? undefined : this.state.tabsbyid.get(tabId);
+		const gap = next ? next.index + (before ? 0 : 1) : undefined;
+		return { verdict: groupMovePlan(order, group.groupId, gap) === null ? "none" : "moves", text: "" };
+	}
+	// why a group may not go to a private (`privateTarget`) or normal window:
+	// its tabs are of the other kind; null when it may
+	private groupKindLeft(group : GroupDrag, privateTarget : boolean) : Left | null {
+		const source = this.state.windowsbyid.get(group.windowId);
+		if (!source || !!source.incognito === privateTarget) return null;
+		return { reason: privateTarget ? "normal-to-private-window" : "private-to-normal-window", n: group.tabIds.length };
 	}
 	// this dragover is over a target that refuses the drag; `text` is the
 	// notice if it ends there ("" when there is nothing to say)
@@ -2114,11 +2155,72 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			colors: s.sortOrder === "color" ? idMap<string>(this.live.get(S.windowColors)) : undefined
 		});
 	}
+	// The tab group events, as subscribed (the objects are kept to unsubscribe
+	// them; the browser has them only once the permission is granted)
+	private groupEventList : ReturnType<typeof groupEvents> = [];
+	private subscribeGroups() {
+		this.unsubscribeGroups();
+		this.groupEventList = groupEvents();
+		for (const event of this.groupEventList) event.addListener(this.runSlowUpdate);
+	}
+	private unsubscribeGroups() {
+		for (const event of this.groupEventList) event.removeListener(this.runSlowUpdate);
+		this.groupEventList = [];
+	}
+	// A permission was granted or taken back. Chrome shows the tabGroups API
+	// only to a page opened after the grant: when it is still missing, this page
+	// opens again.
+	private readonly onGroupsPermission = async () => {
+		if (this.unmounted) return;
+		let granted = false;
+		try {
+			granted = await browser.permissions.contains(GROUPS_PERMISSION);
+		} catch {
+			// treated as not granted
+		}
+		if (this.unmounted) return;
+		if (granted && !groupsAvailable()) {
+			window.location.reload();
+			return;
+		}
+		this.setState({ groupsOn: await groupsOnNow() });
+		if (this.unmounted) return;
+		this.subscribeGroups();
+		this.runUpdate();
+	};
+	// Collapse or expand a group in the browser: the popup shows the group as
+	// the browser has it, so the tab strip and the popup share one state. The
+	// state changes here at once; the browser's onUpdated event brings the
+	// real one with the next update. Read from the latest state, not from the
+	// render the click came from.
+	async toggleBrowserCollapse(groupId : number) {
+		const group = this.state.tabGroups.get(groupId);
+		if (!group) return;
+		const collapsed = !group.collapsed;
+		this.setState((prev) => {
+			const now = prev.tabGroups.get(groupId);
+			if (!now) return null;
+			const tabGroups = new Map(prev.tabGroups);
+			tabGroups.set(groupId, { ...now, collapsed });
+			return { tabGroups };
+		});
+		try {
+			await updateGroup(groupId, { collapsed });
+		} catch (err) {
+			console.error("could not " + (collapsed ? "collapse" : "expand") + " the group", err);
+			this.board.error(refusedText((collapsed ? "collapse" : "expand") + " the group", err));
+			this.runUpdate();
+		}
+	}
 	update = async () => {
 		// the order (windowAge) and when each window was last active are the
-		// worker's records, followed in `live`: only the windows are asked for
-		const windows = await browser.windows.getAll({ populate: true });
-		const patch = this.windowState(this.sorted(windows, this.state));
+		// worker's records, followed in `live`: only the windows (and the tab
+		// groups, which go with them) are asked for
+		const [windows, { groupsOn, tabGroups }] = await Promise.all([
+			browser.windows.getAll({ populate: true }),
+			groupsOnNow().then(async (on) => ({ groupsOn: on, tabGroups: on ? await loadGroups() : new Map<number, TabGroup>() }))
+		]);
+		const patch = { ...this.windowState(this.sorted(windows, this.state)), tabGroups, groupsOn };
 		for (let id of this.state.selection.keys()) {
 			// saved tabs are never in tabsbyid (sessionSync drops the ones that are gone)
 			if (!isSavedTabKey(id) && !this.state.tabsbyid.has(id)) {
@@ -2299,7 +2401,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 				windowsInfo: info,
 				name: "",
 				incognito: group.incognito,
-				firefox: IS_FIREFOX
+				firefox: IS_FIREFOX,
+				groups: this.state.tabGroups
 			});
 			// nothing Firefox can restore in it
 			if (session.tabs.length === 0) continue;
@@ -2776,10 +2879,15 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		}
 	}
 	// The arrows skip the tabs that do not match (faded or hidden), as always,
-	// but not a selected one: it is on screen (../selectedShown.ts) and the
-	// arrows go on from it.
+	// and the tabs of a group the browser has collapsed, but not a selected one
+	// (it is on screen, ../selectedShown.ts, and the arrows go on from it) nor
+	// one that matches the search.
 	private offArrowPath(id : number) : boolean {
-		return isHiddenTab(id, this.state.hiddenTabs, true, this.state.selection);
+		return isHiddenTab(id, this.state.hiddenTabs, true, this.state.selection) || this.foldedAway(id);
+	}
+	// a tab of a collapsed group, neither selected nor a search match: not on screen
+	private foldedAway(id : number) : boolean {
+		return this.state.tabGroups.size > 0 && foldedAway(this.state.tabsbyid.get(id), this.state.tabGroups, this.state.selection, this.state.searchLen > 0, this.state.hiddenTabs);
 	}
 	// the tabs the arrows visit, window by window in screen order (a window the
 	// search hides as a whole is not on screen)
@@ -2933,8 +3041,12 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// The tabs of `tabs` (one window's, or one saved window's) that are on
 	// screen: with "Hide non-matching tabs" on, not the ones it hides.
 	private tabsOnScreen(tabs : browser.Tabs.Tab[]) : browser.Tabs.Tab[] {
-		if (!this.state.filterTabs || tabs.length === 0) return tabs;
-		const raw = isSavedTabKey(tabs[0].id) ? this.savedSearch(this.visibleSessions()).hidden : this.state.hiddenTabs;
+		if (tabs.length === 0) return tabs;
+		const saved = isSavedTabKey(tabs[0].id);
+		// open tabs of a collapsed group are not on screen either
+		if (!saved && this.state.tabGroups.size > 0) tabs = tabs.filter((tab) => !this.foldedAway(tab.id));
+		if (!this.state.filterTabs) return tabs;
+		const raw = saved ? this.savedSearch(this.visibleSessions()).hidden : this.state.hiddenTabs;
 		return tabs.filter((tab) => !isHiddenTab(tab.id, raw, true, this.state.selection));
 	}
 	selectTo(id : number, tabs : browser.Tabs.Tab[]) {
@@ -3090,6 +3202,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.draggingSession = null;
 		this.draggingSaved = null;
 		this.draggingOpen = null;
+		this.draggingGroup = null;
 		document.dispatchEvent(new Event(DRAG_DONE));
 	}
 	// every dragover starts without a refusing target: the handlers of the
@@ -3112,8 +3225,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// window and index, or the open tab ids. A drag of several tabs gets a
 	// drag image of stacked tiles and their number (../dragImage.ts).
 	drag(e : React.DragEvent<HTMLDivElement>, id : number) : string {
-		// a tab drag: no saved window card is being dragged
+		// a tab drag: no saved window card or group is being dragged
 		this.draggingSession = null;
+		this.draggingGroup = null;
 		this.refusal = null;
 		this.dropped = false;
 		// A tab that is deleted or moved meanwhile (a saved tab another popup
@@ -3155,6 +3269,21 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.stackImage(e, id, ids);
 		return encodeIds(ids);
 	}
+	// A tab group's drag starts (its name label or header line): the whole
+	// group goes, the selection stays as it is. Remembered for the drop
+	// markers; the drag data is the group (../dragPayload.ts GROUP_DRAG).
+	dragGroup(e : React.DragEvent<HTMLDivElement>, group : { groupId : number, windowId : number, tabIds : number[] }, name : string, color : string) : string {
+		this.draggingSession = null;
+		this.draggingSaved = null;
+		this.draggingOpen = null;
+		this.draggingGroup = { kind: "group", ...group };
+		this.refusal = null;
+		this.dropped = false;
+		const source = e.currentTarget;
+		if (source instanceof Element) source.addEventListener("dragend", this.dragDone, { once: true });
+		setGroupImage(e.dataTransfer, name, color, group.tabIds.length);
+		return encodeGroup(group);
+	}
 	// The drag image of a drag that takes several tabs: the tiles on screen
 	// of the dragged one and the next ones, as the popup draws them (favicon,
 	// title), and how many tabs go. In the layouts that show tabs as icons the
@@ -3187,6 +3316,15 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// a saved window card is no tab (open tabs and windows take no drop from it)
 		if (this.draggingSession && !dragged) return;
 		var tab : browser.Tabs.Tab = this.state.tabsbyid.get(id);
+		const group = this.droppedGroup(dragged);
+		if (group) {
+			if (!tab) {
+				this.leftOut("moved", "tab", group.tabIds.length, 0, [{ reason: "target-open-tab-gone", n: group.tabIds.length }]);
+				return;
+			}
+			await this.moveGroupTo(group, tab.windowId, { tabId: id, before });
+			return;
+		}
 		const saved = this.droppedSaved(dragged);
 		if (saved) {
 			if (!tab) {
@@ -3206,6 +3344,12 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	}
 	async dropWindow(windowId : number, dragged? : TabDrag | null) {
 		if (this.draggingSession && !dragged) return;
+		const group = this.droppedGroup(dragged);
+		if (group) {
+			// no tab to go next to: at the end
+			await this.moveGroupTo(group, windowId, { before: false });
+			return;
+		}
 		const saved = this.droppedSaved(dragged);
 		if (saved) {
 			// no tab to go next to: at the end
@@ -3215,6 +3359,89 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		const { tabs, asked } = this.movedTabs(dragged);
 		if (asked === 0) return;
 		await this.moveOpen(tabs, asked, windowId, undefined);
+	}
+	// the tab group a drop moves: the one the drop carries, else the one the
+	// popup remembers; null for any other drop
+	private droppedGroup(dragged? : TabDrag | null) : GroupDrag | null {
+		if (dragged) return dragged.kind === "group" ? dragged : null;
+		return this.draggingGroup;
+	}
+	// Moves the whole group to the open window `windowId`, before or after the
+	// tab `target.tabId` there (no tab: at its end), with tabGroups.move: its
+	// tabs keep the group, its name and colour, so nothing is regrouped
+	// afterwards. Not inside another group (before or after it), not before
+	// the pinned tabs, not between private and normal windows
+	// (../helpers/tabGroups.ts groupMovePlan). Where the group and the target
+	// tab are is read from the browser now, not from the popup's last render.
+	// A drop that changes nothing does nothing.
+	private async moveGroupTo(group : GroupDrag, windowId : number, target : { tabId? : number, before : boolean }) {
+		this.draggingGroup = null;
+		const n = group.tabIds.length;
+		if (!this.state.groupsOn) {
+			this.board.error("Nothing moved: tab groups are off here. Turn on \"Show tab groups\" in the options.");
+			return;
+		}
+		if (!this.state.windowsbyid.has(windowId)) {
+			this.leftOut("moved", "tab", n, 0, [{ reason: "target-open-window-gone", n }]);
+			return;
+		}
+		// where the group is now (another popup or the browser may have moved it)
+		const now = await browser.tabs.query({ groupId: group.groupId } as browser.Tabs.QueryQueryInfoType).catch(() => [] as browser.Tabs.Tab[]);
+		if (now.length === 0) {
+			this.leftOut("moved", "tab", n, 0, [{ reason: "dragged-group-gone", n }]);
+			return;
+		}
+		let there : browser.Tabs.Tab[];
+		try {
+			there = (await browser.tabs.query({ windowId })).sort((a, b) => a.index - b.index);
+		} catch {
+			this.leftOut("moved", "tab", now.length, 0, [{ reason: "target-open-window-gone", n: now.length }]);
+			return;
+		}
+		const into = this.state.windowsbyid.get(windowId);
+		const privateTarget = there.length > 0 ? !!there[0].incognito : !!into?.incognito;
+		if (!!now[0].incognito !== privateTarget) {
+			this.leftOut("moved", "tab", now.length, 0, [{ reason: privateTarget ? "normal-to-private-window" : "private-to-normal-window", n: now.length }]);
+			return;
+		}
+		let gap : number | undefined;
+		if (target.tabId !== undefined) {
+			const at = there.findIndex((t) => t.id === target.tabId);
+			if (at < 0) {
+				this.leftOut("moved", "tab", now.length, 0, [{ reason: "target-open-tab-gone", n: now.length }]);
+				return;
+			}
+			gap = at + (target.before ? 0 : 1);
+		}
+		const order = there.map((t) => ({ id: t.id!, groupId: t.groupId, pinned: t.pinned }));
+		const plan = groupMovePlan(order, group.groupId, gap);
+		if (plan === null) return;
+		try {
+			for (const index of plan) await moveGroup(group.groupId, windowId, index);
+		} catch (err) {
+			console.error("could not move the group", err);
+			this.board.error(refusedText("move the group", err));
+		}
+		this.update();
+	}
+	// The group's menu, "Move to new window": the worker makes a window of
+	// the same kind, moves the group into it with its name and colour, closes
+	// the new window's own blank tab and focuses it. The popup may close as
+	// the focus goes there; the worker finishes it.
+	async groupToNewWindow(groupId : number) {
+		let answer : { windowId? : number, error? : string } | undefined;
+		try {
+			answer = await browser.runtime.sendMessage<ICommand, { windowId? : number, error? : string }>({command: S.move_group_to_new_window, group_id: groupId});
+		} catch (err) {
+			answer = { error: err instanceof Error ? err.message : String(err) };
+		}
+		if (!answer || answer.windowId === undefined) {
+			this.board.error(refusedText("move the group to a new window", answer?.error ? new Error(answer.error) : undefined));
+			this.update();
+			return;
+		}
+		if (!!window.inPopup) window.close();
+		else this.update();
 	}
 	// Moves the open tabs `tabs` (of `asked` dragged) to the open window
 	// `windowId`, at `index` (undefined: its end, through the worker). Private
@@ -3265,6 +3492,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 				for (const t of kinds.go) if (ids.has(t.id)) moved.add(t.id);
 			}
 		}
+		// moved tabs between two tabs of a group join it, the others leave theirs
+		if (moved.size > 0 && this.state.groupsOn) await regroupMoved(windowId, moved);
 		if (moved.size < kinds.go.length) left.push({ reason: "move-refused", n: kinds.go.length - moved.size });
 		// a moved tab the search does not match stays selected, and so on
 		// screen (../searchPicks.ts movedLeaving); it is the user's now

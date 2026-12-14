@@ -9,6 +9,8 @@ import { windowName } from "../popup/windowName.ts";
 import type { NameTab } from "../popup/windowName.ts";
 import { maybePluralize } from "./utils.ts";
 import { firefoxCanOpen } from "./aboutPages.ts";
+import { savedGroups } from "./tabGroups.ts";
+import type { TabGroup, SavedTabGroup } from "./tabGroups.ts";
 
 // a random version 4 uuid, the id of a saved window
 export function newSessionId(random : () => number = Math.random) : string {
@@ -30,6 +32,8 @@ export interface NewSavedWindow<T, W> {
 	sessionStartTime : number;
 	incognito : boolean;
 	id : string;
+	// the tab groups its tabs are in; left out when none
+	tabGroups? : SavedTabGroup[];
 }
 
 export interface SaveInput<T, W> {
@@ -46,13 +50,16 @@ export interface SaveInput<T, W> {
 	incognito : boolean;
 	// Firefox cannot restore its about: pages (./aboutPages.ts): they are left out
 	firefox : boolean;
+	// the open groups by id; the saved window keeps the ones its tabs are in
+	groups? : Map<number, TabGroup>;
 }
 
 // A saved window: the user's name (else the automatic one, else one made from
 // the tabs) is its name, and only a given name is a custom one that restoring
 // carries over to the new window.
-export function buildSavedWindow<T extends NameTab, W>(input : SaveInput<T, W>) : NewSavedWindow<T, W> {
+export function buildSavedWindow<T extends NameTab & { groupId? : number }, W>(input : SaveInput<T, W>) : NewSavedWindow<T, W> {
 	const kept = input.tabs.filter((tab) => !input.firefox || firefoxCanOpen(tab.url));
+	const tabGroups = input.groups ? savedGroups(kept, input.groups) : [];
 	return {
 		tabs: kept,
 		windowsInfo: input.windowsInfo,
@@ -62,7 +69,8 @@ export function buildSavedWindow<T extends NameTab, W>(input : SaveInput<T, W>) 
 		date: input.now,
 		sessionStartTime: input.now,
 		incognito: input.incognito,
-		id: input.id
+		id: input.id,
+		...(tabGroups.length > 0 ? { tabGroups } : {})
 	};
 }
 

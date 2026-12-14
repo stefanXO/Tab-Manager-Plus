@@ -9,6 +9,14 @@ import { planImport, importSummary, importWorked, importNoticeKind } from "../sr
 
 const good = (id : string) => ({ id, windowsInfo: {}, tabs: [{}] });
 
+describe("planImport: tab groups", () => {
+	test("a saved window keeps its tabGroups and the tabs' groupId", () => {
+		const entry = { id: "a", windowsInfo: {}, tabs: [{ index: 0, url: "https://a.com", groupId: 3 }], tabGroups: [{ id: 3, title: "Work", color: "blue", collapsed: false }] };
+		const p = planImport([entry]);
+		assert.deepEqual(p.valid, [entry]);
+	});
+});
+
 describe("planImport", () => {
 	test("not a list is fatal", () => {
 		const p = planImport({ a: 1 });

@@ -15,13 +15,16 @@ import {buildSavedWindow, newSessionId} from '@helpers/sessions';
 import {isSavedWindowDrag} from '../sessionOrder';
 import {isSavedTabDrag} from '../savedDrag';
 import {isOpenTabDrag} from '../savedAdd';
-import {readTabDrag, isTabDrag} from '../dragPayload';
+import {readTabDrag, isTabDrag, isGroupDrag} from '../dragPayload';
 import {DRAG_DONE} from '../dragDone';
 import {tabShow, isHiddenTab, hidesWholeWindow} from '../selectedShown';
 import {tabDropBefore} from '../tabDropSide';
 import {actionHelp} from '../actionHelp';
 import {ACTION_BUTTON} from '../buttonKeys';
-import {cardClickEventActs} from '../cardClick';
+import {cardClickEventActs, TILE_MARGIN} from '../cardClick';
+import {GroupRun, groupRuns, foldedAway, groupNew} from "@helpers/tabGroups";
+import {TabGroupHeader} from "./TabGroupHeader";
+import {groupBand, BandEntry} from "./groupBand";
 
 export class Window extends React.Component<IWindow, IWindowState> {
 	static contextType = ManagerContext;
@@ -146,7 +149,18 @@ export class Window extends React.Component<IWindow, IWindowState> {
 
 		let hideWindow = true;
 		let titleAdded = false;
-		let tabs = this.props.tabs.map((tab) => {
+		// The browser's tab groups: the runs of tabs in one, once per render. A
+		// run whose tabs the search hides all gets no header. runOf: each tab's
+		// run by its place in the window.
+		const groups = this.props.tabGroups;
+		const runs = groups && groups.size > 0
+			? groupRuns(this.props.tabs, groups, (tab) => !isHiddenTab(tab.id, this.props.hiddenTabs, this.props.filterTabs, this.props.selection))
+			: [];
+		// the open tabs of this window that are selected
+		const selectedHere = this.props.tabs.filter((tab) => this.props.selection.has(tab.id));
+		const runOf : (GroupRun | undefined)[] = [];
+		for (const run of runs) for (let i = run.start; i < run.end; i++) runOf[i] = run;
+		let tabs = this.props.tabs.map((tab, index) => {
 			// a selected tab is never hidden: it fades like any non-match
 			const show = tabShow(tab.id, this.props.hiddenTabs, this.props.filterTabs, this.props.selection);
 			const isHidden : boolean = show === "hidden";
@@ -158,6 +172,7 @@ export class Window extends React.Component<IWindow, IWindowState> {
 			if (!this.state.tabrefs.has(tab.id)) {
 				this.state.tabrefs.set(tab.id, tabRef);
 			}
+			const run = runOf[index];
 
 			return (
 				<Tab
@@ -171,6 +186,7 @@ export class Window extends React.Component<IWindow, IWindowState> {
 					keyCursor={this.props.keyCursor === tab.id}
 					hidden={isHidden}
 					faded={isFaded}
+					group={run?.group}
 					searchActive={this.props.searchActive}
 					query={this.props.query}
 					draggable={true}
@@ -220,6 +236,16 @@ export class Window extends React.Component<IWindow, IWindowState> {
 							{...actionHelp("Open a new tab")}
 							onClick={this.addTab}
 						/>
+						{selectedHere.length > 0 && this.props.groupsOn ? (
+							<div
+								className={"icon tabaction group-selected " + (isBlockLayout(this.props.layout) ? "" : "windowaction")}
+								role="button"
+								{...ACTION_BUTTON}
+								aria-label="Group selected"
+								{...actionHelp("Group selected\nPuts the " + maybePluralize(selectedHere.length, "selected tab") + " of this window in a new tab group.")}
+								onClick={this.groupSelected}
+							/>
+						) : false}
 						<div
 							className={"icon tabaction colors " + (isBlockLayout(this.props.layout) ? "" : "windowaction")}
 							role="button"
@@ -285,29 +311,37 @@ export class Window extends React.Component<IWindow, IWindowState> {
 			if (!!titleAdded) {
 				children.push(tabs.shift());
 			}
-			// the tab tiles go in one wrapper, so a layout can treat them as a single
-			// column (strip view: title | tiles, wrapping | actions); elsewhere the
-			// wrapper is display: contents and changes nothing
-			let tiles = [];
-			for (let j = 0; j < tabs.length; j++) {
-				let tab = tabs[j].props.tab;
-				if (!tab) {
-					// not a tile (the newliner and the actions bar): flush the tiles first
-					if (tabs[j].key.startsWith("windowtab_")) continue;
-					if (tiles.length) {
-						children.push(<div key={"tabs_" + this.props.window.id} className="tabs">{tiles}</div>);
-						tiles = [];
-					}
-					children.push(tabs[j]);
-					continue;
-				}
-				let isHidden = !!tab.id && isHiddenTab(tab.id, this.props.hiddenTabs, this.props.filterTabs, this.props.selection);
-				if (isHidden) continue;
-				tiles.push(tabs[j]);
-			}
+			// The tab tiles go in one wrapper, so a layout can treat them as a
+			// single column (strip view: title | tiles, wrapping | actions);
+			// elsewhere the wrapper is display: contents and changes nothing.
+			// A tab group's tiles sit on its band with its name first
+			// (./groupBand.tsx). A tab the search hides is left out, so is a
+			// tab of a group the browser has collapsed (not a selected one,
+			// nor one that matches the search).
+			const n = this.props.tabs.length;
+			const entries : BandEntry[] = this.props.tabs.map((tab, index) => {
+				const run = runOf[index];
+				const away = isHiddenTab(tab.id, this.props.hiddenTabs, this.props.filterTabs, this.props.selection) ||
+					(!!run && foldedAway(tab, groups!, this.props.selection, !!this.props.searchActive, this.props.hiddenTabs));
+				return { el: away ? null : tabs[index], run, visible: true };
+			});
+			const tiles = groupBand(entries, this.props.layout === LAYOUT.list, this.props.window.id + "_", (run, key) => (
+				<TabGroupHeader
+					key={"grouplabel_" + key}
+					group={run.group}
+					count={run.end - run.start}
+					list={this.props.layout === LAYOUT.list}
+					interactive={true}
+					tabIds={this.props.tabs.slice(run.start, run.end).map((t) => t.id)}
+					addable={selectedHere.filter((t) => t.groupId !== run.group.id).map((t) => t.id)}
+					incognito={!!this.props.window.incognito}
+				/>
+			));
 			if (tiles.length) {
 				children.push(<div key={"tabs_" + this.props.window.id} className="tabs">{tiles}</div>);
 			}
+			// what comes after the tiles: the age, the newliner, the actions
+			children.push(...tabs.slice(n));
 			// one definition of "current", decided in TabManager.update()
 			const focused = this.props.lastOpenWindow === this.props.window.id;
 			return (
@@ -366,12 +400,24 @@ export class Window extends React.Component<IWindow, IWindowState> {
 		if (isSavedWindowDrag(e.dataTransfer?.types)) return;
 		// not a drag of ours (a link, an image, text): no drop here either
 		if (!isTabDrag(e.dataTransfer?.types)) return;
+		// over a group's label or header line, which takes a group drag itself
+		// (TabGroupHeader.dragOver): no outline of the card, no other answer
+		if ((e.nativeEvent as DragEvent & { groupTarget? : boolean }).groupTarget) {
+			e.stopPropagation();
+			this.dropTargetOff();
+			return;
+		}
 		// Tabs dragged here that would be refused (private and normal never mix,
 		// the dragged saved tabs are gone) or change nothing (one tab on its own
 		// place): the browser's not-allowed cursor, no marker (Tab.dragOver) and
 		// no outline. A drag that ends here shows the reason (TabManager.dragDone).
-		if (isSavedTabDrag(e.dataTransfer?.types) || isOpenTabDrag(e.dataTransfer?.types)) {
-			const place = this.dropPlace(e);
+		// A tab group (dragged by its name) goes next to the tab under the
+		// pointer or nearest to it, as tabs do, while the pointer is on the tiles
+		// or the gaps between them; on the card's free space (the title, after
+		// the last tile, the footer) to the window's end.
+		const group = isGroupDrag(e.dataTransfer?.types);
+		if (isSavedTabDrag(e.dataTransfer?.types) || isOpenTabDrag(e.dataTransfer?.types) || group) {
+			const place = group && !this.nearTiles(e.nativeEvent.clientX, e.nativeEvent.clientY) ? { tabId: undefined, before: false } : this.dropPlace(e);
 			if (!this.context.openDropOver(this.props.window.id, place.tabId, place.before)) {
 				this.stopProp(e);
 				e.dataTransfer.dropEffect = "none";
@@ -384,7 +430,7 @@ export class Window extends React.Component<IWindow, IWindowState> {
 		// of left to the browser's guess: saved tabs open here as copies, the
 		// saved window keeps them; open tabs move here
 		if (isSavedTabDrag(e.dataTransfer?.types)) e.dataTransfer.dropEffect = "copy";
-		else if (isOpenTabDrag(e.dataTransfer?.types)) e.dataTransfer.dropEffect = "move";
+		else if (isOpenTabDrag(e.dataTransfer?.types) || group) e.dataTransfer.dropEffect = "move";
 		// the whole card shows where the tabs would land (css/components/drag.css)
 		if (!this.state.dropTarget) this.setState({ dropTarget: true });
 	}
@@ -414,6 +460,17 @@ export class Window extends React.Component<IWindow, IWindowState> {
 		if (!closest) return { before: false };
 		const rect = closest.ref.getBoundingClientRect();
 		return { tabId: closest.id, before: this.props.layout === LAYOUT.list ? e.nativeEvent.clientY < rect.top : e.nativeEvent.clientX < rect.left };
+	}
+	// Whether the point is on the tiles or in the gaps between them: within
+	// TILE_MARGIN of a tab on screen (../cardClick.ts uses the same reach)
+	nearTiles(x : number, y : number) : boolean {
+		for (const tab of this.props.tabs) {
+			const el = this.state.tabrefs.get(tab.id)?.current?.tabRef?.current;
+			if (!el || el.offsetParent === null) continue;
+			const r = el.getBoundingClientRect();
+			if (x >= r.left - TILE_MARGIN && x <= r.right + TILE_MARGIN && y >= r.top - TILE_MARGIN && y <= r.bottom + TILE_MARGIN) return true;
+		}
+		return false;
 	}
 	// the open tab on screen whose corner is closest to the point
 	closestTab(x : number, y : number) : { id : number, ref : HTMLElement } | null {
@@ -446,6 +503,12 @@ export class Window extends React.Component<IWindow, IWindowState> {
 		if (!isTabDrag(e.dataTransfer?.types)) return;
 		this.stopProp(e);
 		const dragged = readTabDrag(e.dataTransfer);
+		// a tab group dropped on the card's free space, away from the tiles: to
+		// the window's end (on the tiles' gaps: next to the nearest tab, below)
+		if (isGroupDrag(e.dataTransfer?.types) && !this.nearTiles(e.nativeEvent.clientX, e.nativeEvent.clientY)) {
+			this.context.dropWindow(this.props.window.id, dragged);
+			return;
+		}
 
 		const closest = this.closestTab(e.nativeEvent.clientX, e.nativeEvent.clientY);
 		if (closest) {
@@ -506,7 +569,8 @@ export class Window extends React.Component<IWindow, IWindowState> {
 			autoName: this.state.auto_name,
 			color: this.state.color,
 			incognito: this.props.window.incognito,
-			firefox: IS_FIREFOX
+			firefox: IS_FIREFOX,
+			groups: this.props.tabGroups
 		});
 		// listed first among the saved windows, written by the manager after
 		// any other change to them (../sessionStore.ts)
@@ -522,6 +586,17 @@ export class Window extends React.Component<IWindow, IWindowState> {
 		setTimeout(() => {
 			this.context.scrollTo("session", session.id);
 		}, 150);
+	}
+	groupSelected = async (e) => {
+		this.stopProp(e);
+		const ids = this.props.tabs.filter((tab) => this.props.selection.has(tab.id)).map((tab) => tab.id);
+		if (ids.length === 0) return;
+		try {
+			await groupNew(ids, this.props.window.id);
+		} catch (err) {
+			console.error("could not group the selected tabs", err);
+			this.context.showError(refusedText("group the selected tabs", err));
+		}
 	}
 	minimize = async (e) => {
 		this.stopProp(e);
