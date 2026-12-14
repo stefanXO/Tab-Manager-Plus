@@ -106,7 +106,7 @@ html.action-popup::-webkit-scrollbar {
 	padding-left: var(--bar-inset);
 	padding-right: calc(var(--top-buttons) * (var(--bar-button) + var(--bar-gap)) + var(--bar-edge));
 	margin: 0;
-	font-size: 0.9rem;
+	font-size: calc(0.9rem * var(--tmp-font-size));
 	padding-top: 0.25rem;
 	padding-bottom: 0.125rem;
 	background: var(--header-field-bg);
@@ -120,7 +120,7 @@ html.action-popup::-webkit-scrollbar {
 	border: 0;
 	border-radius: 0;
 	margin: 0;
-	font-size: 0.6rem;
+	font-size: calc(0.6rem * var(--tmp-font-size));
 	padding-top: 0;
 	padding-bottom: 0;
 	color: var(--text-muted);

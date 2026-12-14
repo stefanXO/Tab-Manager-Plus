@@ -30,6 +30,7 @@ import {sizePopup, popupScreen, hidesTopBar} from "@helpers/popup_size";
 import {restoreDisplays} from "../restoreDisplays";
 import {scheduleWorkerCheck, requiredWorkerVersion, staleWorkerText} from "../workerCheck";
 import {applyTheme, nextTheme} from "@helpers/theme";
+import {applyTextStyle} from "@helpers/textStyle";
 import {optionWrites, followedSettings} from "../optionWrites";
 import {isOwnPage, isOwnWindow, lastActiveBrowserWindow, shownWindows} from "@helpers/ownWindow";
 import {actionHelp, trashKeys, newWindowKeys, newWindowLabel, newWindowHelp, themeHelp, themeLabel, POPOUT_LABEL, POPOUT_HELP} from "../actionHelp";
@@ -161,7 +162,29 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private readonly flushPending = () => this.pending.flush(true);
 	private readonly flushPendingHidden = () => { if (flushOnHide(document.visibilityState, window.inPopup)) this.pending.flush(true); };
 
-	private readonly runUpdate = () => this.setState({ dirty: true });
+	// A tab or window event, or a card asking for it: the windows are read
+	// again and the list renders once, when they are in. Not through `dirty`:
+	// setting it rendered the whole list first, still with the old tabs, and
+	// then again with the new ones. An event that comes while a read is under
+	// way asks for one more read after it (its change may have missed the one
+	// under way); any number of them share that one.
+	private refreshing = false;
+	private refreshAgain = false;
+	private readonly runUpdate = () => {
+		if (this.unmounted) return;
+		if (this.refreshing) {
+			this.refreshAgain = true;
+			return;
+		}
+		this.refreshing = true;
+		this.update().catch((e) => console.error(e)).finally(() => {
+			this.refreshing = false;
+			if (this.refreshAgain) {
+				this.refreshAgain = false;
+				this.runUpdate();
+			}
+		});
+	};
 	// the open tabs the search (or a highlight) selected, as opposed to the
 	// ones selected by hand, which a new search leaves selected (../searchPicks.ts)
 	private readonly searchPicks = new SearchPicks();
@@ -190,7 +213,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// saved tabs that a move (../savedMove.ts) just numbered anew, from the
 	// change until the write shows it (showSessions carries the selection over)
 	private renumbered : SavedTabMove[] | null = null;
-	private readonly runSlowUpdate = debounce(this.runUpdate, 250);
+	// Updates of a tab come in runs (a page load: four): they wait 250 ms for
+	// more. A tab that never stops (a title that ticks) holds the list back
+	// no longer than a second.
+	private readonly runSlowUpdate = debounce(this.runUpdate, 250, false, 1000);
 	private readonly onRuntimeMessage = (message : unknown) => {
 		const request = message as ICommand;
 
@@ -286,6 +312,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			tabHeight: tabHeight,
 			compact: compact,
 			theme: theme,
+			textSize: s.textSize,
+			textWeight: s.textWeight,
 			tabactions: tabactions,
 			tabCard: s.tabCard,
 			windowCard: s.windowCard,
@@ -377,7 +405,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			showError: (text) => { this.board.error(text); },
 			showInfo: (text, ms) => { this.board.info(text, ms); },
 			closeNotices: () => this.closeNotices(),
-			reload: () => this.setState({ dirty: true }),
+			reload: () => this.runUpdate(),
 			rerender: () => this.forceUpdate()
 		};
 	}
@@ -474,7 +502,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		return {
 			layout: st.layout, tabLimit: st.tabLimit, tabWidth: st.tabWidth, tabHeight: st.tabHeight,
 			animations: st.animations, windowTitles: st.windowTitles, tabactions: st.tabactions, badge: st.badge, badgeCount: st.badgeCount,
-			openInOwnTab: st.openInOwnTab, compact: st.compact, theme: st.theme, sessionsFeature: st.sessionsFeature,
+			openInOwnTab: st.openInOwnTab, compact: st.compact, theme: st.theme, textSize: st.textSize, textWeight: st.textWeight, sessionsFeature: st.sessionsFeature,
 			hideWindows: st.hideWindows, supportLinks: st.supportLinks, "filter-tabs": st.filterTabs,
 			tabCard: st.tabCard, windowCard: st.windowCard, hideOwnWindow: st.hideOwnWindow, openInOwnWindow: st.openInOwnWindow,
 			sortOrder: st.sortOrder, sortReverse: st.sortReverse, separateMinimized: st.separateMinimized
@@ -488,6 +516,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		const relist = s.hideOwnWindow !== this.state.hideOwnWindow || s.sortOrder !== this.state.sortOrder
 			|| s.sortReverse !== this.state.sortReverse || s.separateMinimized !== this.state.separateMinimized;
 		applyTheme(s.theme);
+		applyTextStyle(s.textSize, s.textWeight);
 		if (window.inPopup) sizePopup(s.tabWidth, s.tabHeight);
 		writeBootCache(s);
 		this.setState({
@@ -500,6 +529,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			tabHeight: s.tabHeight,
 			compact: s.compact,
 			theme: s.theme,
+			textSize: s.textSize,
+			textWeight: s.textWeight,
 			tabactions: s.tabactions,
 			tabCard: s.tabCard,
 			windowCard: s.windowCard,
@@ -522,8 +553,11 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			// the list is built without Tab Manager Plus's own window, or with it
 			// (windowState), and in the window order (sorted)
 			if (key === "hideOwnWindow" || key === "sortOrder" || key === "sortReverse" || key === "separateMinimized") this.update();
+			// the text settings are attributes on <html> (helpers/textStyle.ts): also
+			// when a refused save puts the stored value back
+			if (key === "textSize" || key === "textWeight") applyTextStyle(this.state.textSize, this.state.textWeight);
 			// keep the synchronous boot cache current for the next open
-			writeBootCache({ tabWidth: this.state.tabWidth, tabHeight: this.state.tabHeight, theme: this.state.theme, layout: this.state.layout, compact: this.state.compact });
+			writeBootCache({ tabWidth: this.state.tabWidth, tabHeight: this.state.tabHeight, theme: this.state.theme, layout: this.state.layout, compact: this.state.compact, textSize: this.state.textSize, textWeight: this.state.textWeight });
 		});
 	}
 	hoverOver = (e : React.MouseEvent<HTMLDivElement>) => perfSpan("hoverOver", () => {
@@ -857,6 +891,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						onBack={window.optionPage ? undefined : this.toggleOptions}
 						compact={this.state.compact}
 						theme={this.state.theme}
+						textSize={this.state.textSize}
+						textWeight={this.state.textWeight}
 						animations={this.state.animations}
 						windowTitles={this.state.windowTitles}
 						tabLimit={this.state.tabLimit}
@@ -2809,7 +2845,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// no dirty: the windows did not change, only how they are drawn. A
 		// refused save puts the stored layout back and says so (../optionWrites.ts)
 		const show = (v : unknown) => this.setState({ layout: v as Layout },
-			() => writeBootCache({ tabWidth: this.state.tabWidth, tabHeight: this.state.tabHeight, theme: this.state.theme, layout: this.state.layout, compact: this.state.compact }));
+			() => writeBootCache({ tabWidth: this.state.tabWidth, tabHeight: this.state.tabHeight, theme: this.state.theme, layout: this.state.layout, compact: this.state.compact, textSize: this.state.textSize, textWeight: this.state.textWeight }));
 		try {
 			if (!await optionWrites.write("layout", newLayout, this.state.layout, show, (v) => saveSetting("layout", v as Layout))) return;
 		} catch (err) {

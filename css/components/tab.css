@@ -17,7 +17,7 @@
 	background-position: center;
 	background-color: var(--tile-bg);
 	float: left;
-	font-size: 0.8rem;
+	font-size: calc(0.8rem * var(--tmp-font-size));
 	line-height: 1.5rem;
 	user-select: none;
 	cursor: pointer;
@@ -323,7 +323,7 @@
 	float: left;
 	background-position: 3px center;
 	margin-left: 0px;
-	font-size: 10pt;
+	font-size: calc(10pt * var(--tmp-font-size));
 	padding-left: 22px;
 	white-space: nowrap;
 	-webkit-user-select: none;

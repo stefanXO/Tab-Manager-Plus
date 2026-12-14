@@ -333,4 +333,19 @@
 	--group-on: #fff;
 	/* a tile's edge on a band; the dark theme makes it stronger */
 	--group-tile-edge: var(--tile-border);
+	/* text (the options' Text size and Text weight, src/helpers/textStyle.ts).
+	   --tmp-font-size is a factor, not a length: every text size in the popup
+	   is written calc(<its size> * var(--tmp-font-size)), so at 1 nothing
+	   moves. Sizes of boxes and tiles stay in rem and px and do not follow it.
+	   --tmp-font-weight is the weight of plain text; text that is bold on
+	   purpose (700: search hits, selected tabs, labels) stays heavier than it. */
+	--tmp-font-size: 1;
+	--tmp-font-weight: 400;
 }
+
+/* the two settings, as attributes on <html> like the theme (data-theme) */
+html[data-text-size="x-small"] { --tmp-font-size: 0.8; }
+html[data-text-size="small"] { --tmp-font-size: 0.9; }
+html[data-text-size="large"] { --tmp-font-size: 1.15; }
+html[data-text-size="x-large"] { --tmp-font-size: 1.3; }
+html[data-text-weight="bold"] { --tmp-font-weight: 600; }

@@ -238,6 +238,10 @@ const clock = (level : number) : IconPart[] => [
 	...METER.map((x, i) => i < level ? fill(rr(x, 13, 4, 3, 1), "coral") : fill(rr(x, 13, 4, 3, 1), "grey", 0.45)),
 ];
 
+// the letters of "text-size" and "text-weight", drawn as strokes: legs and crossbar of an A, stem and two bowls of a B
+const TEXT_A_SMALL = "M1.4 13.4L3.7 7.6L6 13.4M2.4 11.4H5";
+const TEXT_A_LARGE = "M7.2 13.4L10.9 2.6L14.6 13.4M8.6 9.8H13.2";
+const TEXT_B = "M4.6 2.6V13.4M4.6 2.6H8.4A2.55 2.55 0 0 1 8.4 7.7H4.6M4.6 7.7H9.2A2.85 2.85 0 0 1 9.2 13.4H4.6";
 // the sun of "theme-light": the warm-gold half of "theme" made whole, eight rays
 const SUN_RAYS = Array.from({ length: 8 }, (_, i) => open(turn([[8, 2.9], [8, 1.2]], i * 45))).join("");
 // the crescent moon of "theme-dark": disc (cx, cy, r) less a disc (kx, ky, kr) cut from its upper right
@@ -452,6 +456,15 @@ export const family : IconFamily = {
 		"theme-dark": { parts: [
 			fill(MOON, "slate"), line(MOON_LIT, "sky-soft", 1.3), fill(circ(6.6, 8.2, 0.8), "white", 0.7),
 			ink(MOON),
+		] },
+		"text-size": { parts: [
+			// a small and a large letter A on one baseline: an ink outline with a soft blue core, like "sort"
+			line(TEXT_A_SMALL, "ink", 2), line(TEXT_A_SMALL, "sky-soft", 0.8),
+			line(TEXT_A_LARGE, "ink", 2.4), line(TEXT_A_LARGE, "blue-soft", 1.2),
+		] },
+		"text-weight": { parts: [
+			// a heavy letter B: the same outline, a coral core
+			line(TEXT_B, "ink", 2.4), line(TEXT_B, "coral", 1.2),
 		] },
 		"compact": { parts: [
 			// rows pressed together: pixel-aligned fills, like view-blocks, and two coral chevrons pushing in

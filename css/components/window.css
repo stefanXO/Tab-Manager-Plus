@@ -42,7 +42,7 @@
 }
 
 .no-windowTitles .windowTitle { display: none; }
-.windowTitle { font-size: 12px; font-family: sans-serif; }
+.windowTitle { font-size: calc(12px * var(--tmp-font-size)); font-family: sans-serif; }
 
 .window.incognito {
 	background-color: var(--surface-incognito);
@@ -58,7 +58,7 @@
 	width: 14.7rem;
 	margin: 0.5rem 0.25rem 0 0.5rem;
 	padding: 1rem;
-	font-size: 1rem;
+	font-size: calc(1rem * var(--tmp-font-size));
 }
 .placeholder {
 	border-width: 0px;
@@ -84,7 +84,7 @@
 	position: absolute;
 	left: 0.75rem;
 	bottom: 0.7rem;
-	font-size: 11px;
+	font-size: calc(11px * var(--tmp-font-size));
 	line-height: 1;
 	color: var(--text-faint);
 	white-space: nowrap;

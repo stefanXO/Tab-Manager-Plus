@@ -13,7 +13,7 @@ export const ACTION_ICONS = [
 ] as const;
 
 export const OPTION_ICONS = [
-	"tab-limit", "popup-width", "popup-height", "theme", "compact", "animations",
+	"tab-limit", "popup-width", "popup-height", "theme", "text-size", "text-weight", "compact", "animations",
 	"window-titles", "tab-card", "window-card", "support-links", "sessions", "export-sessions", "import-sessions",
 	"export-settings", "import-settings",
 	"badge", "own-tab", "hide-own-window", "minimize-inactive", "monitors", "action-buttons",

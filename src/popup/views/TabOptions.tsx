@@ -20,6 +20,7 @@ import {sizePopup, popupScreen} from "@helpers/popup_size";
 import {restoreDisplays} from "../restoreDisplays";
 import {getShortcuts} from "@helpers/shortcuts";
 import {applyTheme, Theme} from "@helpers/theme";
+import type {TextSize, TextWeight} from "@helpers/textStyle";
 import type {IconName} from "@icons/types";
 import {openMode, openModeSettings} from "@helpers/popout";
 import type {OpenMode} from "@helpers/popout";
@@ -40,6 +41,8 @@ const HELP = {
 	tabWidth: "Change the width of this window. 800 by default.",
 	tabHeight: "Change the height of this window. 600 by default.",
 	theme: "Light or dark colors, or follow your system's setting. Default : system",
+	textSize: "How large the text in Tab Manager Plus is: tab titles, window names, search and these options. Icons and tiles keep their size. Default : Normal",
+	textWeight: "Shows the text in bold letters, which are easier to read on some screens. Default : Normal",
 	compact: "Compact mode is a more compressed layout. Default : off",
 	animations: "Enables/disables animations. Default : on",
 	windowTitles: "Enables/disables window titles. Default : on",
@@ -79,7 +82,7 @@ type HelpKey = keyof typeof HELP;
 // The settings the options screen changes through store(); the on/off ones
 // through toggle().
 type SwitchSetting = "animations" | "windowTitles" | "supportLinks" | "compact" | "tabactions" | "badge" | "openInOwnTab" | "sessionsFeature" | "hideWindows" | "tabCard" | "windowCard" | "hideOwnWindow" | "openInOwnWindow" | "sortReverse" | "separateMinimized";
-type OptionSetting = SwitchSetting | "theme" | "sortOrder" | "badgeCount" | "tabLimit" | "tabWidth" | "tabHeight";
+type OptionSetting = SwitchSetting | "theme" | "textSize" | "textWeight" | "sortOrder" | "badgeCount" | "tabLimit" | "tabWidth" | "tabHeight";
 
 // each choice's icon: the system theme, a sun, a moon (the last two are
 // optional in an icon family: without them the choice is just its label)
@@ -98,6 +101,18 @@ const THEME_CHOICES : readonly { value : Theme, label : string, icon : IconName 
 	{ value: "system", label: "System", icon: "theme" },
 	{ value: "light", label: "Light", icon: "theme-light" },
 	{ value: "dark", label: "Dark", icon: "theme-dark" }
+];
+
+const TEXT_SIZE_CHOICES : readonly { value : TextSize, label : string }[] = [
+	{ value: "x-small", label: "Very small" },
+	{ value: "small", label: "Small" },
+	{ value: "normal", label: "Normal" },
+	{ value: "large", label: "Large" },
+	{ value: "x-large", label: "Very large" }
+];
+const TEXT_WEIGHT_CHOICES : readonly { value : TextWeight, label : string }[] = [
+	{ value: "normal", label: "Normal" },
+	{ value: "bold", label: "Bold" }
 ];
 
 export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
@@ -287,6 +302,28 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 						onChange={this.changeTheme}
 						description="Light or dark colors. System follows the dark mode of your operating system (or browser), and switches along with it. "
 						notes={["By default: system"]}
+					/>
+					<SelectOption
+						id="text_size"
+						help={this.help("textSize")}
+						icon="text-size"
+						label="Text size"
+						value={p.textSize}
+						choices={TEXT_SIZE_CHOICES}
+						onChange={this.changeTextSize}
+						description="Makes the text smaller or larger: tab titles, window names, the search box and these options. Icons and tiles keep their size. "
+						notes={["By default: normal"]}
+					/>
+					<ChoiceOption
+						id="text_weight"
+						help={this.help("textWeight")}
+						icon="text-weight"
+						label="Text weight"
+						value={p.textWeight}
+						choices={TEXT_WEIGHT_CHOICES}
+						onChange={this.changeTextWeight}
+						description="Bold shows all text in heavier letters, which can be easier to read. "
+						notes={["By default: normal"]}
 					/>
 					<SwitchOption
 						id="compact_mode"
@@ -756,6 +793,14 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 		applyTheme(theme);
 		await this.store("theme", theme);
 		this.showHelp("theme");
+	}
+	changeTextSize = async (size : TextSize) => {
+		await this.store("textSize", size);
+		this.showHelp("textSize");
+	}
+	changeTextWeight = async (weight : TextWeight) => {
+		await this.store("textWeight", weight);
+		this.showHelp("textWeight");
 	}
 	toggleBadge = async () => {
 		await this.toggle("badge", "badge");

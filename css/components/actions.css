@@ -93,7 +93,7 @@
 	background-color: var(--tile-bg);
 	color: var(--text);
 	font: inherit;
-	font-size: 0.8rem;
+	font-size: calc(0.8rem * var(--tmp-font-size));
 	cursor: pointer;
 	user-select: none;
 }

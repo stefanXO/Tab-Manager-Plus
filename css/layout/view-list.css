@@ -41,7 +41,7 @@
 	margin: 0 0 0.3rem;
 	padding: 0.15rem 0.4rem 0.35rem;
 	text-align: left;
-	font-size: 12.5px;
+	font-size: calc(12.5px * var(--tmp-font-size));
 	line-height: 1.4;
 	white-space: nowrap;
 	overflow: hidden;
@@ -82,7 +82,7 @@
 	max-width: none;
 	padding: 0;
 	line-height: 1.75rem;
-	font-size: 13px;
+	font-size: calc(13px * var(--tmp-font-size));
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -104,7 +104,7 @@
 	height: auto;
 	margin: 0;
 	padding: 1px 5px 1px 2px;
-	font-size: 9px;
+	font-size: calc(9px * var(--tmp-font-size));
 	line-height: 1.2;
 	border: 1px solid var(--chip-border);
 	border-radius: 4px;

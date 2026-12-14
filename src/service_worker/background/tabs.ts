@@ -20,7 +20,7 @@ import {holdWindow, releaseWindow, isHeld} from "@background/limitHold";
 // turn so that the events that woke the worker are not missed
 export function setupTabListeners() {
 	browser.tabs.onCreated.removeListener(tabAdded);
-	browser.tabs.onUpdated.removeListener(tabCountChanged);
+	browser.tabs.onUpdated.removeListener(tabPageChanged);
 	browser.tabs.onRemoved.removeListener(tabCountChanged);
 	browser.tabs.onReplaced.removeListener(tabCountChanged);
 	browser.tabs.onDetached.removeListener(tabCountChanged);
@@ -38,7 +38,7 @@ export function setupTabListeners() {
 	browser.tabs.onMoved.removeListener(checkTabMoved);
 
 	browser.tabs.onCreated.addListener(tabAdded);
-	browser.tabs.onUpdated.addListener(tabCountChanged);
+	browser.tabs.onUpdated.addListener(tabPageChanged);
 	browser.tabs.onRemoved.addListener(tabCountChanged);
 	browser.tabs.onReplaced.addListener(tabCountChanged);
 	browser.tabs.onDetached.addListener(tabCountChanged);
@@ -169,6 +169,11 @@ export async function updateTabCount() {
 }
 
 function tabCountChanged() {
+	updateTabCountDebounce();
+}
+
+function tabPageChanged(tabId : number, change : browser.Tabs.OnUpdatedChangeInfoType) {
+	if (!IS_FIREFOX && (change.status !== undefined || change.url !== undefined || change.discarded !== undefined)) windowBadgesSet.delete(tabId);
 	updateTabCountDebounce();
 }
 
