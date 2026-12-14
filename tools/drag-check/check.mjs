@@ -352,7 +352,10 @@ try {
 					if (!(n instanceof HTMLElement) || !n.classList.contains('drag-stack')) continue
 					const tiles = [...n.querySelectorAll('.drag-tile')].reverse()
 					const kind = ['titled', 'icons', 'icons-big'].find((k) => n.classList.contains(k)) || '?'
-					const size = (el) => { const c = getComputedStyle(el); return c.width + 'x' + c.height }
+					const size = (el) => { const c = getComputedStyle(el); return [parseFloat(c.width), parseFloat(c.height)] }
+					// a block tile is as wide as its cell, a fraction of a px: the stack's
+					// copy, laid out elsewhere, may round 1/64 px away from it
+					const same = (a, b) => Math.abs(a[0] - b[0]) < 0.1 && Math.abs(a[1] - b[1]) < 0.1
 					// the real tab tile and its favicon, as the layout draws them
 					const real = document.querySelector('.window:not(.session) .tab')
 					const realIcon = getComputedStyle(real, '::after').backgroundSize
@@ -365,7 +368,7 @@ try {
 					probe.remove()
 					const sized = kind === 'titled' || tiles.every((t) => {
 						const fav = getComputedStyle(t.querySelector('.drag-fav'))
-						return size(t) === size(real) && fav.width + ' ' + fav.height === realIcon
+						return same(size(t), size(real)) && fav.width + ' ' + fav.height === realIcon
 					})
 					window.__stacks.push({
 						kind,

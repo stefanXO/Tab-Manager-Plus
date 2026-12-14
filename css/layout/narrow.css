@@ -48,7 +48,7 @@
 	padding: var(--sb-pt) var(--sb-pr) var(--sb-pb) var(--bar-inset);
 }
 :where(.upto-450) .window.searchbox input.searchBoxInput {
-	font-size: 0.7rem;
+	font-size: calc(0.7rem * var(--tmp-font-size));
 	padding-left: 0.6rem;
 }
 /* the actions in a row, packed against the right edge like the wide bar;

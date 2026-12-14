@@ -98,7 +98,7 @@
 	box-shadow: var(--shadow-popover);
 	background: var(--surface);
 	color: var(--popover-text);
-	font-size: 12px;
+	font-size: calc(12px * var(--tmp-font-size));
 	line-height: 1.5;
 	z-index: 100000;
 	opacity: 0;
@@ -136,7 +136,7 @@
 }
 .search-help code {
 	padding: 1px 5px;
-	font-size: 11px;
+	font-size: calc(11px * var(--tmp-font-size));
 	font-family: monospace;
 	border: 1px solid var(--popover-border);
 	border-radius: 4px;

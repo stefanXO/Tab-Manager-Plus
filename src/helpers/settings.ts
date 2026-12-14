@@ -3,11 +3,14 @@
 import * as browser from 'webextension-polyfill';
 import {readShowMonitors, resolveShowMonitors, ShowMonitors} from "./monitors";
 import {readTheme, Theme} from "./theme";
+import {readTextSize, readTextWeight, TextSize, TextWeight} from "./textStyle";
 import {readWindowOrder, WindowOrder} from "./windowOrder";
 import {mayHoldOldSessionsDefault, upgradeSessionsFeature} from "./sessionsUpgrade";
 import {storedNumber, repairedNumbers} from "../popup/numberField";
 import {POPUP_MIN_HEIGHT, POPUP_MAX_HEIGHT} from "./popup_size";
 import type {BadgeCount} from "./badgeText";
+import {readListColumns, readColumnWidth, MIN_COLUMN} from "./listColumns";
+import type {ListColumns} from "./listColumns";
 
 // The four layouts, by their storage value. The user-facing names live in
 // TabManager.readablelayout().
@@ -42,6 +45,9 @@ export interface Settings {
 	compact : boolean;
 	// "system" | "light" | "dark", see ./theme.ts
 	theme : Theme;
+	// how large the popup's text is and whether plain text is bold (#99), see ./textStyle.ts
+	textSize : TextSize;
+	textWeight : TextWeight;
 	sessionsFeature : boolean;
 	hideWindows : boolean;
 	// the header's Donate and Rate buttons
@@ -63,6 +69,13 @@ export interface Settings {
 	sortOrder : WindowOrder;
 	sortReverse : boolean;
 	separateMinimized : boolean;
+	// the List view's columns (./listColumns.ts): as many as fit or always
+	// one, and the narrowest a column may be in px (0: the stylesheet's own)
+	listColumns : ListColumns;
+	listColumnWidth : number;
+	// the same width for the two block layouts (0: the stylesheet's own)
+	blocksColumnWidth : number;
+	bigBlocksColumnWidth : number;
 }
 
 // A self-built extension may change these in defaults.local.json: build.mjs lays them over
@@ -82,6 +95,8 @@ export const SETTING_DEFAULTS : Settings = {
 	openInOwnTab: false,
 	compact: false,
 	theme: "system",
+	textSize: "normal",
+	textWeight: "normal",
 	sessionsFeature: true,
 	hideWindows: false,
 	supportLinks: true,
@@ -93,7 +108,11 @@ export const SETTING_DEFAULTS : Settings = {
 	openInOwnWindow: false,
 	sortOrder: "age",
 	sortReverse: false,
-	separateMinimized: true
+	separateMinimized: true,
+	listColumns: "auto",
+	listColumnWidth: 0,
+	blocksColumnWidth: 0,
+	bigBlocksColumnWidth: 0
 };
 
 // 6.x kept the theme as a boolean `dark`; it is only read, for the move to
@@ -138,7 +157,13 @@ export async function settingsFromStored(version : string, all : Record<string, 
 	await browser.storage.local.set(missing);
 	const settings = { ...SETTING_DEFAULTS, ...stored, ...missing } as Settings;
 	settings.theme = readTheme(settings.theme);
+	settings.textSize = readTextSize(settings.textSize);
+	settings.textWeight = readTextWeight(settings.textWeight);
 	settings.sortOrder = readWindowOrder(settings.sortOrder);
+	settings.listColumns = readListColumns(settings.listColumns);
+	settings.listColumnWidth = readColumnWidth(settings.listColumnWidth, MIN_COLUMN.vertical);
+	settings.blocksColumnWidth = readColumnWidth(settings.blocksColumnWidth, MIN_COLUMN.blocks);
+	settings.bigBlocksColumnWidth = readColumnWidth(settings.bigBlocksColumnWidth, MIN_COLUMN["blocks-big"]);
 	// a number field emptied in 6.x stored NaN, which comes back as null; 5.x
 	// stored them as text ("650")
 	for (const key of numbers) settings[key] = storedNumber(settings[key], SETTING_DEFAULTS[key]);
@@ -186,6 +211,9 @@ export interface BootCache {
 	dark? : boolean;
 	layout : Layout;
 	compact : boolean;
+	// boot caches written before 7.2.0 have neither: normal
+	textSize? : TextSize;
+	textWeight? : TextWeight;
 }
 const BOOT_CACHE = "tmpBootCache";
 
@@ -197,9 +225,9 @@ export function readBootCache() : Partial<BootCache> {
 	}
 }
 
-export function writeBootCache(s : Pick<Settings, "tabWidth" | "tabHeight" | "theme" | "layout" | "compact">) {
+export function writeBootCache(s : Pick<Settings, "tabWidth" | "tabHeight" | "theme" | "layout" | "compact" | "textSize" | "textWeight">) {
 	try {
-		const cache : BootCache = { tabWidth: s.tabWidth, tabHeight: s.tabHeight, theme: s.theme, layout: s.layout, compact: s.compact };
+		const cache : BootCache = { tabWidth: s.tabWidth, tabHeight: s.tabHeight, theme: s.theme, layout: s.layout, compact: s.compact, textSize: s.textSize, textWeight: s.textWeight };
 		localStorage.setItem(BOOT_CACHE, JSON.stringify(cache));
 	} catch (e) {
 		// storage full or blocked: the next open just takes the slow path

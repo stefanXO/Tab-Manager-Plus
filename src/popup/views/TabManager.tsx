@@ -1,7 +1,7 @@
 import {getLocalStorage, setLocalStorage, getLocalStorageMap} from "@helpers/storage";
 import {LiveStorage, LiveMark, idMap, idList} from "../liveStorage";
 import {LIVE_KEYS, LiveKey} from "../boot";
-import {readSettings, writeBootCache, SETTING_DEFAULTS, Settings, Layout, LAYOUT, saveSetting} from "@helpers/settings";
+import {readSettings, writeBootCache, SETTING_DEFAULTS, Settings, Layout, LAYOUT, saveSetting, isBlockLayout} from "@helpers/settings";
 import {sortWindows} from "@helpers/windows";
 import {pickWindowOrder, boundsSignature, BOUNDS_POLL_MS, WindowOrder, WINDOW_ORDER_LABELS, WINDOW_ORDER_DIRECTIONS} from "@helpers/windowOrder";
 import {SortMenu} from "./SortMenu";
@@ -25,10 +25,14 @@ import * as browser from 'webextension-polyfill';
 import {ICommand, ITabManager, ITabManagerState, ISavedSession} from "@types";
 import {ManagerContext, ITabManagerActions, ISettings} from "../context";
 import {attachMasonry, Masonry} from "../masonry";
+import {attachColumnDrag, ColumnDrag} from "../columnDrag";
+import {columnWidthOf, columnSettings, isColumnLayout, COLUMN_WIDTH_KEYS, MIN_COLUMN, readColumnWidth} from "@helpers/listColumns";
+import type {ColumnWidth} from "@helpers/listColumns";
 import {sizePopup, popupScreen, hidesTopBar} from "@helpers/popup_size";
 import {restoreDisplays} from "../restoreDisplays";
 import {scheduleWorkerCheck, requiredWorkerVersion, staleWorkerText} from "../workerCheck";
 import {applyTheme, nextTheme} from "@helpers/theme";
+import {applyTextStyle} from "@helpers/textStyle";
 import {optionWrites, followedSettings} from "../optionWrites";
 import {isOwnPage, isOwnWindow, lastActiveBrowserWindow, shownWindows} from "@helpers/ownWindow";
 import {actionHelp, trashKeys, newWindowKeys, newWindowLabel, newWindowHelp, themeHelp, themeLabel, POPOUT_LABEL, POPOUT_HELP} from "../actionHelp";
@@ -97,6 +101,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// row-span packing for the block layouts, attached to whatever container is mounted
 	private masonry : Masonry | null = null;
 	private masonryTarget : HTMLElement | null = null;
+	private columnDrag : ColumnDrag | null = null;
 	// The whole `sessions` object as storage has it (../sessionStore.ts tidied
 	// it), and every change to it, one after the other (../savedWrites.ts)
 	private readonly savedWrites = new SavedWrites<ISavedSession>({
@@ -174,7 +179,29 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private readonly flushPending = () => this.pending.flush(true);
 	private readonly flushPendingHidden = () => { if (flushOnHide(document.visibilityState, window.inPopup)) this.pending.flush(true); };
 
-	private readonly runUpdate = () => this.setState({ dirty: true });
+	// A tab or window event, or a card asking for it: the windows are read
+	// again and the list renders once, when they are in. Not through `dirty`:
+	// setting it rendered the whole list first, still with the old tabs, and
+	// then again with the new ones. An event that comes while a read is under
+	// way asks for one more read after it (its change may have missed the one
+	// under way); any number of them share that one.
+	private refreshing = false;
+	private refreshAgain = false;
+	private readonly runUpdate = () => {
+		if (this.unmounted) return;
+		if (this.refreshing) {
+			this.refreshAgain = true;
+			return;
+		}
+		this.refreshing = true;
+		this.update().catch((e) => console.error(e)).finally(() => {
+			this.refreshing = false;
+			if (this.refreshAgain) {
+				this.refreshAgain = false;
+				this.runUpdate();
+			}
+		});
+	};
 	// the open tabs the search (or a highlight) selected, as opposed to the
 	// ones selected by hand, which a new search leaves selected (../searchPicks.ts)
 	private readonly searchPicks = new SearchPicks();
@@ -203,7 +230,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// saved tabs that a move (../savedMove.ts) just numbered anew, from the
 	// change until the write shows it (showSessions carries the selection over)
 	private renumbered : SavedTabMove[] | null = null;
-	private readonly runSlowUpdate = debounce(this.runUpdate, 250);
+	// Updates of a tab come in runs (a page load: four): they wait 250 ms for
+	// more. A tab that never stops (a title that ticks) holds the list back
+	// no longer than a second.
+	private readonly runSlowUpdate = debounce(this.runUpdate, 250, false, 1000);
 	private readonly onRuntimeMessage = (message : unknown) => {
 		const request = message as ICommand;
 
@@ -299,6 +329,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			tabHeight: tabHeight,
 			compact: compact,
 			theme: theme,
+			textSize: s.textSize,
+			textWeight: s.textWeight,
 			tabactions: tabactions,
 			tabCard: s.tabCard,
 			windowCard: s.windowCard,
@@ -307,6 +339,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			sortOrder: s.sortOrder,
 			sortReverse: s.sortReverse,
 			separateMinimized: s.separateMinimized,
+			listColumns: s.listColumns,
+			listColumnWidth: s.listColumnWidth,
+			blocksColumnWidth: s.blocksColumnWidth,
+			bigBlocksColumnWidth: s.bigBlocksColumnWidth,
 			badge: badge,
 			badgeCount: s.badgeCount,
 			hideWindows: hideWindows,
@@ -388,7 +424,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			showError: (text) => { this.board.error(text); },
 			showInfo: (text, ms) => { this.board.info(text, ms); },
 			closeNotices: () => this.closeNotices(),
-			reload: () => this.setState({ dirty: true }),
+			reload: () => this.runUpdate(),
 			rerender: () => this.forceUpdate()
 		};
 	}
@@ -410,6 +446,13 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	async componentDidUpdate(prevProps, prevState) {
 		this.armFreshTimer();
 		this.syncMasonry();
+		// the columns changed in the options, in another window or by an import
+		if (prevState.layout === this.state.layout && (prevState.listColumns !== this.state.listColumns || prevState.listColumnWidth !== this.state.listColumnWidth
+			|| prevState.blocksColumnWidth !== this.state.blocksColumnWidth || prevState.bigBlocksColumnWidth !== this.state.bigBlocksColumnWidth)) {
+			this.columnDrag?.set(this.columnWidth());
+		}
+		// Compact mode changes the stylesheet's column width, not the container's
+		if (prevState.compact !== this.state.compact) this.columnDrag?.refresh();
 		if (prevState.sortOrder !== this.state.sortOrder) this.syncBoundsPoll();
 		// s: and -s: are syntax only while saved windows are on: a search typed
 		// under the other setting is read again
@@ -427,6 +470,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.freshTimer.clear();
 		document.removeEventListener("mousedown", this.searchHelpOutside);
 		this.masonry?.disconnect();
+		this.columnDrag?.disconnect();
 		this.stopWorkerCheck?.();
 
 		browser.tabs.onCreated.removeListener(this.runUpdate);
@@ -472,6 +516,63 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.masonry?.disconnect();
 		this.masonry = wanted ? attachMasonry(wanted) : null;
 		this.masonryTarget = wanted;
+		// the column handle of the List and block layouts (../columnDrag.ts);
+		// the container is keyed by layout, so a new layout comes here
+		this.columnDrag?.disconnect();
+		const layout = this.state.layout;
+		this.columnDrag = wanted && isColumnLayout(layout) ? attachColumnDrag(wanted, {
+			width: this.columnWidth(),
+			min: MIN_COLUMN[layout],
+			oneColumn: layout === LAYOUT.list,
+			onChange: this.saveColumns,
+			afterWrite: () => this.masonry?.measureNow()
+		}) : null;
+	}
+	// the column width the settings give the layout shown (null: the stylesheet's)
+	private columnWidth() : ColumnWidth | null {
+		const st = this.state;
+		if (!isColumnLayout(st.layout)) return null;
+		return columnWidthOf(st.layout, st.listColumns, st[COLUMN_WIDTH_KEYS[st.layout]]);
+	}
+	// the handle was let go on a width (null: a double click, the default
+	// width again): both settings are stored (helpers/listColumns.ts)
+	private saveColumns = async (width : ColumnWidth | null) => {
+		const layout = this.state.layout;
+		if (!isColumnLayout(layout)) return;
+		if (layout !== LAYOUT.list) {
+			// a block layout: its width only
+			const key = COLUMN_WIDTH_KEYS[layout];
+			const value = width === "one" ? 0 : readColumnWidth(width ?? 0, MIN_COLUMN[layout]);
+			if (value === this.state[key]) return;
+			const show = (v : unknown) => this.setSetting(key, v as number);
+			try {
+				await optionWrites.write(key, value, this.state[key], show, (v) => saveSetting(key, v as number));
+			} catch (err) {
+				console.error(err);
+				this.board.error(refusedText("save the setting", err));
+			}
+			return;
+		}
+		// both settings in one write, as the options do for the open mode
+		// (TabOptions.changeOpenMode): one after the other would pass through
+		// a third state, and each one's storage event would be followed alone
+		const values = columnSettings(width, this.state.listColumnWidth);
+		const shown = { listColumns: this.state.listColumns, listColumnWidth: this.state.listColumnWidth };
+		if (values.listColumns === shown.listColumns && values.listColumnWidth === shown.listColumnWidth) return;
+		const show = (v : unknown) => {
+			const pair = v as typeof values;
+			this.setState({ listColumns: pair.listColumns, listColumnWidth: pair.listColumnWidth });
+		};
+		const pair = {
+			parts: (v : unknown) => ({ ...(v as typeof values) }),
+			merge: (v : unknown, part : string, partValue : unknown) => ({ ...(v as typeof values), [part]: partValue }),
+		};
+		try {
+			await optionWrites.write("listColumnsDrag", values, shown, show, (v) => browser.storage.local.set(v as typeof values), pair);
+		} catch (err) {
+			console.error(err);
+			this.board.error(refusedText("save the setting", err));
+		}
 	}
 
 	async loadStorage() {
@@ -483,10 +584,12 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		return {
 			layout: st.layout, tabLimit: st.tabLimit, tabWidth: st.tabWidth, tabHeight: st.tabHeight,
 			animations: st.animations, windowTitles: st.windowTitles, tabactions: st.tabactions, badge: st.badge, badgeCount: st.badgeCount,
-			openInOwnTab: st.openInOwnTab, compact: st.compact, theme: st.theme, sessionsFeature: st.sessionsFeature,
+			openInOwnTab: st.openInOwnTab, compact: st.compact, theme: st.theme, textSize: st.textSize, textWeight: st.textWeight, sessionsFeature: st.sessionsFeature,
 			hideWindows: st.hideWindows, supportLinks: st.supportLinks, "filter-tabs": st.filterTabs,
 			tabCard: st.tabCard, windowCard: st.windowCard, hideOwnWindow: st.hideOwnWindow, openInOwnWindow: st.openInOwnWindow,
-			sortOrder: st.sortOrder, sortReverse: st.sortReverse, separateMinimized: st.separateMinimized
+			sortOrder: st.sortOrder, sortReverse: st.sortReverse, separateMinimized: st.separateMinimized,
+			listColumns: st.listColumns, listColumnWidth: st.listColumnWidth,
+			blocksColumnWidth: st.blocksColumnWidth, bigBlocksColumnWidth: st.bigBlocksColumnWidth
 		};
 	}
 
@@ -497,6 +600,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		const relist = s.hideOwnWindow !== this.state.hideOwnWindow || s.sortOrder !== this.state.sortOrder
 			|| s.sortReverse !== this.state.sortReverse || s.separateMinimized !== this.state.separateMinimized;
 		applyTheme(s.theme);
+		applyTextStyle(s.textSize, s.textWeight);
 		if (window.inPopup) sizePopup(s.tabWidth, s.tabHeight);
 		writeBootCache(s);
 		this.setState({
@@ -509,6 +613,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			tabHeight: s.tabHeight,
 			compact: s.compact,
 			theme: s.theme,
+			textSize: s.textSize,
+			textWeight: s.textWeight,
 			tabactions: s.tabactions,
 			tabCard: s.tabCard,
 			windowCard: s.windowCard,
@@ -517,6 +623,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			sortOrder: s.sortOrder,
 			sortReverse: s.sortReverse,
 			separateMinimized: s.separateMinimized,
+			listColumns: s.listColumns,
+			listColumnWidth: s.listColumnWidth,
+			blocksColumnWidth: s.blocksColumnWidth,
+			bigBlocksColumnWidth: s.bigBlocksColumnWidth,
 			badge: s.badge,
 			badgeCount: s.badgeCount,
 			hideWindows: s.hideWindows,
@@ -531,8 +641,11 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			// the list is built without Tab Manager Plus's own window, or with it
 			// (windowState), and in the window order (sorted)
 			if (key === "hideOwnWindow" || key === "sortOrder" || key === "sortReverse" || key === "separateMinimized") this.update();
+			// the text settings are attributes on <html> (helpers/textStyle.ts): also
+			// when a refused save puts the stored value back
+			if (key === "textSize" || key === "textWeight") applyTextStyle(this.state.textSize, this.state.textWeight);
 			// keep the synchronous boot cache current for the next open
-			writeBootCache({ tabWidth: this.state.tabWidth, tabHeight: this.state.tabHeight, theme: this.state.theme, layout: this.state.layout, compact: this.state.compact });
+			writeBootCache({ tabWidth: this.state.tabWidth, tabHeight: this.state.tabHeight, theme: this.state.theme, layout: this.state.layout, compact: this.state.compact, textSize: this.state.textSize, textWeight: this.state.textWeight });
 		});
 	}
 	hoverOver = (e : React.MouseEvent<HTMLDivElement>) => perfSpan("hoverOver", () => {
@@ -861,6 +974,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						onBack={window.optionPage ? undefined : this.toggleOptions}
 						compact={this.state.compact}
 						theme={this.state.theme}
+						textSize={this.state.textSize}
+						textWeight={this.state.textWeight}
 						animations={this.state.animations}
 						windowTitles={this.state.windowTitles}
 						tabLimit={this.state.tabLimit}
@@ -878,6 +993,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						sortOrder={this.state.sortOrder}
 						sortReverse={this.state.sortReverse}
 						separateMinimized={this.state.separateMinimized}
+						listColumns={this.state.listColumns}
 						sessionsFeature={this.state.sessionsFeature}
 						supportLinks={this.state.supportLinks}
 						sessions={sessions}
@@ -2885,7 +3001,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// no dirty: the windows did not change, only how they are drawn. A
 		// refused save puts the stored layout back and says so (../optionWrites.ts)
 		const show = (v : unknown) => this.setState({ layout: v as Layout },
-			() => writeBootCache({ tabWidth: this.state.tabWidth, tabHeight: this.state.tabHeight, theme: this.state.theme, layout: this.state.layout, compact: this.state.compact }));
+			() => writeBootCache({ tabWidth: this.state.tabWidth, tabHeight: this.state.tabHeight, theme: this.state.theme, layout: this.state.layout, compact: this.state.compact, textSize: this.state.textSize, textWeight: this.state.textWeight }));
 		try {
 			if (!await optionWrites.write("layout", newLayout, this.state.layout, show, (v) => saveSetting("layout", v as Layout))) return;
 		} catch (err) {
@@ -3217,7 +3333,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			}
 			// the favicon's tone class (a white or black icon needs its filter)
 			const tone = Array.from((icon || el).classList).find((c) => c.startsWith("icon-")) || "";
-			tiles.push({ fav, title: (el.getAttribute("data-hover") || "").split("\n")[0], tone });
+			// a block tile is as wide as its cell: the stack's tiles take that size
+			const box = isBlockLayout(this.state.layout) ? getComputedStyle(el) : null;
+			tiles.push({ fav, title: (el.getAttribute("data-hover") || "").split("\n")[0], tone, width: box?.width, height: box?.height });
 		}
 		if (tiles.length > 1) setStackImage(e.dataTransfer, tiles, ids.length, stackKind(this.state.layout));
 	}
