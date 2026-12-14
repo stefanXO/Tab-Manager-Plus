@@ -100,6 +100,14 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 	const min = options.min ?? LIST_MIN;
 	const one = options.oneColumn ?? true;
 	const saved = options.width ?? null;
+	// EXPERIMENT (variants for Markus to compare, not for merge): ?coldrag=
+	//   follow (default) | snap | ease | ghost | magnet | notch
+	const mode = new URLSearchParams(location.search).get("coldrag") || "follow";
+	const magnetic = mode === "magnet" || mode === "notch";
+	const MAGNET = 14;   // px on the column width within which a full row pulls
+	const marks = document.createElement("div");
+	marks.className = "column-marks";
+	document.body.appendChild(marks);
 	if (saved != null) container.style.gridTemplateColumns = gridColumns(saved);
 	let lastWritten = saved != null ? gridColumns(saved) : "";
 
@@ -259,12 +267,81 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 		if (label.textContent !== text) label.textContent = text;
 	}
 
+	// the widths at which n columns exactly fill the row, widest first
+	function fills() : { n : number, w : number }[] {
+		const out : { n : number, w : number }[] = [];
+		for (let n = 1; n < 40; n++) {
+			const w = Math.floor(filled(n));
+			if (w < min) break;
+			out.push({ n, w });
+		}
+		return out;
+	}
+	// notch: marks where the dragged edge stands when n columns fill the row
+	function showMarks() {
+		marks.replaceChildren();
+		if (mode !== "notch") return;
+		for (const f of fills()) {
+			if (f.n < edgeK) continue;
+			const x = left + edgeAt(grid, f.w, edgeK);
+			if (x > left + grid.avail + 1) continue;
+			const m = document.createElement("div");
+			m.className = "column-mark";
+			m.textContent = String(f.n);
+			m.style.transform = `translateX(${x}px)`;
+			marks.appendChild(m);
+		}
+	}
+	// ghost: lines where the columns will be
+	function showLines(count : number) {
+		marks.replaceChildren();
+		const track = filled(count);
+		for (let i = 1; i < count; i++) {
+			const g = document.createElement("div");
+			g.className = "column-line";
+			g.style.transform = `translateX(${left + edgeAt(grid, track, i) + grid.gap / 2}px)`;
+			marks.appendChild(g);
+		}
+	}
+	// ease: the tracks' width eases from where it is to the new count's
+	let lastCount = 0;
+	function easeTo(w : ColumnWidth, count : number) {
+		const from = parseFloat(getComputedStyle(container).gridTemplateColumns) || filled(count);
+		const to = filled(count);
+		settling?.cancel();
+		write(gridColumns(w));
+		if (!motionOn() || Math.abs(to - from) < 1) return;
+		container.classList.add("column-easing");
+		const list = (px : number) => Array(count).fill(px.toFixed(2) + "px").join(" ");
+		const anim = container.animate([{gridTemplateColumns: list(from)}, {gridTemplateColumns: list(to)}], {duration: SETTLE_MS, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)"});
+		settling = anim;
+		const tick = () => { if (settling !== anim) return; options.afterWrite?.(); if (anim.playState === "running") requestAnimationFrame(tick); };
+		requestAnimationFrame(tick);
+		anim.finished.then(() => { if (settling !== anim) return; settling = null; container.classList.remove("column-easing"); options.afterWrite?.(); }, () => container.classList.remove("column-easing"));
+	}
+
 	function frameStep() {
 		frame = 0;
 		const offset = lastX - left;
-		const w = widthAtEdge(grid, offset, edgeK, min, one);
+		let w = widthAtEdge(grid, offset, edgeK, min, one);
+		if (magnetic && w !== "one") {
+			const raw = w;
+			const near = fills().find((f) => Math.abs(f.w - raw) <= MAGNET);
+			if (near) w = near.w;
+			handle?.classList.toggle("column-handle-held", !!near);
+		}
 		const count = w === "one" ? 1 : countFor(grid, w);
 		current = w;
+		if (mode === "snap" || mode === "ease" || mode === "ghost") {
+			// the handle is the pointer; the columns fill the row (ghost: later)
+			handle?.style.setProperty("transform", `translateX(${Math.min(Math.max(lastX, left + min), left + grid.avail) - 4}px)`);
+			if (mode === "snap") write(gridColumns(w));
+			else if (mode === "ease") { if (count !== lastCount) easeTo(w, count); }
+			else if (count !== lastCount) showLines(count);
+			lastCount = count;
+			showCount(count, w);
+			return;
+		}
 		// on its column's edge: the pointer, held at the narrowest column
 		const edge = w === "one" ? Math.min(lastX, left + grid.avail) : left + Math.min(edgeAt(grid, w, edgeK), grid.avail);
 		handle?.style.setProperty("transform", `translateX(${edge - 4}px)`);
@@ -296,6 +373,8 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 		if (!moved) {
 			if (Math.abs(e.clientX - downX) < 3) return;
 			moved = true;
+			lastCount = 0;
+			showMarks();
 			label.classList.add("on");
 		}
 		lastX = e.clientX;
@@ -310,8 +389,11 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 		if (frame) { cancelAnimationFrame(frame); frameStep(); }
 		label.classList.remove("on");
 		hideTargets();
+		marks.replaceChildren();
+		handle?.classList.remove("column-handle-held");
 		if (current != null) {
-			settle(current);
+			if (mode === "snap" || mode === "ease" || mode === "ghost") { settling?.cancel(); settling = null; write(gridColumns(current)); }
+			else settle(current);
 			options.onChange?.(current);
 		}
 		if (!settling) requestAnimationFrame(place);
@@ -348,6 +430,7 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 			if (frame) cancelAnimationFrame(frame);
 			settling?.cancel();
 			for (const h of handles) h.remove();
+			marks.remove();
 			label.remove();
 			targets.remove();
 		}
