@@ -379,8 +379,8 @@
    theme in base/tokens.css and themes/dark.css).
 
    Tile views: every tile of a group is in a cell of its own, exactly the
-   tile with its margins, so each tile keeps the place it has without
-   groups. The cell paints the wash over its whole width and all but 1px at
+   tile with its margins (in Blocks and Big Blocks the grid cell, below), so
+   each tile keeps the place it has without groups. The cell paints the wash over its whole width and all but 1px at
    the top and the bottom: neighbouring cells join into one band, along a
    line and across a line break, and two lines of a band keep a 2px gap.
    The run's first cell (.lead) holds the name label and the first shown
@@ -414,6 +414,34 @@
    under the tile's state rules (the active tab's edge and the others) */
 :where(.tab-group-cell) > .tab {
 	border-color: var(--group-tile-edge);
+}
+
+/* Blocks and Big Blocks lay the tiles on a grid of equal columns, each tile
+   stretched to its cell (layout/view-blocks.css). There a cell is the grid
+   item instead of its tile: a one-cell grid of its own, so the tile inside
+   stretches and stays square exactly as it does on the card's grid, and the
+   cell's wash covers the whole grid cell, margins included, so neighbours
+   touch. The lead cell spans the label's columns and one more for the first
+   shown tile (--span, groupBand.tsx), with that many equal columns inside:
+   the label and its first tile stay on one row and on the card's columns.
+   When they do not fit the rest of a row, the grid moves them to the next
+   one together and leaves the cells before them empty. */
+.window.block .tab-group-cell {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: center;
+	justify-self: stretch;
+	align-self: stretch;
+	min-width: 0;
+}
+/* a saved tile the search hides: its cell goes with it */
+.tab-group-cell.hidden,
+.window.block .tab-group-cell.hidden {
+	display: none;
+}
+.window.block .tab-group-cell.lead {
+	grid-column: span var(--span, 1);
+	grid-template-columns: repeat(var(--span, 1), minmax(0, 1fr));
 }
 
 /* The name label ("side tab"): no box, no fill, no border. A thin rounded
@@ -466,6 +494,20 @@
 	background: var(--group-color);
 }
 .tab-group-label.cells-2 { --cells: 2; }
+/* on the block layouts' grid: as many columns as its cells, as tall as the
+   row (the tiles there are stretched squares) */
+.window.block .tab-group-label {
+	grid-column: span var(--cells);
+	justify-self: stretch;
+	align-self: stretch;
+	width: auto;
+	height: auto;
+	min-width: 0;
+}
+/* compact mode: the tiles' margins are 0.1rem */
+.compact .tab-group-label {
+	margin: 0.1rem;
+}
 .window.blocks-big .tab-group-label {
 	--cell: 2.5rem;
 	--bar: 4.5px;
@@ -665,6 +707,8 @@
 	padding: 0 0.4rem;
 	border-left: 3px solid transparent;
 	border-radius: 6px 6px 0 0;
+	/* a narrow card: the name, then the count, give way; nothing spills */
+	overflow: hidden;
 	font-size: calc(12px * var(--tmp-font-size));
 	line-height: 1.2;
 	white-space: nowrap;
@@ -728,7 +772,10 @@
 	font-style: italic;
 }
 .tab-group-header > .group-count {
-	flex: none;
+	flex: 0 10 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
 	color: var(--text-muted);
 	font-size: calc(11px * var(--tmp-font-size));
 }

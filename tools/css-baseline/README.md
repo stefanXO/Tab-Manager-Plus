@@ -206,7 +206,10 @@ currently on disk — there is no stale copy to forget about.
   other eight, so the band wraps at 380 wide and at 800; "X" (cyan, 1 cell, a capital) and "Reddit" (red, 2
   cells, one line at the larger size) in Life; an unnamed grey group (1 cell with a dot) in Research. The saved
   window "Conference reading" keeps two tabs in a saved group "Wiki" (green): its band and a label that does
-  nothing. Check: every tile on the columns it has without groups, the band joined across the line break and
+  nothing. Check: every tile on the columns it has without groups (in Blocks and Big Blocks the card's grid:
+  tiles stretched to their column as in a card without groups, the label spanning 1 or 2 columns and as tall as the
+  stretched tiles, the cells left empty where a label and its first tile moved to the next row together), the
+  band joined across the line break and
   rounded at the run's ends, no box or fill on a label, its bar in the full colour (3px, 4.5px in Big Blocks),
   the label as tall as a tile and 1 or 2 tiles wide, two lines cut with an ellipsis only after the second, the
   List view's header line (chevron on the favicons, name on the titles, ⋯ hidden) with nothing outside the rows.

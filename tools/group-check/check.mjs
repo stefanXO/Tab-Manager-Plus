@@ -225,19 +225,29 @@ try {
 			check('the label carries the group\'s name', await p.$eval('.tab-group-label .group-name', (el) => el.textContent).catch(() => '') === 'Work')
 			check('its two tabs are marked as grouped, the others are not', await p.$$eval('.tab.grouped', (els) => els.map((e) => e.id).sort().join()) === f.b.tabs.slice(0, 2).map((id) => 'tab-' + id).sort().join())
 			check('the label\'s bar is in the group\'s color (red), the label has no box', await p.$eval('.tab-group-label', (el) => { const b = getComputedStyle(el, '::before'); const s = getComputedStyle(el); return b.backgroundColor === 'rgb(217, 48, 37)' && parseFloat(b.width) > 0 && s.borderTopStyle === 'none' && s.backgroundColor === 'rgba(0, 0, 0, 0)' }).catch(() => false))
-			// "Work": 2 tile cells (a label is 1 or 2), as tall as a tile; every
-			// tile of window B on the columns of the label's grid (label start +
-			// whole cells)
+			// The card's grid (layout/view-blocks.css): equal columns, each tile
+			// stretched to its column less its margins. Measured from the grid
+			// itself, not from a fixed tile size: every tile of window B starts
+			// on a column and is as wide as a column less its margins, as the
+			// tiles of window A (no group) are; "Work" spans 2 columns (a label
+			// is 1 or 2) and is as tall as a tile.
 			const geo = await p.$eval('#window-' + f.b.id, (win) => {
+				const grid = win.querySelector('.windowcontainer')
+				const gs = getComputedStyle(grid)
+				const cols = gs.gridTemplateColumns.split(' ').map(parseFloat)
+				const step = cols[0]
+				const origin = grid.getBoundingClientRect().left + parseFloat(gs.paddingLeft) + parseFloat(gs.borderLeftWidth)
 				const label = win.querySelector('.tab-group-label').getBoundingClientRect()
+				const tile = win.querySelector('.tab')
+				const m = parseFloat(getComputedStyle(tile).marginLeft)
 				const tiles = [...win.querySelectorAll('.tab')].map((t) => t.getBoundingClientRect())
-				const m = parseFloat(getComputedStyle(win.querySelector('.tab')).marginRight)
-				const step = tiles[0].width + 2 * m
-				const offGrid = tiles.filter((r) => Math.abs((r.left - label.left) / step - Math.round((r.left - label.left) / step)) > 0.02).length
-				return {w: label.width, h: label.height, tw: tiles[0].width, th: tiles[0].height, m, offGrid}
+				const onColumn = (left) => { const k = (left - m - origin) / step; return Math.abs(k - Math.round(k)) < 0.02 }
+				const offGrid = tiles.filter((r) => !onColumn(r.left) || Math.abs(r.width - (step - 2 * m)) > 0.6).length
+				return {cols: cols.length, step, m, w: label.width, h: label.height, labelOnColumn: onColumn(label.left), tw: tiles[0].width, th: tiles[0].height, offGrid}
 			})
-			check('the label is 2 tiles and a gap wide, a tile tall', Math.abs(geo.w - (2 * geo.tw + 2 * geo.m)) < 0.6 && Math.abs(geo.h - geo.th) < 0.6, JSON.stringify(geo))
-			check('every tile sits on a whole cell', geo.offGrid === 0, JSON.stringify(geo))
+			const plain = await p.$eval('#window-' + f.a.id, (win) => win.querySelector('.tab').getBoundingClientRect().width)
+			check('the label spans 2 grid columns, starts on one and is a tile tall', geo.labelOnColumn && Math.abs(geo.w - (2 * geo.step - 2 * geo.m)) < 0.6 && Math.abs(geo.h - geo.th) < 0.6, JSON.stringify(geo))
+			check('every tile sits on a grid column, as wide as a tile of a window without groups', geo.offGrid === 0 && Math.abs(geo.tw - plain) < 0.6, JSON.stringify({...geo, plain}))
 			check('the options button shows only on hover', await p.$eval('.tab-group-label .group-more', (el) => getComputedStyle(el).display) === 'none')
 
 			// a change in the browser reaches the popup
