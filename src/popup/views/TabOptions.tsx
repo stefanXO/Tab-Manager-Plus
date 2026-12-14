@@ -6,6 +6,7 @@ import { ICommand, ISavedSession, ITabOptions, ITabOptionsState } from "@types";
 import {ManagerContext, ITabManagerActions, ISettings} from "../context";
 import {getLocalStorageMap} from "@helpers/storage";
 import type {BadgeCount} from "@helpers/badgeText";
+import type {ListColumns} from "@helpers/listColumns";
 import {currentShowMonitors, saveSetting, Settings, SETTING_DEFAULTS} from "@helpers/settings";
 import {buildEverythingExport} from "../debugExport";
 import {buildSessionsFile, everythingFileName, sessionsFileName, settingsFileName} from "../sessionsFile";
@@ -48,6 +49,7 @@ const HELP = {
 	tabCard: "Shows a card with a tab's title, address and details while the mouse is over it. Default : on",
 	windowCard: "Shows a card with a window's tabs, sites and place on the screen while the mouse is over it. Default : on",
 	hideOwnWindow: "Leaves a window out of the list when Tab Manager Plus is the only tab in it. Default : on",
+	listColumns: "How many columns the List view has. Auto fits as many as there is room for, One column keeps a single one. Default : Auto",
 	sortOrder: "The order the open windows are listed in. Only Last active moves a window when you switch to it. Default : Last active",
 	sortReverse: "Lists the open windows in the chosen order's other direction. Default : off",
 	separateMinimized: "Lists minimized windows after the others, under their own heading. Default : on",
@@ -80,7 +82,7 @@ type HelpKey = keyof typeof HELP;
 // The settings the options screen changes through store(); the on/off ones
 // through toggle().
 type SwitchSetting = "animations" | "windowTitles" | "supportLinks" | "compact" | "tabactions" | "badge" | "openInOwnTab" | "sessionsFeature" | "hideWindows" | "tabCard" | "windowCard" | "hideOwnWindow" | "openInOwnWindow" | "sortReverse" | "separateMinimized";
-type OptionSetting = SwitchSetting | "theme" | "textSize" | "textWeight" | "sortOrder" | "badgeCount" | "tabLimit" | "tabWidth" | "tabHeight";
+type OptionSetting = SwitchSetting | "theme" | "textSize" | "textWeight" | "sortOrder" | "badgeCount" | "listColumns" | "tabLimit" | "tabWidth" | "tabHeight";
 
 // each choice's icon: the system theme, a sun, a moon (the last two are
 // optional in an icon family: without them the choice is just its label)
@@ -93,6 +95,10 @@ const BADGE_COUNT_CHOICES : readonly { value : BadgeCount, label : string }[] = 
 	{ value: "tabs", label: "All tabs" },
 	{ value: "window", label: "Per window" },
 	{ value: "windows", label: "Windows" }
+];
+const LIST_COLUMNS_CHOICES : readonly { value : ListColumns, label : string }[] = [
+	{ value: "auto", label: "Auto" },
+	{ value: "one", label: "One column" }
 ];
 const WINDOW_ORDER_CHOICES : readonly { value : WindowOrder, label : string }[] = WINDOW_ORDERS.map((value) => ({ value, label: WINDOW_ORDER_LABELS[value] }));
 const THEME_CHOICES : readonly { value : Theme, label : string, icon : IconName }[] = [
@@ -306,6 +312,16 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 						onChange={() => this.toggle("compact", "compact")}
 						description="Saves a little bit of space around the icons. Makes it less beautiful, but more space efficient. "
 						notes={["By default: disabled"]}
+					/>
+					<ChoiceOption
+						id="list_columns"
+						help={this.help("listColumns")}
+						label="List columns"
+						value={p.listColumns}
+						choices={LIST_COLUMNS_CHOICES}
+						onChange={this.changeListColumns}
+						description="How many columns the List view has. Auto shows as many columns as there is room for. One column always shows a single column, however wide the window is. In the List view you can also drag the right edge of the first column to make the columns wider or narrower, and the same works for the cards in Block and Big Block. A double click on that edge brings the usual width back."
+						notes={["By default: Auto"]}
 					/>
 					<SwitchOption
 						id="enable_animations"
@@ -766,6 +782,10 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 	toggleBadge = async () => {
 		await this.toggle("badge", "badge");
 		browser.runtime.sendMessage<ICommand>({command: S.update_tab_count});
+	}
+	changeListColumns = async (columns : ListColumns) => {
+		await this.store("listColumns", columns);
+		this.showHelp("listColumns");
 	}
 	changeBadgeCount = async (mode : BadgeCount) => {
 		await this.store("badgeCount", mode);

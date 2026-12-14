@@ -9,6 +9,8 @@ import {mayHoldOldSessionsDefault, upgradeSessionsFeature} from "./sessionsUpgra
 import {storedNumber, repairedNumbers} from "../popup/numberField";
 import {POPUP_MIN_HEIGHT, POPUP_MAX_HEIGHT} from "./popup_size";
 import type {BadgeCount} from "./badgeText";
+import {readListColumns, readColumnWidth, MIN_COLUMN} from "./listColumns";
+import type {ListColumns} from "./listColumns";
 
 // The four layouts, by their storage value. The user-facing names live in
 // TabManager.readablelayout().
@@ -67,6 +69,13 @@ export interface Settings {
 	sortOrder : WindowOrder;
 	sortReverse : boolean;
 	separateMinimized : boolean;
+	// the List view's columns (./listColumns.ts): as many as fit or always
+	// one, and the narrowest a column may be in px (0: the stylesheet's own)
+	listColumns : ListColumns;
+	listColumnWidth : number;
+	// the same width for the two block layouts (0: the stylesheet's own)
+	blocksColumnWidth : number;
+	bigBlocksColumnWidth : number;
 }
 
 // A self-built extension may change these in defaults.local.json: build.mjs lays them over
@@ -99,7 +108,11 @@ export const SETTING_DEFAULTS : Settings = {
 	openInOwnWindow: false,
 	sortOrder: "age",
 	sortReverse: false,
-	separateMinimized: true
+	separateMinimized: true,
+	listColumns: "auto",
+	listColumnWidth: 0,
+	blocksColumnWidth: 0,
+	bigBlocksColumnWidth: 0
 };
 
 // 6.x kept the theme as a boolean `dark`; it is only read, for the move to
@@ -147,6 +160,10 @@ export async function settingsFromStored(version : string, all : Record<string, 
 	settings.textSize = readTextSize(settings.textSize);
 	settings.textWeight = readTextWeight(settings.textWeight);
 	settings.sortOrder = readWindowOrder(settings.sortOrder);
+	settings.listColumns = readListColumns(settings.listColumns);
+	settings.listColumnWidth = readColumnWidth(settings.listColumnWidth, MIN_COLUMN.vertical);
+	settings.blocksColumnWidth = readColumnWidth(settings.blocksColumnWidth, MIN_COLUMN.blocks);
+	settings.bigBlocksColumnWidth = readColumnWidth(settings.bigBlocksColumnWidth, MIN_COLUMN["blocks-big"]);
 	// a number field emptied in 6.x stored NaN, which comes back as null; 5.x
 	// stored them as text ("650")
 	for (const key of numbers) settings[key] = storedNumber(settings[key], SETTING_DEFAULTS[key]);

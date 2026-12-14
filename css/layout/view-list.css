@@ -303,3 +303,24 @@
 	--fresh-w: 2px;
 	--fresh-h: 8px;
 }
+
+/* A narrow card (a column dragged narrow, src/popup/columnDrag.ts): the state
+   chips keep their badge and drop the word, so the title keeps the room. The
+   card's width is its column's, inside the list at --popup-width in the action
+   popup, so the query gives the same answer through Chrome's 25px sizing pass
+   (tests/popupWidthQueries.test.ts). The word stays in the DOM for screen readers. */
+.window-container.vertical .window.vertical {
+	container-type: inline-size;
+	container-name: list-card;
+}
+@container list-card (width < 22rem) {
+	.window.vertical .tab.full > .tab-pinned,
+	.window.vertical .tab.full > .tab-highlighted,
+	.window.vertical .tab.full > .tab-selected,
+	.window.vertical .tab.full > .tab-audible,
+	.window.vertical .tab.full > .tab-discarded {
+		font-size: 0;
+		gap: 0;
+		padding: 1px 2px;
+	}
+}

@@ -44,17 +44,47 @@
 	padding: var(--card-pad);
 	min-width: 0;
 }
+/* Inside a card the tiles sit on a grid of equal columns that share the card's
+   width: as many as fit at the tile's own size (--tile-pitch: the tile and its
+   margins), each tile as wide as its cell. So a card that is not a whole
+   number of tiles wide has no empty strip at its right side, and every row
+   lines up with the one above. */
+.window-container.blocks, .window-container.blocks-big {
+	--tile-pitch: 1.9rem;
+}
+.window-container.blocks-big {
+	--tile-pitch: 3rem;
+}
+/* compact mode: the tiles' margins are 0.1rem (components/tab.css) */
+.compact .window-container.blocks {
+	--tile-pitch: 1.6rem;
+}
+.compact .window-container.blocks-big {
+	--tile-pitch: 2.7rem;
+}
 .window-container.blocks .window.block .windowcontainer,
 .window-container.blocks-big .window.block .windowcontainer {
-	display: flex;
-	flex-wrap: wrap;
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(var(--tile-pitch), 1fr));
+	justify-items: center;
 	align-items: center;
 	width: 100%;
 	padding: 0;
 }
+/* a tile fills its cell and stays square, so the rows reach both edges of the
+   card: up to a third larger than its own size where few tiles fit in a row.
+   The favicon keeps its size, in the middle */
+.window.block .icon.tab {
+	float: none;
+	width: auto;
+	height: auto;
+	aspect-ratio: 1;
+	justify-self: stretch;
+}
 /* title on its own line (centred, truncated), tiles below, actions on a last line at the right */
 .window.block .windowTitle {
-	flex: 1 1 100%;
+	grid-column: 1 / -1;
+	justify-self: stretch;
 	min-width: 0;
 	display: block;
 	margin: 0 0 0.25rem 0;
@@ -65,17 +95,35 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
-.window.block .window-actions {
+/* The last line, after the tiles: when the window was last active at the
+   left, the buttons at the right. One box spanning the grid
+   (views/Window.tsx, Session.tsx), so it always follows the last tile row,
+   however many there are; it wraps, so on a card too narrow for both the
+   buttons go to a line of their own instead of under the age (which
+   components/window.css places absolutely elsewhere) */
+.window.block .window-footer {
+	grid-column: 1 / -1;
+	justify-self: stretch;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	column-gap: 0.5rem;
+	margin-top: 0.25rem;
+}
+.window.block .window-age {
+	position: static;
 	flex: 0 0 auto;
+	margin: 0 auto 0 0.25rem;
+}
+.window.block .window-actions {
 	display: flex;
 	float: none;
-	margin: 0.25rem 0 0 auto;
+	margin: 0;
 }
-/* the newliner before the actions bar becomes a real line break; the tiles never carry one now */
+/* the line break before the actions is the grid's job now */
 .window.block .newliner {
-	flex: 1 1 100%;
-	height: 0;
-	clear: none;
+	display: none;
 }
 .compact .window.block .windowcontainer {
 	padding: 0 !important;
