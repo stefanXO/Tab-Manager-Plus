@@ -101,6 +101,8 @@ describe("css tokens", () => {
 		"components/controls.css: 2rem",   // the number fields (tab limit, popup size): 6rem wide
 		"layout/view-blocks.css: 11px",    // a card's "25 minutes ago", next to its action buttons
 		"components/tab.css: 0.5rem",      // the state chips on a tile: 0.5rem tall
+		"components/tab.css: 0.625rem",    // a tab group's name label: 1 to 3 tiles wide, its name cut to fit
+		"components/tab.css: 0.75rem",     // the same label in Big Blocks
 	]);
 	// pages of their own (the changelog, the guide), and the reset
 	const SKIPPED = new Set(["components/changelog.css", "components/documentation.css", "components/icons.css", "base/normalize.css", "base/typography.css", "base/body-font.css", "base/tokens.css"]);

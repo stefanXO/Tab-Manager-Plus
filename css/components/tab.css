@@ -418,7 +418,10 @@
 
 /* The name label: as big as 1, 2 or 3 tiles with their gaps (labelCells),
    the tile's height, radius and border weight, in the group's colours. A
-   1-cell label shows a short name or, for an unnamed group, a dot. */
+   1-cell label shows a short name or, for an unnamed group, a dot. Like the
+   state chips on a tile, its text keeps one size whatever the text size
+   setting (--tmp-font-size): the label is a fixed number of tiles, and a
+   longer name is cut with the ellipsis. Its parts are sized in em of it. */
 .tab-group-label {
 	--cell: 1.4rem;
 	--cells: 1;
@@ -437,7 +440,7 @@
 	border-radius: 3px;
 	background: linear-gradient(var(--group-fill), var(--group-fill)), linear-gradient(var(--group-wash), var(--group-wash)), var(--surface);
 	color: var(--group-text);
-	font-size: 10px;
+	font-size: 0.625rem;
 	font-weight: 700;
 	line-height: 1;
 	white-space: nowrap;
@@ -453,7 +456,7 @@
 .window.blocks-big .tab-group-label {
 	--cell: 2.5rem;
 	border-radius: 5px;
-	font-size: 12px;
+	font-size: 0.75rem;
 }
 .tab-group-label .group-name {
 	min-width: 0;
@@ -461,11 +464,11 @@
 	text-overflow: ellipsis;
 }
 .tab-group-label.cells-1 .group-name {
-	font-size: 11px;
+	font-size: 1.1em;
 	overflow: visible;
 }
 .window.blocks-big .tab-group-label.cells-1 .group-name {
-	font-size: 16px;
+	font-size: 1.333em;
 }
 /* an unnamed group: a neutral dot */
 .tab-group-label .group-name.unnamed::before {
@@ -525,7 +528,7 @@
 	background: var(--group-color);
 	color: var(--group-on);
 	box-shadow: var(--badge-ring);
-	font-size: 7px;
+	font-size: 0.7em;
 	font-weight: 700;
 	line-height: var(--badge-size);
 	text-align: center;
@@ -533,7 +536,7 @@
 .window.blocks-big .tab-group-label > .group-count {
 	--badge-size: 11px;
 	border-radius: 3px;
-	font-size: 8px;
+	font-size: 0.667em;
 }
 
 /* The options button: shown on hover, on keyboard focus and while its menu
@@ -636,12 +639,12 @@
 	align-items: center;
 	gap: 0.5rem;
 	min-width: 0;
-	height: 1.5rem;
+	min-height: 1.5rem;
 	box-sizing: border-box;
 	padding: 0 0.4rem;
 	border-left: 3px solid transparent;
 	border-radius: 6px 6px 0 0;
-	font-size: 12px;
+	font-size: calc(12px * var(--tmp-font-size));
 	line-height: 1.2;
 	white-space: nowrap;
 	color: var(--text);
@@ -706,7 +709,7 @@
 .tab-group-header > .group-count {
 	flex: none;
 	color: var(--text-muted);
-	font-size: 11px;
+	font-size: calc(11px * var(--tmp-font-size));
 }
 .tab-group-header > .group-more {
 	width: 22px;
@@ -727,7 +730,9 @@
 .group-menu {
 	position: fixed;
 	z-index: 100000;
-	width: 196px;
+	/* as wide as its longest line at a large text size, 196px at least */
+	width: max-content;
+	min-width: 196px;
 	max-width: calc(100vw - 12px);
 	box-sizing: border-box;
 	padding: 8px;
@@ -736,14 +741,14 @@
 	background: var(--surface);
 	box-shadow: var(--shadow-popover);
 	color: var(--popover-text);
-	font-size: 12px;
+	font-size: calc(12px * var(--tmp-font-size));
 	line-height: 1.2;
 	text-align: left;
 }
 .group-menu .group-name-input {
 	display: block;
 	width: 100%;
-	height: 24px;
+	height: calc(24px * max(1, var(--tmp-font-size)));
 	box-sizing: border-box;
 	margin: 0;
 	padding: 0 7px;
@@ -787,7 +792,7 @@
 	align-items: center;
 	gap: 8px;
 	width: 100%;
-	height: 26px;
+	min-height: 26px;
 	margin: 0;
 	padding: 0 6px;
 	border: 0;
@@ -818,14 +823,13 @@
 .group-menu .group-menu-count {
 	margin-left: auto;
 	min-width: 16px;
-	height: 16px;
 	box-sizing: border-box;
 	padding: 0 4px;
 	border: 1px solid var(--chip-border);
 	border-radius: 8px;
 	background: var(--chip-bg);
 	color: var(--text-muted);
-	font-size: 10px;
-	line-height: 14px;
+	font-size: calc(10px * var(--tmp-font-size));
+	line-height: calc(14px * var(--tmp-font-size));
 	text-align: center;
 }
