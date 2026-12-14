@@ -291,7 +291,7 @@ try {
 			check('the menu is inside the popup', await p.$eval('.group-menu', (el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }))
 			check('nine swatches, the current color ringed', await p.$$eval('.group-swatch', (els) => els.length === 9 && els.filter((e) => e.classList.contains('current')).map((e) => e.dataset.color).join() === 'blue'))
 			check('no "Add selected tabs" while nothing is selected', await p.$$eval('.group-menu-item[data-action="add"]', (els) => els.length) === 0)
-			check('no "Close group" entry', await p.$$eval('.group-menu-item', (els) => els.map((e) => e.dataset.action).join()) === 'ungroup')
+			check('no "Close group" entry: new tab, move to a new window, ungroup', await p.$$eval('.group-menu-item', (els) => els.map((e) => e.dataset.action).join()) === 'new-tab,move-window,ungroup')
 			await click(p, '.group-swatch[data-color="green"]')
 			check('a swatch recolors the browser\'s group', !!await until(async () => (await state()).groups.find((g) => g.id === f.groupId)?.color === 'green'))
 			check('and the menu stays open', await p.$$eval('.group-menu', (els) => els.length) === 1)
@@ -362,6 +362,131 @@ try {
 			await click(p, '.tab-group-header .group-more')
 			check('its ⋯ opens the same menu', !!await p.waitForSelector('.group-menu', {timeout: 3000}).catch(() => null))
 			check('and does not collapse the group', (await state()).groups.find((g) => g.id === f.groupId)?.collapsed === false)
+			check('the popup logged no error', p.errors.length === 0, p.errors.join(' | '))
+			await p.close()
+		}
+
+		// ------------------------------------------------------ move a group
+		// Real drags through Chrome's own drag pipeline, as tools/drag-check
+		// does: the mouse pressed and moved on the source starts the html5 drag,
+		// Input.setInterceptDrags hands it back here, Input.dispatchDragEvent
+		// delivers the dragovers and the drop. A drop the page does not take
+		// never fires, as in a real drag.
+		console.log('\nmove a group')
+		const pointOf = async (p, sel, fx = 0.5, fy = 0.5) => {
+			const at = await p.evaluate((sel, fx, fy) => {
+				const el = document.querySelector(sel)
+				if (!el) return null
+				el.scrollIntoView({block: 'nearest', inline: 'nearest'})
+				const r = el.getBoundingClientRect()
+				return {x: r.left + r.width * fx, y: r.top + r.height * fy}
+			}, sel, fx, fy)
+			if (!at) throw new Error('not on the page: ' + sel)
+			return at
+		}
+		const realDrag = async (p, from, to) => {
+			const cdp = await p.createCDPSession()
+			try {
+				await cdp.send('Input.setInterceptDrags', {enabled: true})
+				const src = await pointOf(p, from.sel, from.fx ?? 0.3, from.fy ?? 0.5)
+				const intercepted = new Promise((ok, fail) => {
+					const timer = setTimeout(() => fail(new Error('no drag started at ' + from.sel)), 3000)
+					cdp.once('Input.dragIntercepted', (e) => { clearTimeout(timer); ok(e.data) })
+				})
+				const mouse = (type, at, extra = {}) => cdp.send('Input.dispatchMouseEvent', {type, x: at.x, y: at.y, button: 'left', ...extra})
+				await mouse('mouseMoved', src, {button: 'none'})
+				await mouse('mousePressed', src, {buttons: 1, clickCount: 1})
+				for (let i = 1; i <= 5; i++) await mouse('mouseMoved', {x: src.x + i * 3, y: src.y + i * 3}, {buttons: 1})
+				const data = await intercepted
+				const dst = await pointOf(p, to.sel, to.fx ?? 0.5, to.fy ?? 0.5)
+				const dragEvent = (type, at) => cdp.send('Input.dispatchDragEvent', {type, x: at.x, y: at.y, data})
+				const from0 = {x: src.x + 15, y: src.y + 15}
+				await dragEvent('dragEnter', from0)
+				const steps = Math.max(1, Math.round(Math.hypot(dst.x - from0.x, dst.y - from0.y) / 24))
+				for (let i = 1; i <= steps; i++) {
+					await dragEvent('dragOver', {x: from0.x + (dst.x - from0.x) * i / steps, y: from0.y + (dst.y - from0.y) * i / steps})
+					await sleep(8)
+				}
+				for (let i = 0; i < 3; i++) { await dragEvent('dragOver', dst); await sleep(30) }
+				await dragEvent('drop', dst)
+				await mouse('mouseReleased', dst, {buttons: 0, clickCount: 1})
+				return data
+			} finally {
+				await cdp.send('Input.setInterceptDrags', {enabled: false}).catch(() => {})
+				await cdp.detach().catch(() => {})
+			}
+		}
+		const titlesIn = (s, windowId) => (s.windows[windowId] || []).map((t) => t.url.replace(/^.*\/p\//, ''))
+		const groupOf = (s, id) => s.groups.find((g) => g.id === id)
+		// marks the label named Work, wherever it is now, for the selectors below
+		const mark = (p) => p.evaluate(() => {
+			for (const el of document.querySelectorAll('[data-check]')) el.removeAttribute('data-check')
+			const el = [...document.querySelectorAll('.tab-group-label')].find((e) => e.querySelector('.group-name')?.textContent === 'Work')
+			if (el) el.setAttribute('data-check', 'work')
+			return !!el
+		})
+		const inGroup = (s, windowId, id) => (s.windows[windowId] || []).filter((t) => t.groupId === id).map((t) => t.url.replace(/^.*\/p\//, '')).join()
+		{
+			const f = await fixture()
+			const p = await openPopup()
+			await p.waitForSelector('#window-' + f.b.id + ' .tab-group-label', {timeout: 5000})
+			// (a) onto Bravo, in its left half: before Bravo in window A
+			const data = await realDrag(p, {sel: '#window-' + f.b.id + ' .tab-group-label'}, {sel: '#tab-' + f.a.tabs[1], fx: 0.2})
+			check('the drag carries the group', JSON.stringify(data.items || data).includes('x-tab-manager-group'), JSON.stringify(data).slice(0, 300))
+			let s = await until(async () => { const st = await state(); return groupOf(st, f.groupId)?.windowId === f.a.id ? st : null }) || await state()
+			check('the dropped group is in window A, before Bravo', titlesIn(s, f.a.id).join() === 'Alpha,Echo,Foxtrot,Bravo,Charlie,Delta', JSON.stringify(titlesIn(s, f.a.id)))
+			check('with its name, color and both tabs', groupOf(s, f.groupId)?.title === 'Work' && groupOf(s, f.groupId)?.color === 'red' && inGroup(s, f.a.id, f.groupId) === 'Echo,Foxtrot', JSON.stringify(s.groups))
+			check('window B lost them', titlesIn(s, f.b.id).join() === 'Golf', JSON.stringify(titlesIn(s, f.b.id)))
+			check('the popup shows the label in window A', !!await until(() => p.$('#window-' + f.a.id + ' .tab-group-label').then((el) => !!el)))
+			// (b) within window A, onto Delta's right half: to the end
+			await realDrag(p, {sel: '#window-' + f.a.id + ' .tab-group-label'}, {sel: '#tab-' + f.a.tabs[3], fx: 0.85})
+			s = await until(async () => { const st = await state(); return titlesIn(st, f.a.id).join() === 'Alpha,Bravo,Charlie,Delta,Echo,Foxtrot' ? st : null }) || await state()
+			check('dragged within its window it goes to the end', titlesIn(s, f.a.id).join() === 'Alpha,Bravo,Charlie,Delta,Echo,Foxtrot', JSON.stringify(titlesIn(s, f.a.id)))
+			check('and keeps its tabs', inGroup(s, f.a.id, f.groupId) === 'Echo,Foxtrot')
+			// (c) into the middle of another group: Alpha and Bravo in "Two"; a
+			// drop before Bravo is in the middle of Two: Work goes after Two
+			const two = await api(async (ids) => { const id = await chrome.tabs.group({tabIds: ids}); await chrome.tabGroups.update(id, {title: 'Two', color: 'blue'}); return id }, f.a.tabs.slice(0, 2))
+			await until(() => p.$$eval('#window-' + f.a.id + ' .tab-group-label', (els) => els.length === 2))
+			await mark(p)
+			await realDrag(p, {sel: '[data-check="work"]'}, {sel: '#tab-' + f.a.tabs[1], fx: 0.2})
+			s = await until(async () => { const st = await state(); return titlesIn(st, f.a.id).join() === 'Alpha,Bravo,Echo,Foxtrot,Charlie,Delta' ? st : null }) || await state()
+			check('dropped into another group\'s middle it lands right after that group', titlesIn(s, f.a.id).join() === 'Alpha,Bravo,Echo,Foxtrot,Charlie,Delta', JSON.stringify(titlesIn(s, f.a.id)))
+			check('both groups stay whole', inGroup(s, f.a.id, two) === 'Alpha,Bravo' && inGroup(s, f.a.id, f.groupId) === 'Echo,Foxtrot', JSON.stringify(s.windows[f.a.id]))
+			// (e) the menu: a new tab at the group's end, in the group
+			const openMenuOf = async (sel) => {
+				await p.hover(sel)
+				await click(p, sel + ' .group-more')
+				return !!await p.waitForSelector('.group-menu', {timeout: 3000}).catch(() => null)
+			}
+			await mark(p)
+			check('the menu has New tab in group and Move to new window before Ungroup', await openMenuOf('[data-check="work"]') && await p.$$eval('.group-menu-item', (els) => els.map((e) => e.dataset.action).join()) === 'new-tab,move-window,ungroup')
+			await click(p, '.group-menu-item[data-action="new-tab"]')
+			s = await until(async () => { const st = await state(); return (st.windows[f.a.id] || []).filter((t) => t.groupId === f.groupId).length === 3 ? st : null }) || await state()
+			const tabsA = s.windows[f.a.id] || []
+			const workTabs = tabsA.filter((t) => t.groupId === f.groupId)
+			check('"New tab in group" adds a tab at the group\'s end', workTabs.length === 3 && tabsA.indexOf(workTabs[2]) === tabsA.indexOf(workTabs[1]) + 1 && !/\/p\//.test(workTabs[2].url), JSON.stringify(tabsA))
+			// (d) Move to new window
+			await until(() => p.$$eval('.group-menu', (els) => els.length === 0))
+			await mark(p)
+			await openMenuOf('[data-check="work"]')
+			const before = Object.keys(s.windows)
+			await click(p, '.group-menu-item[data-action="move-window"]')
+			s = await until(async () => { const st = await state(); const w = groupOf(st, f.groupId)?.windowId; return w && !before.includes(String(w)) ? st : null }) || await state()
+			const nw = groupOf(s, f.groupId)?.windowId
+			check('"Move to new window" puts the group in a new window', !!nw && !before.includes(String(nw)), JSON.stringify(s.groups))
+			check('with its name, color and its three tabs, and no blank tab left', groupOf(s, f.groupId)?.title === 'Work' && groupOf(s, f.groupId)?.color === 'red' && (s.windows[nw] || []).length === 3 && (s.windows[nw] || []).every((t) => t.groupId === f.groupId), JSON.stringify(s.windows[nw]))
+			check('window A keeps its own tabs and Two', titlesIn(s, f.a.id).join() === 'Alpha,Bravo,Charlie,Delta' && inGroup(s, f.a.id, two) === 'Alpha,Bravo', JSON.stringify(titlesIn(s, f.a.id)))
+			check('the popup logged no error', p.errors.length === 0, p.errors.join(' | '))
+			await p.close()
+		}
+		{
+			// (f) the List view: the header line dragged onto Alpha's top half
+			const f = await fixture({layout: 'vertical'})
+			const p = await openPopup()
+			await p.waitForSelector('#window-' + f.b.id + ' .tab-group-header', {timeout: 5000})
+			await realDrag(p, {sel: '#window-' + f.b.id + ' .tab-group-header .group-name', fx: 0.5}, {sel: '#tab-' + f.a.tabs[0], fy: 0.2})
+			const s = await until(async () => { const st = await state(); return groupOf(st, f.groupId)?.windowId === f.a.id ? st : null }) || await state()
+			check('List: the header line dragged onto Alpha puts the group first in window A', titlesIn(s, f.a.id).join() === 'Echo,Foxtrot,Alpha,Bravo,Charlie,Delta' && inGroup(s, f.a.id, f.groupId) === 'Echo,Foxtrot', JSON.stringify(titlesIn(s, f.a.id)))
 			check('the popup logged no error', p.errors.length === 0, p.errors.join(' | '))
 			await p.close()
 		}

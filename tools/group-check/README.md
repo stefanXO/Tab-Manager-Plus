@@ -32,6 +32,13 @@ What it checks:
 - **The list view**: one header line with "2 tabs", the chevron centred on the favicons and the name on the titles;
   a click on it collapses the browser's group and leaves the line alone; expanding in the browser brings the rows
   back; its ⋯ opens the menu without collapsing.
+- **Move a group** with real drags (Chrome's drag pipeline, as `tools/drag-check` drives it: the label pressed
+  and moved, `Input.setInterceptDrags`, `Input.dispatchDragEvent`): the label of window B dropped on the left half
+  of a tab of window A puts the whole group there, before that tab, with its name, color and tabs, and window B
+  loses them; dragged within its window onto the last tab's right half it goes to the end; dropped into the
+  middle of another group it lands right after that group and both stay whole. The menu: "New tab in group"
+  adds a tab at the group's end, "Move to new window" puts the group in a new window with its name and color and
+  no blank tab. The List view's header line dragged onto the top of the first tab puts the group first.
 - **Group selected** with the popup in another window than the tabs: the new group is made in the tabs' own window.
   (Left to itself the browser makes a new group in the popup's window and moves the tabs there.)
 - **A saved tab opened between two tabs of a group** joins it; opened at the end of the window it does not.
@@ -41,5 +48,6 @@ What it checks:
 
 A headless browser cannot answer the question an optional permission asks, so the checks install the copy with
 `tabGroups` granted up front. Turning "Show tab groups" on and off in the options (the browser's own question, the
-list following without a reload) is a hand check. Firefox has its own four checks in `tools/firefox-check`
-(G01 to G04: the label and its menu, Group selected, save and restore, collapse through the label).
+list following without a reload) is a hand check. Firefox has its own five checks in `tools/firefox-check`
+(G01 to G05: the label and its menu, Group selected, save and restore, collapse through the label, "Move to new window";
+real drags are not possible in a headless Firefox, so moving a group by dragging is a hand check there).

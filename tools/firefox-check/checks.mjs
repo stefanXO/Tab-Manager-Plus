@@ -1201,5 +1201,27 @@ export function checks(ctx) {
 		return 'the label click collapsed the browser\'s group, the popup kept the label with the count; expanded in the browser, Delta and Echo are back, ' + s
 	})
 
+	add('G05', 'Tab groups: "Move to new window" in the group\'s ⋯ menu puts the whole group in a new window with its name and color, and leaves no blank tab (dragging a group is a hand check: real drags are MANUAL in a headless Firefox)', '-', async () => {
+		const {w2} = await fixture({saved: false, prefsWindow: false})
+		const g = await makeGroup(w2)
+		const p = await openPopup('tab', 'tab', {saved: false})
+		await p.waitFor(`document.querySelector('.tab-group-label') ? true : false`, 8000)
+		await p.hover('.tab-group-label', 0.25)
+		await p.click('.tab-group-label .group-more')
+		await p.waitFor(`document.querySelector('.group-menu-item[data-action="move-window"]') ? true : false`, 5000)
+		expect(await p.ev(`return [...document.querySelectorAll('.group-menu-item')].map((e) => e.dataset.action)`), ['new-tab', 'move-window', 'ungroup'], 'menu entries')
+		await p.click('.group-menu-item[data-action="move-window"]')
+		let now = w2
+		for (const t0 = Date.now(); now === w2 && Date.now() - t0 < 8000;) {
+			await sleep(150)
+			now = await h.api(`return (await B.tabGroups.get(A)).windowId`, g)
+		}
+		if (now === w2) throw new Error('the group is still in its window ' + w2)
+		expect(await groupsIn(now), [['Work', 'red']], 'groups in the new window')
+		expect(await titlesOf(now), ['Delta', 'Echo'], 'tabs of the new window')
+		expect(await titlesOf(w2), ['Foxtrot'], 'tabs left in the old window')
+		return 'the group moved to window ' + now + ' with [Work, red] and its two tabs, no blank tab; Foxtrot stayed'
+	})
+
 	return list
 }
