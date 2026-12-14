@@ -1848,3 +1848,10 @@ date,metric,value
 2026-12-11,chrome_new_5,10
 2026-12-11,chrome_rating_avg,4.66
 2026-12-11,chrome_ratings,1142
+2026-12-11,firefox_new_5,5
+2026-12-11,firefox_rating_avg,4.52
+2026-12-14,chrome_rating,4.8
+2026-12-14,firefox_rating,4.52
+2026-12-14,firefox_ratings,271
+2026-12-14,firefox_users,4151
+2026-12-14,stars,525
