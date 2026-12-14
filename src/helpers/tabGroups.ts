@@ -349,6 +349,75 @@ export async function updateGroup(id : number, props : Partial<Pick<TabGroup, "t
 	await tabGroups.update(id, props);
 }
 
+// A tab of the window a group is moved into, in the window's order
+export interface MoveOrderTab {
+	id : number;
+	groupId? : number;
+	pinned? : boolean;
+}
+
+/**
+ * Where a dragged group goes: the index for tabGroups.move (the place its
+ * first tab gets; -1: the window's end), or null when the drop changes
+ * nothing. `order`: the tabs of the window dropped on, in their order (the
+ * group's own tabs in it when that is its own window). `gap`: where the drop
+ * marker is, counted in `order` (before the tab at that index; undefined or
+ * order.length: the end).
+ *
+ * - A group never lands inside another group: dropped between two tabs of
+ *   one, it goes before that group when the drop is in its first half,
+ *   after it otherwise.
+ * - Never before or between the pinned tabs: then right after the last one.
+ * - Dropped inside itself, or right before or after itself: nothing.
+ * - In its own window the browser counts the index with the group taken out.
+ */
+export function groupMoveIndex(order : readonly MoveOrderTab[], groupId : number, gap? : number) : number | null {
+	const n = order.length;
+	let at = gap === undefined || gap > n ? n : Math.max(0, gap);
+	const inGroup = (i : number, g : number) => i >= 0 && i < n && order[i].groupId === g;
+	// the group's own run in this window, if it is here
+	let s = order.findIndex((t) => t.groupId === groupId);
+	let e = s;
+	if (s >= 0) while (e < n && order[e].groupId === groupId) e++;
+	const stays = () => s >= 0 && at >= s && at <= e;
+	if (stays()) return null;
+	// between two tabs of another group: before or after that group
+	const other = at > 0 && at < n ? order[at].groupId : undefined;
+	if (other !== undefined && other !== NO_GROUP && other !== groupId && inGroup(at - 1, other)) {
+		let a = at, b = at;
+		while (inGroup(a - 1, other)) a--;
+		while (inGroup(b, other)) b++;
+		at = at - a < b - at ? a : b;
+	}
+	// not before or between the pinned tabs
+	let pinned = 0;
+	while (pinned < n && order[pinned].pinned) pinned++;
+	if (at < pinned) at = pinned;
+	if (stays()) return null;
+	if (at >= n) return -1;
+	// in its own window: counted with the group taken out
+	return s >= 0 && at > s ? at - (e - s) : at;
+}
+
+/** Moves the group to the window at `index` (its first tab's place; -1: the end). Nothing without the API. */
+export async function moveGroup(groupId : number, windowId : number, index : number) : Promise<void> {
+	const tabGroups = api();
+	if (!tabGroups) return;
+	await tabGroups.move(groupId, { windowId, index });
+}
+
+/** Opens a new tab at the end of the group, in the group, in its window (made the active tab, as the window's "Open a new tab" does). The new tab's id, or undefined without the API. */
+export async function newTabInGroup(groupId : number, windowId : number) : Promise<number | undefined> {
+	if (!groupsAvailable()) return undefined;
+	const tabs = tabsApi();
+	const inGroup : { index : number }[] = await tabs.query({ groupId });
+	const last = inGroup.reduce((max, t) => Math.max(max, t.index), -1);
+	const made : { id? : number } = await tabs.create({ windowId, index: last + 1 });
+	if (made.id === undefined) return undefined;
+	await tabs.group({ tabIds: [made.id], groupId });
+	return made.id;
+}
+
 /** After tabs moved in a window: tabs between two tabs of a group join it, a tab away from the rest of its group leaves it. Never rejects. */
 export async function regroupMoved(windowId : number, moved : ReadonlySet<number>) : Promise<void> {
 	if (!groupsAvailable() || moved.size === 0) return;

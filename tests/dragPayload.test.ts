@@ -8,7 +8,7 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { encodeSaved, decodeSaved, encodeIds, decodeIds, readTabDrag, isTabDrag, isOwnDrag, isTextField, stackTiles, stackLabel, stackKind } from "../src/popup/dragPayload.ts";
+import { encodeSaved, decodeSaved, encodeIds, decodeIds, encodeGroup, decodeGroup, isGroupDrag, GROUP_DRAG, readTabDrag, isTabDrag, isOwnDrag, isTextField, stackTiles, stackLabel, stackKind } from "../src/popup/dragPayload.ts";
 import { SAVED_TAB_DRAG } from "../src/popup/savedDrag.ts";
 import { OPEN_TAB_DRAG } from "../src/popup/savedAdd.ts";
 import { SAVED_WINDOW_DRAG } from "../src/popup/sessionOrder.ts";
@@ -203,5 +203,25 @@ describe("isTextField", () => {
 		assert.equal(isTextField({ tagName: "H3", isContentEditable: false }), false);
 		assert.equal(isTextField(null), false);
 		assert.equal(isTextField(undefined), false);
+	});
+});
+
+describe("a tab group's drag", () => {
+	test("encodes and decodes the group, its window and its tabs", () => {
+		const text = encodeGroup({ groupId: 7, windowId: 3, tabIds: [11, 12] });
+		assert.deepEqual(decodeGroup(text), { kind: "group", groupId: 7, windowId: 3, tabIds: [11, 12] });
+	});
+	test("garbage or a missing id gives null; bad tab ids are left out", () => {
+		for (const bad of [null, "", "x", "[]", "{}", '{"groupId":-1,"windowId":1}', '{"groupId":1.5,"windowId":1}', '{"groupId":1}']) assert.equal(decodeGroup(bad), null, String(bad));
+		assert.deepEqual(decodeGroup('{"groupId":1,"windowId":2,"tabIds":[3,"4",-5,3,6]}'), { kind: "group", groupId: 1, windowId: 2, tabIds: [3, 6] });
+	});
+	test("a drop reads it from its own type, and it counts as a tab drag", () => {
+		const data = transfer({ [GROUP_DRAG]: encodeGroup({ groupId: 7, windowId: 3, tabIds: [11] }), Text: "x" });
+		assert.deepEqual(readTabDrag(data), { kind: "group", groupId: 7, windowId: 3, tabIds: [11] });
+		assert.equal(isGroupDrag(data.types), true);
+		assert.equal(isTabDrag(data.types), true);
+		assert.equal(isOwnDrag(data.types), true);
+		assert.equal(isGroupDrag([OPEN_TAB_DRAG]), false);
+		assert.equal(readTabDrag(transfer({ [GROUP_DRAG]: "nope" })), null);
 	});
 });
