@@ -120,7 +120,9 @@ export class Session extends React.Component<ISession, ISessionState> {
 		});
 		if (!hideWindow) {
 			if (!!this.props.tabactions) {
-				tabs.push(
+				// the age and the actions in one wrapper, the last line of a block
+				// card (css/layout/view-blocks.css); elsewhere display: contents
+				tabs.push(<div key={"sessionfooter_" + this.props.session.id} className="window-footer">{[
 					<div key={"sessionnl_" + this.props.session.id} className="newliner" />,
 					<div
 						key={"sessionage_" + this.props.session.id}
@@ -155,7 +157,7 @@ export class Session extends React.Component<ISession, ISessionState> {
 							onClick={this.close}
 						/>
 					</div>
-				);
+				]}</div>);
 			}
 
 			if (this.props.windowTitles) {

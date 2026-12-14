@@ -196,6 +196,9 @@ export class Window extends React.Component<IWindow, IWindowState> {
 			);
 		});
 		if (!hideWindow) {
+			// the age and the actions in one wrapper, the last line of a block
+			// card (css/layout/view-blocks.css); elsewhere display: contents
+			const footerStart = tabs.length;
 			if (!!this.props.lastActive) {
 				tabs.push(
 					<div
@@ -280,6 +283,9 @@ export class Window extends React.Component<IWindow, IWindowState> {
 						/>
 					</div>
 				);
+			}
+			if (tabs.length > footerStart) {
+				tabs.push(<div key={"windowfooter_" + this.props.window.id} className="window-footer">{tabs.splice(footerStart)}</div>);
 			}
 			if (this.props.windowTitles) {
 				titleAdded = true;
