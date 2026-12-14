@@ -8,7 +8,7 @@ A Number For Every Window
 - Hover over the icon to see more: how many tabs and windows you have open, how many tabs your largest window holds, and how many tabs are asleep, pinned, playing sound, muted, open twice or private
 
 Columns As Wide As You Like
-- In the List, Block and Big Block views you can drag the gap between any two columns to make the columns wider or narrower. Tab Manager Plus remembers the width for each view and fits as many columns as there is room for, so the popup and a tab of its own both look right. A double click on the gap brings the usual width back (#157)
+- In the List, Block and Big Block views you can drag the gap between any two columns to make the columns wider or narrower. Tab Manager Plus remembers the width for each view and fits as many columns as there is room for, so the popup and a tab of its own both look right. A double click on the gap brings the usual width back. With the keyboard, Tab to the gap and press the Left arrow for one column more, the Right arrow for one fewer, or Delete for the usual width (#157)
 - In the List view, drag the gap all the way to the right for one column, at any width. The same choice is in the options under Window style: List columns, Auto or One column (#302)
 - Block and Big Block windows fill their whole width with tabs: the tiles grow a little, so there is no empty strip at the right of a window
 
@@ -20,7 +20,7 @@ Bigger Or Bolder Text
 
 Fixes And Small Changes
 - Microsoft Edge: opening saved tabs left an empty new tab in the new window. It is closed now, and the window opens on the tab that was in front when you saved it
-- In the Block and Big Block views, a window's age ("43 minutes ago") covered its buttons when the window was narrow. It now sits next to the buttons, or on the line above them
+- In the Block and Big Block views, a window's age ("43 minutes ago") covered its buttons when the window was narrow. It now sits on the line with the buttons, left of them; on a window too narrow for both, the buttons go to a line of their own
 - While Tab Manager Plus is open, it does half the work when a tab changes. A tab that keeps changing (a title that counts up, a blinking message count) no longer holds back the list: other changes show within a second
 
 7.1.0 (2026-12-10)
