@@ -3,17 +3,18 @@
 import * as React from "react";
 import {createPortal} from "react-dom";
 import {maybePluralize} from "@helpers/utils";
-import {TabGroup, GroupColor, GROUP_COLORS, groupCss, updateGroup, groupInto, ungroupAll} from "@helpers/tabGroups";
+import {TabGroup, GroupColor, GROUP_COLORS, groupCss, updateGroup, groupInto, ungroupAll, newTabInGroup} from "@helpers/tabGroups";
 import {nativeButtonKeyDown} from "../buttonKeys";
 
 // The options of a browser tab group (TabGroupHeader.tsx, its "⋯" button):
-// the name, the nine colours, "Add selected tabs" and "Ungroup".
+// the name, the nine colours, "Add selected tabs", "New tab in group",
+// "Move to new window" and "Ungroup".
 //
 // It is put in the page's body (a portal) at a fixed place under the label
 // or header line, moved so it stays inside the popup: a window card never
 // clips it. The name field has the focus; Enter or a click outside the menu
 // keeps the typed name, Escape closes it without. A colour applies at once
-// and the menu stays open. "Add selected tabs" and "Ungroup" close it.
+// and the menu stays open. The other entries close it.
 //
 // React passes the menu's events up to the label it belongs to and on to
 // the popup's own key handling (TabManager.checkKey) and the card's click:
@@ -34,6 +35,8 @@ interface IGroupMenu {
 	onClose : (refocus : boolean) => void;
 	// an action the browser refused
 	onError : (what : string, err : unknown) => void;
+	// "Move to new window" (the worker does it, TabManager.groupToNewWindow)
+	onMoveWindow : () => void;
 }
 
 interface IGroupMenuState {
@@ -154,6 +157,14 @@ export class GroupMenu extends React.Component<IGroupMenu, IGroupMenuState> {
 						<span className="group-menu-count" aria-label={maybePluralize(add, "tab")}>{add}</span>
 					</button>
 				) : null}
+				<button type="button" className="group-menu-item" data-action="new-tab" onKeyDown={nativeButtonKeyDown} onClick={this.newTab}>
+					<span className="group-menu-icon icon add" aria-hidden="true" />
+					<span className="group-menu-text">New tab in group</span>
+				</button>
+				<button type="button" className="group-menu-item" data-action="move-window" onKeyDown={nativeButtonKeyDown} onClick={this.moveWindow}>
+					<span className="group-menu-icon icon new" aria-hidden="true" />
+					<span className="group-menu-text">Move to new window</span>
+				</button>
 				<button type="button" className="group-menu-item" data-action="ungroup" onKeyDown={nativeButtonKeyDown} onClick={this.ungroup}>
 					<span className="group-menu-icon icon group-ungroup" aria-hidden="true" />
 					<span className="group-menu-text">Ungroup</span>
@@ -212,6 +223,16 @@ export class GroupMenu extends React.Component<IGroupMenu, IGroupMenuState> {
 		const ids = this.props.addable;
 		this.close(true, false);
 		groupInto(ids, this.props.group.id).catch((err) => this.props.onError("add the tabs to the group", err));
+	}
+	// a new tab after the group's last one, in the group, made the active tab
+	// (as the window's "Open a new tab" does)
+	newTab = () => {
+		this.close(true, false);
+		newTabInGroup(this.props.group.id, this.props.group.windowId).catch((err) => this.props.onError("open a new tab in the group", err));
+	}
+	moveWindow = () => {
+		this.close(true, false);
+		this.props.onMoveWindow();
 	}
 	ungroup = () => {
 		const id = this.props.group.id;

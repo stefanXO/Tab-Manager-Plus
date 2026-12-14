@@ -15,7 +15,7 @@ import {buildSavedWindow, newSessionId} from '@helpers/sessions';
 import {isSavedWindowDrag} from '../sessionOrder';
 import {isSavedTabDrag} from '../savedDrag';
 import {isOpenTabDrag} from '../savedAdd';
-import {readTabDrag, isTabDrag} from '../dragPayload';
+import {readTabDrag, isTabDrag, isGroupDrag} from '../dragPayload';
 import {DRAG_DONE} from '../dragDone';
 import {tabShow, isHiddenTab, hidesWholeWindow} from '../selectedShown';
 import {tabDropBefore} from '../tabDropSide';
@@ -334,6 +334,7 @@ export class Window extends React.Component<IWindow, IWindowState> {
 					interactive={true}
 					tabIds={this.props.tabs.slice(run.start, run.end).map((t) => t.id)}
 					addable={selectedHere.filter((t) => t.groupId !== run.group.id).map((t) => t.id)}
+					incognito={!!this.props.window.incognito}
 				/>
 			));
 			if (tiles.length) {
@@ -403,8 +404,12 @@ export class Window extends React.Component<IWindow, IWindowState> {
 		// the dragged saved tabs are gone) or change nothing (one tab on its own
 		// place): the browser's not-allowed cursor, no marker (Tab.dragOver) and
 		// no outline. A drag that ends here shows the reason (TabManager.dragDone).
-		if (isSavedTabDrag(e.dataTransfer?.types) || isOpenTabDrag(e.dataTransfer?.types)) {
-			const place = this.dropPlace(e);
+		// A tab group (dragged by its name) goes next to the tab under the
+		// pointer, or anywhere else on the card to the window's end.
+		const group = isGroupDrag(e.dataTransfer?.types);
+		if (isSavedTabDrag(e.dataTransfer?.types) || isOpenTabDrag(e.dataTransfer?.types) || group) {
+			const onTab = !!(e.target as Element)?.closest?.(".tab");
+			const place = group && !onTab ? { tabId: undefined, before: false } : this.dropPlace(e);
 			if (!this.context.openDropOver(this.props.window.id, place.tabId, place.before)) {
 				this.stopProp(e);
 				e.dataTransfer.dropEffect = "none";
@@ -417,7 +422,7 @@ export class Window extends React.Component<IWindow, IWindowState> {
 		// of left to the browser's guess: saved tabs open here as copies, the
 		// saved window keeps them; open tabs move here
 		if (isSavedTabDrag(e.dataTransfer?.types)) e.dataTransfer.dropEffect = "copy";
-		else if (isOpenTabDrag(e.dataTransfer?.types)) e.dataTransfer.dropEffect = "move";
+		else if (isOpenTabDrag(e.dataTransfer?.types) || group) e.dataTransfer.dropEffect = "move";
 		// the whole card shows where the tabs would land (css/components/drag.css)
 		if (!this.state.dropTarget) this.setState({ dropTarget: true });
 	}
@@ -479,6 +484,11 @@ export class Window extends React.Component<IWindow, IWindowState> {
 		if (!isTabDrag(e.dataTransfer?.types)) return;
 		this.stopProp(e);
 		const dragged = readTabDrag(e.dataTransfer);
+		// a tab group dropped on the card, not on a tab: to the window's end
+		if (isGroupDrag(e.dataTransfer?.types)) {
+			this.context.dropWindow(this.props.window.id, dragged);
+			return;
+		}
 
 		const closest = this.closestTab(e.nativeEvent.clientX, e.nativeEvent.clientY);
 		if (closest) {

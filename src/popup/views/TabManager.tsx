@@ -1,7 +1,7 @@
 import {getLocalStorage, setLocalStorage, getLocalStorageMap} from "@helpers/storage";
 import {LiveStorage, LiveMark, idMap, idList} from "../liveStorage";
 import {LIVE_KEYS, LiveKey} from "../boot";
-import {TabGroup, loadGroups, groupEvents, groupsAvailable, groupsOnNow, GROUPS_PERMISSION, foldedAway, regroupMoved, updateGroup} from "@helpers/tabGroups";
+import {TabGroup, loadGroups, groupEvents, groupsAvailable, groupsOnNow, GROUPS_PERMISSION, foldedAway, regroupMoved, updateGroup, groupMoveIndex, moveGroup} from "@helpers/tabGroups";
 import {readSettings, writeBootCache, SETTING_DEFAULTS, Settings, Layout, LAYOUT, saveSetting, isBlockLayout} from "@helpers/settings";
 import {sortWindows} from "@helpers/windows";
 import {pickWindowOrder, boundsSignature, BOUNDS_POLL_MS, WindowOrder, WINDOW_ORDER_LABELS, WINDOW_ORDER_DIRECTIONS} from "@helpers/windowOrder";
@@ -60,8 +60,8 @@ import {SavedWrites, SavedChange} from "../savedWrites";
 import {stampUpdated} from "../savedUpdated";
 import {moveUndoRecord, undoMove, emptiedText, undoneText, UndoOffers, MoveUndo} from "../moveUndo";
 import type {SavedTabRef} from "../sessionKeys";
-import {stackTiles, stackKind, encodeSaved, encodeIds, TabDrag, isOwnDrag, isTextField} from "../dragPayload";
-import {setStackImage, StackTile} from "../dragImage";
+import {stackTiles, stackKind, encodeSaved, encodeIds, encodeGroup, TabDrag, GroupDrag, isOwnDrag, isTextField} from "../dragPayload";
+import {setStackImage, setGroupImage, StackTile} from "../dragImage";
 import {ACTION_BUTTON, nativeButtonKeyDown} from "../buttonKeys";
 import {Icon} from "@icons/Icon";
 import {ICON_FAMILY} from "../icons";
@@ -202,6 +202,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// from dragstart until the drop or the drag's end: dropped on a saved
 	// window they are copied into it (../savedAdd.ts)
 	private draggingOpen : browser.Tabs.Tab[] | null = null;
+	// the tab group being dragged by its name (../dragPayload.ts GroupDrag),
+	// from dragstart until the drop or the drag's end
+	private draggingGroup : GroupDrag | null = null;
 	// the saved window whose card is being dragged (../sessionOrder.ts), from
 	// dragstart until the drop or the drag's end
 	private draggingSession : string | null = null;
@@ -387,6 +390,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			deleteTab: (id) => this.deleteTab(id),
 			toggleBrowserCollapse: (groupId) => { void this.toggleBrowserCollapse(groupId); },
 			drag: (e, id) => this.drag(e, id),
+			dragGroup: (e, group, name, color) => this.dragGroup(e, group, name, color),
+			groupToNewWindow: (groupId, incognito) => { void this.groupToNewWindow(groupId, incognito); },
 			drop: (id, before, dragged) => { this.drop(id, before, dragged); },
 			dropWindow: (windowId, dragged) => { this.dropWindow(windowId, dragged); },
 			dragFavicon: (icon) => this.dragFavicon(icon),
@@ -1639,6 +1644,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		return false;
 	}
 	private openDropAnswer(windowId : number, tabId : number | undefined, before : boolean) : { verdict : DropVerdict, text : string } {
+		if (this.draggingGroup) return this.groupDropAnswer(this.draggingGroup, windowId, tabId, before);
 		// a drag started in another Tab Manager page is not known here: taken, the drop reads its data
 		const saved = this.draggingSaved;
 		if (saved && saved.length > 0) {
@@ -1659,6 +1665,26 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			return { verdict: v.verdict, text: dropErrorText("moved", "tab", open.length, 0, v.left) };
 		}
 		return { verdict: "moves", text: "" };
+	}
+	// A tab group dragged over an open window or tab: refused across private
+	// and normal (as tabs are), nothing when it would not move
+	// (groupMoveIndex: dropped inside itself or next to itself)
+	private groupDropAnswer(group : GroupDrag, windowId : number, tabId : number | undefined, before : boolean) : { verdict : DropVerdict, text : string } {
+		const target = this.state.windowsbyid.get(windowId);
+		if (!target) return { verdict: "moves", text: "" };
+		const left = this.groupKindLeft(group, !!target.incognito);
+		if (left) return { verdict: "refused", text: dropErrorText("moved", "tab", group.tabIds.length, 0, [left]) };
+		const order = (target.tabs || []).slice().sort((a, b) => a.index - b.index).map((t) => ({ id: t.id!, groupId: t.groupId, pinned: t.pinned }));
+		const next = tabId === undefined ? undefined : this.state.tabsbyid.get(tabId);
+		const gap = next ? next.index + (before ? 0 : 1) : undefined;
+		return { verdict: groupMoveIndex(order, group.groupId, gap) === null ? "none" : "moves", text: "" };
+	}
+	// why a group may not go to a private (`privateTarget`) or normal window:
+	// its tabs are of the other kind; null when it may
+	private groupKindLeft(group : GroupDrag, privateTarget : boolean) : Left | null {
+		const source = this.state.windowsbyid.get(group.windowId);
+		if (!source || !!source.incognito === privateTarget) return null;
+		return { reason: privateTarget ? "normal-to-private-window" : "private-to-normal-window", n: group.tabIds.length };
 	}
 	// this dragover is over a target that refuses the drag; `text` is the
 	// notice if it ends there ("" when there is nothing to say)
@@ -3176,6 +3202,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.draggingSession = null;
 		this.draggingSaved = null;
 		this.draggingOpen = null;
+		this.draggingGroup = null;
 		document.dispatchEvent(new Event(DRAG_DONE));
 	}
 	// every dragover starts without a refusing target: the handlers of the
@@ -3198,8 +3225,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// window and index, or the open tab ids. A drag of several tabs gets a
 	// drag image of stacked tiles and their number (../dragImage.ts).
 	drag(e : React.DragEvent<HTMLDivElement>, id : number) : string {
-		// a tab drag: no saved window card is being dragged
+		// a tab drag: no saved window card or group is being dragged
 		this.draggingSession = null;
+		this.draggingGroup = null;
 		this.refusal = null;
 		this.dropped = false;
 		// A tab that is deleted or moved meanwhile (a saved tab another popup
@@ -3241,6 +3269,21 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.stackImage(e, id, ids);
 		return encodeIds(ids);
 	}
+	// A tab group's drag starts (its name label or header line): the whole
+	// group goes, the selection stays as it is. Remembered for the drop
+	// markers; the drag data is the group (../dragPayload.ts GROUP_DRAG).
+	dragGroup(e : React.DragEvent<HTMLDivElement>, group : { groupId : number, windowId : number, tabIds : number[] }, name : string, color : string) : string {
+		this.draggingSession = null;
+		this.draggingSaved = null;
+		this.draggingOpen = null;
+		this.draggingGroup = { kind: "group", ...group };
+		this.refusal = null;
+		this.dropped = false;
+		const source = e.currentTarget;
+		if (source instanceof Element) source.addEventListener("dragend", this.dragDone, { once: true });
+		setGroupImage(e.dataTransfer, name, color, group.tabIds.length);
+		return encodeGroup(group);
+	}
 	// The drag image of a drag that takes several tabs: the tiles on screen
 	// of the dragged one and the next ones, as the popup draws them (favicon,
 	// title), and how many tabs go. In the layouts that show tabs as icons the
@@ -3273,6 +3316,15 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// a saved window card is no tab (open tabs and windows take no drop from it)
 		if (this.draggingSession && !dragged) return;
 		var tab : browser.Tabs.Tab = this.state.tabsbyid.get(id);
+		const group = this.droppedGroup(dragged);
+		if (group) {
+			if (!tab) {
+				this.leftOut("moved", "tab", group.tabIds.length, 0, [{ reason: "target-open-tab-gone", n: group.tabIds.length }]);
+				return;
+			}
+			await this.moveGroupTo(group, tab.windowId, tab.index + (before ? 0 : 1));
+			return;
+		}
 		const saved = this.droppedSaved(dragged);
 		if (saved) {
 			if (!tab) {
@@ -3292,6 +3344,12 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	}
 	async dropWindow(windowId : number, dragged? : TabDrag | null) {
 		if (this.draggingSession && !dragged) return;
+		const group = this.droppedGroup(dragged);
+		if (group) {
+			// no tab to go next to: at the end
+			await this.moveGroupTo(group, windowId, undefined);
+			return;
+		}
 		const saved = this.droppedSaved(dragged);
 		if (saved) {
 			// no tab to go next to: at the end
@@ -3301,6 +3359,68 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		const { tabs, asked } = this.movedTabs(dragged);
 		if (asked === 0) return;
 		await this.moveOpen(tabs, asked, windowId, undefined);
+	}
+	// the tab group a drop moves: the one the drop carries, else the one the
+	// popup remembers; null for any other drop
+	private droppedGroup(dragged? : TabDrag | null) : GroupDrag | null {
+		if (dragged) return dragged.kind === "group" ? dragged : null;
+		return this.draggingGroup;
+	}
+	// Moves the whole group to the open window `windowId`, before the tab at
+	// `gap` there (undefined: at its end), with tabGroups.move: its tabs keep
+	// the group, its name and colour, so nothing is regrouped afterwards. Not
+	// inside another group (before or after it), not before the pinned tabs,
+	// not between private and normal windows (../helpers/tabGroups.ts
+	// groupMoveIndex). A drop that changes nothing does nothing.
+	private async moveGroupTo(group : GroupDrag, windowId : number, gap : number | undefined) {
+		this.draggingGroup = null;
+		if (!this.state.groupsOn) return;
+		const n = group.tabIds.length;
+		const target = this.state.windowsbyid.get(windowId);
+		if (!target) {
+			this.leftOut("moved", "tab", n, 0, [{ reason: "target-open-window-gone", n }]);
+			return;
+		}
+		// where the group is now (another popup or the browser may have moved it)
+		const now = await browser.tabs.query({ groupId: group.groupId } as browser.Tabs.QueryQueryInfoType).catch(() => [] as browser.Tabs.Tab[]);
+		if (now.length === 0) {
+			this.leftOut("moved", "tab", n, 0, [{ reason: "dragged-open-gone", n }]);
+			return;
+		}
+		if (!!now[0].incognito !== !!target.incognito) {
+			this.leftOut("moved", "tab", now.length, 0, [{ reason: target.incognito ? "normal-to-private-window" : "private-to-normal-window", n: now.length }]);
+			return;
+		}
+		const there = await browser.tabs.query({ windowId }).catch(() => [] as browser.Tabs.Tab[]);
+		const order = there.sort((a, b) => a.index - b.index).map((t) => ({ id: t.id!, groupId: t.groupId, pinned: t.pinned }));
+		const index = groupMoveIndex(order, group.groupId, gap);
+		if (index === null) return;
+		try {
+			await moveGroup(group.groupId, windowId, index);
+		} catch (err) {
+			console.error("could not move the group", err);
+			this.board.error(refusedText("move the group", err));
+		}
+		this.update();
+	}
+	// The group's menu, "Move to new window": the worker makes a window of
+	// the same kind, moves the group into it with its name and colour, closes
+	// the new window's own blank tab and focuses it. The popup may close as
+	// the focus goes there; the worker finishes it.
+	async groupToNewWindow(groupId : number, incognito : boolean) {
+		let answer : { windowId? : number, error? : string } | undefined;
+		try {
+			answer = await browser.runtime.sendMessage<ICommand, { windowId? : number, error? : string }>({command: S.move_group_to_new_window, group_id: groupId, incognito});
+		} catch (err) {
+			answer = { error: err instanceof Error ? err.message : String(err) };
+		}
+		if (!answer || answer.windowId === undefined) {
+			this.board.error(refusedText("move the group to a new window", answer?.error ? new Error(answer.error) : undefined));
+			this.update();
+			return;
+		}
+		if (!!window.inPopup) window.close();
+		else this.update();
 	}
 	// Moves the open tabs `tabs` (of `asked` dragged) to the open window
 	// `windowId`, at `index` (undefined: its end, through the worker). Private

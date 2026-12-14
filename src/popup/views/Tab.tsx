@@ -13,7 +13,7 @@ import {sendAndWait} from "../messaging";
 import {isSavedWindowDrag} from "../sessionOrder";
 import {SAVED_TAB_DRAG, isSavedTabDrag} from "../savedDrag";
 import {OPEN_TAB_DRAG, isOpenTabDrag} from "../savedAdd";
-import {readTabDrag, isTabDrag} from "../dragPayload";
+import {readTabDrag, isTabDrag, isGroupDrag} from "../dragPayload";
 import {tabDropBefore} from "../tabDropSide";
 import {batchedTimeout} from "../batchedTimer";
 import {privateIcon} from "../privateIcon";
@@ -307,7 +307,7 @@ export class Tab extends React.Component<ITab, ITabState> {
 		// dragged saved tabs are gone) or change nothing (the tab on its own
 		// place): no marker. The window around says the not-allowed cursor
 		// (Window.dragOver, which asks the same).
-		if ((isSavedTabDrag(e.dataTransfer?.types) || isOpenTabDrag(e.dataTransfer?.types)) && !this.context.openDropOver(this.props.window.id, this.props.tab.id, first)) {
+		if ((isSavedTabDrag(e.dataTransfer?.types) || isOpenTabDrag(e.dataTransfer?.types) || isGroupDrag(e.dataTransfer?.types)) && !this.context.openDropOver(this.props.window.id, this.props.tab.id, first)) {
 			if (before || this.state.dragFavIcon) {
 				this.setState({ draggingOver: "", dragFavIcon: "" });
 				this.forceUpdate();

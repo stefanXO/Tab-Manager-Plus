@@ -22,7 +22,9 @@ export interface ICommand
 	tabs?: browser.Tabs.Tab[],
 	// saved tabs to open in an open window (../helpers/openTabs.ts)
 	saved_tabs?: ISavedTabOpen[],
-	incognito?: boolean
+	incognito?: boolean,
+	// a tab group (move_group_to_new_window)
+	group_id?: number
 }
 
 export interface IScreenBounds {
