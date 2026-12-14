@@ -1,7 +1,7 @@
 import {getLocalStorage, setLocalStorage, getLocalStorageMap} from "@helpers/storage";
 import {LiveStorage, LiveMark, idMap, idList} from "../liveStorage";
 import {LIVE_KEYS, LiveKey} from "../boot";
-import {readSettings, writeBootCache, SETTING_DEFAULTS, Settings, Layout, LAYOUT, saveSetting} from "@helpers/settings";
+import {readSettings, writeBootCache, SETTING_DEFAULTS, Settings, Layout, LAYOUT, saveSetting, isBlockLayout} from "@helpers/settings";
 import {sortWindows} from "@helpers/windows";
 import {pickWindowOrder, boundsSignature, BOUNDS_POLL_MS, WindowOrder, WINDOW_ORDER_LABELS, WINDOW_ORDER_DIRECTIONS} from "@helpers/windowOrder";
 import {SortMenu} from "./SortMenu";
@@ -3162,7 +3162,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			}
 			// the favicon's tone class (a white or black icon needs its filter)
 			const tone = Array.from((icon || el).classList).find((c) => c.startsWith("icon-")) || "";
-			tiles.push({ fav, title: (el.getAttribute("data-hover") || "").split("\n")[0], tone });
+			// a block tile is as wide as its cell: the stack's tiles take that size
+			const box = isBlockLayout(this.state.layout) ? getComputedStyle(el) : null;
+			tiles.push({ fav, title: (el.getAttribute("data-hover") || "").split("\n")[0], tone, width: box?.width, height: box?.height });
 		}
 		if (tiles.length > 1) setStackImage(e.dataTransfer, tiles, ids.length, stackKind(this.state.layout));
 	}

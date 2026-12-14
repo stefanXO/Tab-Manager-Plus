@@ -52,7 +52,7 @@
 }
 /* Inside a card the tiles sit on a grid of equal columns that share the card's
    width: as many as fit at the tile's own size (--tile-pitch: the tile and its
-   margins), each tile in the middle of its cell. So a card that is not a whole
+   margins), each tile as wide as its cell. So a card that is not a whole
    number of tiles wide has no empty strip at its right side, and every row
    lines up with the one above. */
 .window-container.blocks, .window-container.blocks-big {
@@ -70,8 +70,15 @@
 	width: 100%;
 	padding: 0;
 }
-.window.block .windowcontainer > .icon.tab {
+/* a tile fills its cell and stays square, so the rows reach both edges of the
+   card: up to a third larger than its own size where few tiles fit in a row.
+   The favicon keeps its size, in the middle */
+.window.block .icon.tab {
 	float: none;
+	width: auto;
+	height: auto;
+	aspect-ratio: 1;
+	justify-self: stretch;
 }
 /* title on its own line (centred, truncated), tiles below, actions on a last line at the right */
 .window.block .windowTitle {
