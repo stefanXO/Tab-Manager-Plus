@@ -134,6 +134,12 @@ const sessions = {
 		sessionTab(2, "Mechanical keyboard - Amazon.com", "https://www.amazon.com/s?k=mechanical+keyboard", F("amazon.com")),
 	], [2400, 0, 1400, 900]),
 };
+// with the tab group states, "Conference reading" keeps two of its tabs in a
+// saved group, so its card shows them on their band with the name
+if ((globalThis.__fakeGroups || []).length) {
+	sessions.s1.tabGroups = [{ id: 601, title: "Wiki", color: "green", collapsed: false }];
+	for (const t of sessions.s1.tabs) t.groupId = t.index === 1 || t.index === 2 ? 601 : -1;
+}
 
 const store = {
 	layout: "blocks", tabWidth: 800, tabHeight: 600, animations: false, windowTitles: true, tabactions: true, badge: true,

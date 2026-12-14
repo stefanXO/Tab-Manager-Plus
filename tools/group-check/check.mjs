@@ -196,7 +196,7 @@ try {
 		const el = await p.waitForSelector(selector, {timeout: 5000})
 		const box = await el.boundingBox()
 		if (opts.mod) await p.keyboard.down(MOD)
-		await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2, {count: opts.count || 1})
+		await p.mouse.click(box.x + box.width * (opts.at || 0.5), box.y + box.height / 2, {count: opts.count || 1})
 		if (opts.mod) await p.keyboard.up(MOD)
 	}
 
@@ -207,62 +207,150 @@ try {
 		const p = await openPopup()
 		await sleep(500)
 		check('the popup lists every tab', await p.$$eval('.window:not(.session) .tab', (els) => els.length) >= 7)
-		check('no group header and no group box is shown', await p.$$eval('.tab-group-header, .tab-group-box', (els) => els.length) === 0)
-		check('no tab carries a group bar', await p.$$eval('.tab.grouped', (els) => els.length) === 0)
+		check('no group label, header line or band is shown', await p.$$eval('.tab-group-label, .tab-group-header, .tab-group-cell, .tab-group-band', (els) => els.length) === 0)
+		check('no tab is marked as grouped', await p.$$eval('.tab.grouped', (els) => els.length) === 0)
 		check('the popup logs no error', p.errors.length === 0, p.errors.join(' | '))
 		const s = await state()
 		check('the browser still has the group', s.windows[f.b.id].filter((t) => t.groupId === f.groupId).length === 2)
 		await p.close()
 	} else {
 		// ------------------------------------------------------- the popup
-		console.log('\nthe popup shows the groups')
+		console.log('\nthe popup shows the groups (Blocks)')
 		{
 			const f = await fixture()
 			const p = await openPopup()
-			const header = await p.waitForSelector('.tab-group-header', {timeout: 5000}).catch(() => null)
-			check('window B has one group header', !!header && await p.$$eval('.tab-group-header', (els) => els.length) === 1)
-			check('the header carries the group\'s name', await p.$eval('.tab-group-header .group-name', (el) => el.textContent).catch(() => '') === 'Work')
+			const label = await p.waitForSelector('.tab-group-label', {timeout: 5000}).catch(() => null)
+			check('window B has one name label', !!label && await p.$$eval('.tab-group-label', (els) => els.length) === 1)
+			check('no box and no header row in the tile view', await p.$$eval('.tab-group-box, .tab-group-header', (els) => els.length) === 0)
+			check('the label carries the group\'s name', await p.$eval('.tab-group-label .group-name', (el) => el.textContent).catch(() => '') === 'Work')
 			check('its two tabs are marked as grouped, the others are not', await p.$$eval('.tab.grouped', (els) => els.map((e) => e.id).sort().join()) === f.b.tabs.slice(0, 2).map((id) => 'tab-' + id).sort().join())
-			check('the box is in the group\'s color (red)', await p.$eval('.tab-group-box', (el) => getComputedStyle(el).borderTopColor).catch(() => '') === 'rgb(217, 48, 37)')
+			check('the label\'s edge is in the group\'s color (red)', await p.$eval('.tab-group-label', (el) => getComputedStyle(el).borderTopColor).catch(() => '') === 'rgb(217, 48, 37)')
+			// "Work": 2 tile cells, as tall as a tile; every tile of window B on the
+			// columns of the label's grid (label start + whole cells)
+			const geo = await p.$eval('#window-' + f.b.id, (win) => {
+				const label = win.querySelector('.tab-group-label').getBoundingClientRect()
+				const tiles = [...win.querySelectorAll('.tab')].map((t) => t.getBoundingClientRect())
+				const m = parseFloat(getComputedStyle(win.querySelector('.tab')).marginRight)
+				const step = tiles[0].width + 2 * m
+				const offGrid = tiles.filter((r) => Math.abs((r.left - label.left) / step - Math.round((r.left - label.left) / step)) > 0.02).length
+				return {w: label.width, h: label.height, tw: tiles[0].width, th: tiles[0].height, m, offGrid}
+			})
+			check('the label is 2 tiles and a gap wide, a tile tall', Math.abs(geo.w - (2 * geo.tw + 2 * geo.m)) < 0.6 && Math.abs(geo.h - geo.th) < 0.6, JSON.stringify(geo))
+			check('every tile sits on a whole cell', geo.offGrid === 0, JSON.stringify(geo))
+			check('the options button shows only on hover', await p.$eval('.tab-group-label .group-more', (el) => getComputedStyle(el).display) === 'none')
 
 			// a change in the browser reaches the popup
 			await api((id) => chrome.tabGroups.update(id, {title: 'Play', color: 'blue'}), f.groupId)
-			check('a rename in the browser shows in the popup', !!await until(() => p.$eval('.tab-group-header .group-name', (el) => el.textContent === 'Play').catch(() => false)))
+			check('a rename in the browser shows in the popup', !!await until(() => p.$eval('.tab-group-label .group-name', (el) => el.textContent === 'Play').catch(() => false)))
 
-			// ---------------------------------------------- the header's buttons
-			console.log('\nthe header\'s buttons')
-			await click(p, '.tab-group-header .group-button[aria-label="Change the group\'s color"]')
-			check('the color button steps the browser\'s group to the next color', !!await until(async () => (await state()).groups.find((g) => g.id === f.groupId)?.color === 'red'))
+			// ------------------------------------------- collapse, shared with the browser
+			console.log('\ncollapse')
+			await click(p, '.tab-group-label', {at: 0.25})
+			check('a click on the label collapses the browser\'s group', !!await until(async () => (await state()).groups.find((g) => g.id === f.groupId)?.collapsed === true))
+			check('the group\'s tiles leave the popup', !!await until(() => p.$$eval('.tab.grouped', (els) => els.length === 0)))
+			check('the label stays, marked collapsed, the count in its corner', !!await until(() => p.$eval('.tab-group-label', (el) => el.classList.contains('collapsed') && el.querySelector('.group-count')?.textContent === '2').catch(() => false)))
+			// the search finds tabs of a collapsed group
+			await p.click('.searchBoxInput')
+			await p.keyboard.type('Foxtrot')
+			check('a search shows the matching tab of the collapsed group', !!await until(() => p.$$eval('.tab.grouped', (els) => els.length === 1 && els[0].id === 'tab-' + f.b.tabs[1])))
+			await p.$eval('.searchBoxInput', (el) => { el.select() })
+			await p.keyboard.press('Backspace')
+			// and whatever the search picked is let go
+			await p.keyboard.press('Escape')
+			check('and hides it again when the search ends', !!await until(() => p.$$eval('.tab.grouped', (els) => els.length === 0)))
+			await api((id) => chrome.tabGroups.update(id, {collapsed: false}), f.groupId)
+			check('expanding in the browser shows the tabs again', !!await until(() => p.$$eval('.tab.grouped', (els) => els.length === 2 && els.every((e) => e.getBoundingClientRect().width > 0))))
+			check('and the label is no longer collapsed', !!await until(() => p.$eval('.tab-group-label', (el) => !el.classList.contains('collapsed')).catch(() => false)))
+			await api((id) => chrome.tabGroups.update(id, {collapsed: true}), f.groupId)
+			check('collapsing in the browser collapses it here', !!await until(() => p.$eval('.tab-group-label', (el) => el.classList.contains('collapsed')).catch(() => false)))
+			await click(p, '.tab-group-label', {at: 0.25})
+			check('a second click on the label expands the browser\'s group', !!await until(async () => (await state()).groups.find((g) => g.id === f.groupId)?.collapsed === false))
+			check('and the tiles are back', !!await until(() => p.$$eval('.tab.grouped', (els) => els.length === 2)))
 
-			await click(p, '.tab-group-header .group-button[aria-label="Rename the group"]')
-			const input = await p.waitForSelector('.group-name-input', {timeout: 3000}).catch(() => null)
-			check('the pencil opens a name box', !!input)
-			if (input) {
-				await input.click({count: 3})
-				await p.keyboard.type('Reading')
-				await p.keyboard.press('Enter')
+			// ----------------------------------------------------- the options menu
+			console.log('\nthe options menu')
+			const openMenu = async () => {
+				await p.hover('.tab-group-label')
+				await click(p, '.tab-group-label .group-more')
+				return !!await p.waitForSelector('.group-menu', {timeout: 3000}).catch(() => null)
 			}
+			const menuGone = () => until(() => p.$$eval('.group-menu', (els) => els.length === 0))
+			check('⋯ opens the menu', await openMenu())
+			check('the name field has the focus', await p.evaluate(() => document.activeElement?.classList.contains('group-name-input')))
+			check('the menu is inside the popup', await p.$eval('.group-menu', (el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }))
+			check('nine swatches, the current color ringed', await p.$$eval('.group-swatch', (els) => els.length === 9 && els.filter((e) => e.classList.contains('current')).map((e) => e.dataset.color).join() === 'blue'))
+			check('no "Add selected tabs" while nothing is selected', await p.$$eval('.group-menu-item[data-action="add"]', (els) => els.length) === 0)
+			check('no "Close group" entry', await p.$$eval('.group-menu-item', (els) => els.map((e) => e.dataset.action).join()) === 'ungroup')
+			await click(p, '.group-swatch[data-color="green"]')
+			check('a swatch recolors the browser\'s group', !!await until(async () => (await state()).groups.find((g) => g.id === f.groupId)?.color === 'green'))
+			check('and the menu stays open', await p.$$eval('.group-menu', (els) => els.length) === 1)
+			await p.focus('.group-name-input')
+			await p.keyboard.down(MOD); await p.keyboard.press('a'); await p.keyboard.up(MOD)
+			await p.keyboard.type('Reading')
+			check('keys typed in the menu do not reach the search box', await p.$eval('.searchBoxInput', (el) => el.value) === '')
+			await p.keyboard.press('Enter')
 			check('Enter renames the browser\'s group', !!await until(async () => (await state()).groups.find((g) => g.id === f.groupId)?.title === 'Reading'))
+			check('and closes the menu', !!await menuGone())
 
-			// collapse in the list only: the browser's group stays open
-			await click(p, '.tab-group-header .group-toggle')
-			check('the toggle hides the group\'s tabs in the list', !!await until(() => p.$$eval('.tab.grouped', (els) => els.length === 2 && els.every((e) => e.getBoundingClientRect().width === 0))))
-			check('and leaves the browser\'s group open', (await state()).groups.find((g) => g.id === f.groupId)?.collapsed === false)
-			check('the header counts the hidden tabs', await p.$eval('.tab-group-header .group-count', (el) => el.textContent).catch(() => '') === '2')
-			await click(p, '.tab-group-header .group-toggle')
-			check('a second click shows them again', !!await until(() => p.$$eval('.tab.grouped', (els) => els.length === 2 && els.every((e) => e.getBoundingClientRect().width > 0))))
+			await openMenu()
+			await p.keyboard.type('Nope')
+			await p.keyboard.press('Escape')
+			check('Escape closes the menu', !!await menuGone())
+			await sleep(400)
+			check('without renaming', (await state()).groups.find((g) => g.id === f.groupId)?.title === 'Reading')
 
-			// add the selected tab (the third of window B) to the group; the button
+			await openMenu()
+			await p.keyboard.type('Away')
+			await click(p, '.searchBoxInput')
+			check('a click outside closes the menu', !!await menuGone())
+			check('and keeps the typed name', !!await until(async () => (await state()).groups.find((g) => g.id === f.groupId)?.title === 'Away'))
+			await p.$eval('.searchBoxInput', (el) => el.blur())
+
+			// add the selected tab (the third of window B) to the group; the entry
 			// shows only while a selected tab of the window is outside the group
-			check('no "Add" button while nothing is selected', await p.$$eval('.tab-group-header .group-button[aria-label="Add the selected tabs to the group"]', (els) => els.length) === 0)
 			await click(p, '#tab-' + f.b.tabs[2], {mod: true})
-			await click(p, '.tab-group-header .group-button[aria-label="Add the selected tabs to the group"]')
-			check('Add selected puts the selected tab in the group', !!await until(async () => (await state()).windows[f.b.id].every((t) => t.groupId === f.groupId)))
+			await openMenu()
+			check('"Add selected tabs" shows with the count', await p.$eval('.group-menu-item[data-action="add"]', (el) => el.textContent.includes('1')).catch(() => false))
+			await click(p, '.group-menu-item[data-action="add"]')
+			check('it puts the selected tab in the group', !!await until(async () => (await state()).windows[f.b.id].every((t) => t.groupId === f.groupId)))
 			check('and the tab stays in its window', (await state()).windows[f.b.id].length === 3 && (await state()).windows[f.a.id].length === 4)
+			check('the menu closes', !!await menuGone())
 
-			await click(p, '.tab-group-header .group-button[aria-label="Ungroup the tabs"]')
+			await openMenu()
+			await click(p, '.group-menu-item[data-action="ungroup"]')
 			check('Ungroup takes every tab out, the tabs stay open', !!await until(async () => { const s = await state(); return s.windows[f.b.id].length === 3 && s.windows[f.b.id].every((t) => t.groupId === -1) }), JSON.stringify((await state()).windows[f.b.id]))
-			check('the header is gone', !!await until(() => p.$$eval('.tab-group-header', (els) => els.length === 0)))
+			check('the label and the menu are gone', !!await until(() => p.$$eval('.tab-group-label, .group-menu', (els) => els.length === 0)))
+			check('the popup logged no error', p.errors.length === 0, p.errors.join(' | '))
+			await p.close()
+		}
+
+		// ------------------------------------------------------- the list view
+		console.log('\nthe list view')
+		{
+			const f = await fixture({layout: 'vertical'})
+			const p = await openPopup()
+			const header = await p.waitForSelector('.tab-group-header', {timeout: 5000}).catch(() => null)
+			check('window B has one header line', !!header && await p.$$eval('.tab-group-header', (els) => els.length) === 1)
+			check('it counts the tabs', await p.$eval('.tab-group-header .group-count', (el) => el.textContent).catch(() => '') === '2 tabs')
+			const align = await p.$eval('#window-' + f.b.id, (win) => {
+				const head = win.querySelector('.tab-group-header')
+				const chev = head.querySelector('.group-chevron').getBoundingClientRect()
+				const name = head.querySelector('.group-name').getBoundingClientRect()
+				const row = win.querySelector('.tab.grouped')
+				const fav = row.querySelector('.iconoverlay').getBoundingClientRect()
+				const title = row.querySelector('.tabtitle').getBoundingClientRect()
+				return {chev: chev.left + chev.width / 2, fav: fav.left + fav.width / 2, name: name.left, title: title.left}
+			})
+			check('the chevron is centred on the favicons, the name starts on the titles', Math.abs(align.chev - align.fav) < 0.6 && Math.abs(align.name - align.title) < 0.6, JSON.stringify(align))
+			await click(p, '.tab-group-header .group-name')
+			check('a click on the header collapses the browser\'s group', !!await until(async () => (await state()).groups.find((g) => g.id === f.groupId)?.collapsed === true))
+			check('only the header line is left', !!await until(() => p.$eval('#window-' + f.b.id, (win) => win.querySelectorAll('.tab.grouped').length === 0 && win.querySelector('.tab-group-header.collapsed') !== null)))
+			await api((id) => chrome.tabGroups.update(id, {collapsed: false}), f.groupId)
+			check('expanding in the browser brings the rows back', !!await until(() => p.$$eval('.tab.grouped', (els) => els.length === 2)))
+			await p.hover('.tab-group-header')
+			await click(p, '.tab-group-header .group-more')
+			check('its ⋯ opens the same menu', !!await p.waitForSelector('.group-menu', {timeout: 3000}).catch(() => null))
+			check('and does not collapse the group', (await state()).groups.find((g) => g.id === f.groupId)?.collapsed === false)
 			check('the popup logged no error', p.errors.length === 0, p.errors.join(' | '))
 			await p.close()
 		}
@@ -321,7 +409,7 @@ try {
 			}))
 			check('the saved window remembers the group', !!saved && saved.tabGroups.length === 1 && saved.tabGroups[0].title === 'Work' && saved.tabGroups[0].color === 'red', JSON.stringify(saved && saved.tabGroups))
 			check('and which of its tabs were in it', !!saved && saved.tabs.filter((t) => t.groupId === saved.tabGroups[0].id).length === 2)
-			check('the saved card shows the group bars on its two tabs', !!await until(() => p.$$eval('.window.session .tab.grouped', (els) => els.length === 2)))
+			check('the saved card shows its two tabs on the band with the name', !!await until(() => p.$$eval('.window.session .tab.grouped', (els) => els.length === 2)) && await p.$eval('.window.session .tab-group-label', (el) => el.textContent === 'Work' && !el.querySelector('.group-more')).catch(() => false))
 			await api((id) => chrome.windows.remove(id), f.b.id)
 			await api((id) => chrome.windows.update(id, {focused: true}), f.a.id)
 			await sleep(300)

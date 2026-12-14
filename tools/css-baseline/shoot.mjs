@@ -121,17 +121,20 @@ const RTL = {
 }
 
 // what the tab group states load with (newPage `fake`, fake-browser.js reads
-// window.__fakeGroups): a named group of two tabs in Work (the pull request and
-// MDN), an unnamed one of three in Life (YouTube, playing, X and Reddit) and one
-// the browser has folded in Research. Grey and purple: the two colours the dark
-// theme lightens (css/themes/dark.css --group-*)
+// window.__fakeGroups). The names take each label size (labelCells): "Tab
+// Manager work" 3 cells, on eight tabs of Work so its band wraps at 380 wide
+// (and at 800); "Reddit" 2 cells and "X" 1 cell in Life; an unnamed group (the
+// dot) in Research. GROUPS_COLLAPSED: the same with Reddit collapsed in the
+// browser, as the browser's own collapse reaches the popup.
 const GROUPS = {
 	groups: [
-		{id: 501, title: 'Review', color: 'blue', collapsed: false, tabs: [2, 3]},
-		{id: 502, title: '', color: 'grey', collapsed: false, tabs: [11, 12, 13]},
-		{id: 503, title: 'Reading', color: 'purple', collapsed: true, tabs: [20, 21]},
+		{id: 501, title: 'Tab Manager work', color: 'purple', collapsed: false, tabs: [2, 3, 4, 5, 6, 7, 8, 9]},
+		{id: 502, title: 'X', color: 'cyan', collapsed: false, tabs: [12]},
+		{id: 503, title: 'Reddit', color: 'red', collapsed: false, tabs: [13, 14, 15]},
+		{id: 504, title: '', color: 'grey', collapsed: false, tabs: [20, 21]},
 	],
 }
+const GROUPS_COLLAPSED = {groups: GROUPS.groups.map((g) => g.id === 503 ? {...g, collapsed: true} : g)}
 
 const STATES = [
 	// the short popup (SHORT): the frame, the search box, the options screen and the list scrolled to its end
@@ -264,19 +267,23 @@ const STATES = [
 	{name: 'rtl-saved', layouts: ['blocks', 'vertical'], scaleLayouts: [], widths: ['800x600'], themes: ['light'], fake: RTL, apply: {rtl: true, scrollInto: '#session-s1'}},
 	{name: 'rtl-hover', layouts: ['vertical'], scaleLayouts: [], widths: ['800x600'], themes: ['light'], fake: RTL, apply: {rtl: true}, stats: '#tab-2'},
 	{name: 'rtl-opts', layouts: ['vertical'], scaleLayouts: [], widths: ['800x600'], themes: ['light'], fake: RTL, apply: {rtl: true, overlay: 'session-title'}},
-	// the browser's tab groups (GROUPS): headers, the List view's colour bars,
-	// the tile views' boxes, the browser-folded group dimmed. Only these states
-	// have a tabGroups API. Every layout, light and dark, 800x600 and 380x900
+	// the browser's tab groups (GROUPS): the bands, the name labels (1, 2 and
+	// 3 cells, a band that wraps) and the List view's header lines. Only these
+	// states have a tabGroups API. Every layout, light and dark, 800x600 and 380x900
 	{name: 'tab-groups', layouts: LAYOUTS, scaleLayouts: [], widths: ['800x600', '380x900'], fake: GROUPS, apply: {}},
-	// the same with Work's group folded in the list by a click on its dot. The
-	// layouts share one page and the fold stays: once folded, the selector no
-	// longer matches and the click is skipped
-	{name: 'tab-groups-collapsed', layouts: LAYOUTS, scaleLayouts: [], widths: ['800x600'], themes: ['light'], fake: GROUPS,
-		apply: {clicks: [{sel: '#window-101 .tab-group-header .group-toggle[aria-expanded="true"]', optional: true}]}},
-	// one tab selected (Ctrl+click a tab of Work that is in no group), so that window's
-	// "Group selected" button shows. Every layout, light, 800x600 and 380x900
+	// Reddit collapsed in the browser (GROUPS_COLLAPSED): its label alone with
+	// the › and the count badge, its header line alone in the list
+	{name: 'tab-groups-collapsed', layouts: LAYOUTS, scaleLayouts: [], widths: ['800x600', '380x900'], fake: GROUPS_COLLAPSED, apply: {}},
+	// two tabs selected (Ctrl+click): Gmail, in no group, so Life's "Group
+	// selected" button shows, and a tab of Reddit. Every layout, light, 800x600 and 380x900
 	{name: 'tab-groups-selected', layouts: LAYOUTS, scaleLayouts: [], widths: ['800x600', '380x900'], themes: ['light'], fake: GROUPS,
-		apply: {clicks: [{sel: '#tab-4:not(.selected)', ctrl: true, optional: true}]}},
+		apply: {clicks: [{sel: '#tab-10:not(.selected)', ctrl: true, optional: true}, {sel: '#tab-14:not(.selected)', ctrl: true, optional: true}]}},
+	// Reddit's options open (its ⋯ clicked) with Gmail selected, so "Add
+	// selected tabs 1" shows. The layouts share one page: a menu still open
+	// from the layout before is not clicked shut
+	{name: 'tab-groups-menu', layouts: LAYOUTS, scaleLayouts: [], widths: ['800x600', '380x900'], fake: GROUPS,
+		apply: {clicks: [{sel: '#tab-10:not(.selected)', ctrl: true, optional: true},
+			{sel: '#window-102 :is(.tab-group-label, .tab-group-header):not(.open):not(.static) > .group-more', optional: true}]}},
 	// the "Window style" box with the real mouse on it: over the Compact mode
 	// switch (which shows its help text in the header), then onto that option's
 	// description text. The only state that moves the mouse, so :hover applies.
@@ -287,7 +294,7 @@ const STATES = [
 	// window card opens anywhere on a window that is not a tab, under the
 	// pointer) until the card is open. dpr 1, 800x600 and 380x900 only
 	{name: 'tab-stats', layouts: ['blocks', 'vertical'], scaleLayouts: [], widths: ['800x600', '380x900'], apply: {}, stats: '#tab-15'},
-	// the same card for a tab in a group: the "in group Review" line (GROUPS)
+	// the same card for a tab in a group: the "in group Tab Manager work" line (GROUPS)
 	{name: 'tab-stats-group', layouts: ['blocks', 'vertical'], scaleLayouts: [], widths: ['800x600', '380x900'], fake: GROUPS, apply: {}, stats: '#tab-2'},
 	// the same card for a tab of a saved window (src/popup/stats.ts savedTabStats):
 	// the pinned Hacker News tab of "Conference reading" (open twice in Research),

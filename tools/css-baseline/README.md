@@ -200,18 +200,25 @@ currently on disk — there is no stale copy to forget about.
   light only, 800x600. The titles and the open windows' names come in before load through the state's
   `fake` (`window.__fakeTitles`, read by `fake-browser.js`, and `window.__fakeSeed`); the saved names
   through `apply.rtl`
-- `tab-groups` (+ `-collapsed`): the browser's tab groups (`GROUPS` in `shoot.mjs`): a named blue group of two tabs
-  in Work, an unnamed grey one of three in Life and a purple one the browser has folded in Research (its tabs
-  dimmed, a chevron on its header). Headers, the List view's colour bars and the tile views' boxes; every layout,
-  light and dark (the dark theme lightens grey and purple), 800x600 and 380x900 (`-collapsed`: light, 800x600,
-  Work's group folded in the list by a click on its header's dot).
+- `tab-groups` (+ `-collapsed`): the browser's tab groups (`GROUPS` in `shoot.mjs`): "Tab Manager work" (purple,
+  a 3-cell label) on eight tabs of Work, so its band wraps at 380 wide and at 800; "X" (cyan, 1 cell) and
+  "Reddit" (red, 2 cells) in Life; an unnamed grey group (1 cell with a dot) in Research. The saved window
+  "Conference reading" keeps two tabs in a saved group "Wiki" (green): its band and a label that does nothing.
+  Check: every tile on the columns it has without groups, the band joined across the line break and rounded at
+  the run's ends, the label as tall as a tile and 1, 2 or 3 tiles wide, the List view's header line (chevron
+  on the favicons, name on the titles, ⋯ hidden) with nothing outside the rows. Every layout, light and dark,
+  800x600 and 380x900. `-collapsed` (`GROUPS_COLLAPSED`): Reddit collapsed in the browser: its label alone with
+  the › and the count badge, no band, its tiles gone; in the List its header line alone with "3 tabs".
   Only these states have groups: the state's `fake.groups` comes in before load as `window.__fakeGroups`, and
   `fake-browser.js` then gives every tab a `groupId` and adds `chrome.tabGroups`; without it there is no tab groups
   API, as in a browser without the permission, so every other shot is as before
-- `tab-groups-selected`: the groups of `tab-groups` with one tab of Work (`#tab-4`, in no group) selected by a
-  Ctrl+click, so that window's "Group selected" button shows; every layout, light only, 800x600 and 380x900
-- `tab-stats-group`: the `tab-stats` card on a grouped tab (`#tab-2`, in "Review" of `GROUPS`), so its
-  "in group Review" line shows; `blocks` + `vertical`, light and dark, 800x600 and 380x900
+- `tab-groups-selected`: the groups of `tab-groups` with Gmail (`#tab-10`, in no group) and a Reddit tab (`#tab-14`)
+  selected by a Ctrl+click, so Life's "Group selected" button shows; every layout, light only, 800x600 and 380x900
+- `tab-groups-menu`: Reddit's options open (a click on its `.group-more`), with Gmail selected so "Add selected
+  tabs" shows its count: the name field, the nine swatches (red ringed), "Ungroup". Check that the menu sits
+  under the label and inside the popup at 380 wide. Every layout, light and dark, 800x600 and 380x900
+- `tab-stats-group`: the `tab-stats` card on a grouped tab (`#tab-2`, in "Tab Manager work" of `GROUPS`), so its
+  "in group Tab Manager work" line shows; `blocks` + `vertical`, light and dark, 800x600 and 380x900
 - `saved-tabs-delete` (+ `-key`, `-all`, `-two`, `-undo`): deleting selected saved tabs
   (`src/popup/savedDelete.ts`): Ctrl+click tabs of a saved window, then the trash button
   (`-key`: Ctrl+Delete, via a `{key: 46, ctrl: true}` entry in `apply.clicks`); `-all` selects every

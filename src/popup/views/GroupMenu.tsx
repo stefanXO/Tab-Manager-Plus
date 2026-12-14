@@ -73,6 +73,8 @@ export class GroupMenu extends React.Component<IGroupMenu, IGroupMenuState> {
 	}
 
 	componentDidUpdate(prev : IGroupMenu) {
+		// the list re-rendered under it (another layout, a card that moved)
+		this.place();
 		// the browser's event brought the colour that was clicked
 		if (this.state.color !== undefined && prev.group.color !== this.props.group.color) this.setState({ color: undefined });
 	}
@@ -91,7 +93,7 @@ export class GroupMenu extends React.Component<IGroupMenu, IGroupMenuState> {
 		let top = a.bottom + 4;
 		if (top + h > vh - EDGE && a.top - 4 - h >= EDGE) top = a.top - 4 - h;
 		top = Math.max(EDGE, Math.min(top, vh - h - EDGE));
-		this.setState({ left, top });
+		if (left !== this.state.left || top !== this.state.top) this.setState({ left, top });
 	}
 
 	render() {
