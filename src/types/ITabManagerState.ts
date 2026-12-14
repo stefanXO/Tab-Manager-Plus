@@ -1,7 +1,9 @@
 import {Layout} from "../helpers/settings";
 import type {BadgeCount} from "../helpers/badgeText";
 import {Theme} from "../helpers/theme";
+import type {TextSize, TextWeight} from "../helpers/textStyle";
 import {WindowOrder} from "../helpers/windowOrder";
+import type {ListColumns} from "../helpers/listColumns";
 import {SearchQuery} from "../popup/search";
 ﻿import * as browser from "webextension-polyfill";
 import { ISavedSession} from "@types";
@@ -17,6 +19,8 @@ export interface ITabManagerState {
 	badgeCount: BadgeCount,
 	compact: boolean,
 	theme: Theme,
+	textSize: TextSize,
+	textWeight: TextWeight,
 	filterTabs: boolean,
 	hideWindows: boolean,
 	lastOpenWindow: number,
@@ -36,6 +40,11 @@ export interface ITabManagerState {
 	sortOrder: WindowOrder,
 	sortReverse: boolean,
 	separateMinimized: boolean,
+	// the List view's columns (helpers/listColumns.ts)
+	listColumns: ListColumns,
+	listColumnWidth: number,
+	blocksColumnWidth: number,
+	bigBlocksColumnWidth: number,
 	// the header's "Window order" menu is open
 	sortMenuOpen?: boolean,
 	windowTitles: boolean,
