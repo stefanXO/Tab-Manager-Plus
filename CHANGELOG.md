@@ -14,7 +14,7 @@ Undo For Closed Tabs
 - When you close tabs or a whole window from Tab Manager Plus, a notice now lets you take it back: click Undo, or press Ctrl+Z (Cmd+Z on a Mac), within 8 seconds and the tabs open again where they were. The first time, your browser asks whether Tab Manager Plus may use your recently closed tabs; say yes and the tabs come back with their history, say no and they open again at the same address (#362)
 
 Bigger Or Bolder Text
-- New options "Text size" (Small, Normal, Large) and "Text weight" (Normal, Bold) under Window style: make the tab titles, window names and all other text in Tab Manager Plus smaller, larger or bold. Icons and tiles keep their size, and the choice is part of the settings backup (#99)
+- New options "Text size" (Very small, Small, Normal, Large, Very large) and "Text weight" (Normal, Bold) under Window style: make the tab titles, window names and all other text in Tab Manager Plus smaller, larger or bold. Icons and tiles keep their size, and the choice is part of the settings backup (#99)
 
 Fixes And Small Changes
 - Microsoft Edge: opening saved tabs left an empty new tab in the new window. It is closed now, and the window opens on the tab that was in front when you saved it
