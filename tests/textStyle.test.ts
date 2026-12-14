@@ -66,7 +66,7 @@ describe("settings file", () => {
 	test("every choice passes, anything else is refused", () => {
 		for (const size of TEXT_SIZES) assert.equal(settingProblem("textSize", size, defaults), undefined);
 		for (const weight of TEXT_WEIGHTS) assert.equal(settingProblem("textWeight", weight, defaults), undefined);
-		assert.match(settingProblem("textSize", "huge", defaults)!, /^not one of small, normal, large/);
+		assert.match(settingProblem("textSize", "huge", defaults)!, /^not one of x-small, small, normal, large, x-large/);
 		assert.match(settingProblem("textWeight", 700, defaults)!, /text/);
 	});
 });

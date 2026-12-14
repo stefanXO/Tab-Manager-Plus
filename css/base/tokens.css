@@ -325,6 +325,8 @@
 }
 
 /* the two settings, as attributes on <html> like the theme (data-theme) */
+html[data-text-size="x-small"] { --tmp-font-size: 0.8; }
 html[data-text-size="small"] { --tmp-font-size: 0.9; }
 html[data-text-size="large"] { --tmp-font-size: 1.15; }
+html[data-text-size="x-large"] { --tmp-font-size: 1.3; }
 html[data-text-weight="bold"] { --tmp-font-weight: 600; }

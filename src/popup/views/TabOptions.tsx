@@ -102,9 +102,11 @@ const THEME_CHOICES : readonly { value : Theme, label : string, icon : IconName 
 ];
 
 const TEXT_SIZE_CHOICES : readonly { value : TextSize, label : string }[] = [
+	{ value: "x-small", label: "Very small" },
 	{ value: "small", label: "Small" },
 	{ value: "normal", label: "Normal" },
-	{ value: "large", label: "Large" }
+	{ value: "large", label: "Large" },
+	{ value: "x-large", label: "Very large" }
 ];
 const TEXT_WEIGHT_CHOICES : readonly { value : TextWeight, label : string }[] = [
 	{ value: "normal", label: "Normal" },
@@ -273,7 +275,7 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 						description="Light or dark colors. System follows the dark mode of your operating system (or browser), and switches along with it. "
 						notes={["By default: system"]}
 					/>
-					<ChoiceOption
+					<SelectOption
 						id="text_size"
 						help={this.help("textSize")}
 						icon="text-size"

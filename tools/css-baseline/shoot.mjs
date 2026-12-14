@@ -311,6 +311,19 @@ const STATES = [
 	{name: 'text-large-options', layouts: ['blocks'], scaleLayouts: [], widths: ['800x600', '380x900'], themes: ['light'], apply: {overlay: 'options', scrollTo: 'Window style', store: {textSize: 'large'}}},
 	{name: 'text-large-bold-options', layouts: ['blocks'], scaleLayouts: [], widths: ['800x600', '380x900'], apply: {overlay: 'options', scrollTo: 'Window style', store: {textSize: 'large', textWeight: 'bold'}}},
 	{name: 'text-large-options-top', layouts: ['blocks'], scaleLayouts: [], widths: ['800x600', '380x900'], themes: ['light'], apply: {overlay: 'options', store: {textSize: 'large'}}},
+	// the two ends of the scale: Very small (0.8) and Very large (1.3), where text is most likely to
+	// run out of its box
+	{name: 'text-xsmall', layouts: LAYOUTS, scaleLayouts: [], widths: ['800x600', '380x900'], themes: ['light'], apply: {store: {textSize: 'x-small'}}},
+	{name: 'text-xsmall-compact', layouts: LAYOUTS, scaleLayouts: [], widths: ['800x600', '380x900'], themes: ['light'], apply: {store: {textSize: 'x-small', compact: true}}},
+	{name: 'text-xlarge', layouts: LAYOUTS, scaleLayouts: [], widths: ['800x600', '380x900'], themes: ['light'], apply: {store: {textSize: 'x-large'}}},
+	{name: 'text-xlarge-compact', layouts: LAYOUTS, scaleLayouts: [], widths: ['800x600', '380x900'], themes: ['light'], apply: {store: {textSize: 'x-large', compact: true}}},
+	{name: 'text-xlarge-bold', layouts: LAYOUTS, scaleLayouts: [], widths: ['800x600', '380x900'], apply: {store: {textSize: 'x-large', textWeight: 'bold'}}},
+	{name: 'text-xlarge-search', layouts: ['vertical'], scaleLayouts: [], widths: ['800x600', '380x900'], themes: ['light'], apply: {search: 're', store: {textSize: 'x-large'}}},
+	{name: 'text-xlarge-tab-stats', layouts: ['blocks', 'vertical'], scaleLayouts: [], widths: ['800x600'], themes: ['light'], apply: {store: {textSize: 'x-large'}}, stats: '#tab-15'},
+	{name: 'text-xlarge-saved', layouts: ['blocks', 'vertical'], scaleLayouts: [], widths: ['800x600', '380x900'], themes: ['light'], apply: {store: {textSize: 'x-large'}, scrollInto: '#session-s1'}},
+	{name: 'text-xsmall-options', layouts: ['blocks'], scaleLayouts: [], widths: ['800x600', '380x900'], themes: ['light'], apply: {overlay: 'options', scrollTo: 'Window style', store: {textSize: 'x-small'}}},
+	{name: 'text-xlarge-bold-options', layouts: ['blocks'], scaleLayouts: [], widths: ['800x600', '380x900'], apply: {overlay: 'options', scrollTo: 'Window style', store: {textSize: 'x-large', textWeight: 'bold'}}},
+	{name: 'text-xlarge-options-top', layouts: ['blocks'], scaleLayouts: [], widths: ['800x600', '380x900'], themes: ['light'], apply: {overlay: 'options', store: {textSize: 'x-large'}}},
 	// selecting saved tabs (src/popup/sessionKeys.ts): Ctrl+click the muted Lofi
 	// tab in "Life", then Ctrl+click the second tab of the saved window
 	// "Conference reading" and Shift+right-click its fourth. A saved tab clears

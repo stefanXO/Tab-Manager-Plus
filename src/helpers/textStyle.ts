@@ -12,7 +12,7 @@
 // their size. readTextSize() and readTextWeight() are pure
 // (tests/textStyle.test.ts).
 
-export const TEXT_SIZES = ["small", "normal", "large"] as const;
+export const TEXT_SIZES = ["x-small", "small", "normal", "large", "x-large"] as const;
 export type TextSize = typeof TEXT_SIZES[number];
 export const TEXT_WEIGHTS = ["normal", "bold"] as const;
 export type TextWeight = typeof TEXT_WEIGHTS[number];
