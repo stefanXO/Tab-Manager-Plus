@@ -16,6 +16,18 @@
 #TMP:has(> #root.short-popup) ~ .column-handle {
 	top: 0;
 }
+/* the narrow popup's bottom bar is two rows high (layout/narrow.css) */
+:where(.upto-450) .column-handle {
+	bottom: var(--searchbox-height);
+}
+.column-handle:focus-visible {
+	outline: none;
+}
+.column-handle:focus-visible::after {
+	opacity: 1;
+	width: 4px;
+	left: 2px;
+}
 .column-handle::after {
 	content: "";
 	position: absolute;

@@ -43,12 +43,6 @@
 	margin: 0;
 	padding: var(--card-pad);
 	min-width: 0;
-	/* the age line below asks how wide the card is. The card is as wide as its
-	   column, inside the list at --popup-width in the action popup, so the
-	   query gives the same answer through Chrome's 25px sizing pass
-	   (tests/popupWidthQueries.test.ts) */
-	container-type: inline-size;
-	container-name: block-card;
 }
 /* Inside a card the tiles sit on a grid of equal columns that share the card's
    width: as many as fit at the tile's own size (--tile-pitch: the tile and its
@@ -60,6 +54,13 @@
 }
 .window-container.blocks-big {
 	--tile-pitch: 3rem;
+}
+/* compact mode: the tiles' margins are 0.1rem (components/tab.css) */
+.compact .window-container.blocks {
+	--tile-pitch: 1.6rem;
+}
+.compact .window-container.blocks-big {
+	--tile-pitch: 2.7rem;
 }
 .window-container.blocks .window.block .windowcontainer,
 .window-container.blocks-big .window.block .windowcontainer {
@@ -94,31 +95,31 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
-/* The last line: when the window was last active at the left, the buttons at
-   the right. Both are put in one row far below the last tile row (a grid has
-   no "last row" to name; the rows in between are empty and take no height),
-   so the age is never laid over the buttons the way its absolute place in
-   components/window.css had it. On a card too narrow for both, the age takes
-   the row above. */
+/* The last line, after the tiles: when the window was last active at the
+   left, the buttons at the right. One box spanning the grid
+   (views/Window.tsx, Session.tsx), so it always follows the last tile row,
+   however many there are; it wraps, so on a card too narrow for both the
+   buttons go to a line of their own instead of under the age (which
+   components/window.css places absolutely elsewhere) */
+.window.block .window-footer {
+	grid-column: 1 / -1;
+	justify-self: stretch;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	column-gap: 0.5rem;
+	margin-top: 0.25rem;
+}
 .window.block .window-age {
 	position: static;
-	grid-row: 200;
-	grid-column: 1 / -1;
-	justify-self: start;
-	margin: 0.25rem 0 0 0.25rem;
+	flex: 0 0 auto;
+	margin: 0 auto 0 0.25rem;
 }
 .window.block .window-actions {
-	grid-row: 200;
-	grid-column: 1 / -1;
-	justify-self: end;
 	display: flex;
 	float: none;
-	margin: 0.25rem 0 0 0;
-}
-@container block-card (width < 13.5rem) {
-	.window.block .window-age {
-		grid-row: 199;
-	}
+	margin: 0;
 }
 /* the line break before the actions is the grid's job now */
 .window.block .newliner {

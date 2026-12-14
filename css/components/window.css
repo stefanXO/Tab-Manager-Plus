@@ -89,6 +89,11 @@
 	color: var(--text-faint);
 	white-space: nowrap;
 }
+/* the age and the actions bar (views/Window.tsx, Session.tsx): a box of its
+   own only in the block layouts (layout/view-blocks.css) */
+.window-footer {
+	display: contents;
+}
 .window.horizontal .window-age {
 	display: none;
 }

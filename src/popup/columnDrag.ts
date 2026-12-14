@@ -73,6 +73,10 @@ export function gridColumns(w : ColumnWidth) : string {
 export interface ColumnDrag {
 	// the settings changed elsewhere (the options, another window, an import)
 	set(width : ColumnWidth | null) : void
+	// the columns may have changed with nothing else changing (Compact mode
+	// in another page changes the stylesheet's width): put the handles back
+	// on the column edges
+	refresh() : void
 	disconnect() : void
 }
 
@@ -112,6 +116,13 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 			h.className = "column-handle";
 			h.title = "Drag to change the column width";
 			h.dataset.edge = String(handles.length + 1);
+			// for the keyboard: a separator, the first one in the tab order
+			// (Left / Right: one column more / fewer, Delete: the usual width)
+			h.setAttribute("role", "separator");
+			h.setAttribute("aria-orientation", "vertical");
+			h.setAttribute("aria-label", "Column width: Left arrow for more columns, Right arrow for fewer, Delete for the usual width");
+			h.tabIndex = handles.length === 0 ? 0 : -1;
+			h.addEventListener("keydown", onKey);
 			h.addEventListener("pointerdown", onDown);
 			h.addEventListener("pointermove", onMove);
 			h.addEventListener("pointerup", onUp);
@@ -306,7 +317,14 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 		dragging = false;
 		handle?.classList.remove("dragging");
 		for (const h of handles) h.classList.remove("column-handle-away");
-		if (!moved) { requestAnimationFrame(place); return; }
+		if (!moved) {
+			// a change from elsewhere came in while the handle was held still
+			if (queued) { queued = false; set(queuedWidth); }
+			requestAnimationFrame(place);
+			return;
+		}
+		// a real drag wins over a change from elsewhere: its width is stored now
+		queued = false;
 		if (frame) { cancelAnimationFrame(frame); frameStep(); }
 		label.classList.remove("on");
 		hideTargets();
@@ -321,9 +339,11 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 		set(null);
 		options.onChange?.(null);
 	}
+	// a change from elsewhere while the handle is pressed: applied when the
+	// press ends without a drag, dropped when it ends a drag
+	let queued = false, queuedWidth : ColumnWidth | null = null;
 	function set(width : ColumnWidth | null) {
-		// a drag in progress wins: its own width is stored when it ends
-		if (dragging) return;
+		if (dragging) { queued = true; queuedWidth = width; return; }
 		const css = width == null ? "" : gridColumns(width);
 		current = width;
 		if (css === lastWritten) return;
@@ -335,14 +355,52 @@ export function attachColumnDrag(container : HTMLElement, options : ColumnDragOp
 		requestAnimationFrame(place);
 	}
 	// the handle is not inside the scrolling list: hand the wheel on to it
+	// (deltaMode: 0 px, 1 lines, 2 pages)
 	function onWheel(e : WheelEvent) {
-		container.scrollBy({ top: e.deltaY, left: 0 });
+		const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? container.clientHeight : 1;
+		container.scrollBy({ top: e.deltaY * unit, left: 0 });
+	}
+	// the keyboard: Left one column more (narrower), Right one fewer (wider),
+	// Delete the usual width. The width stored is the one at which that many
+	// columns fill the row; past one column, the List view's "one column".
+	// Stored at once, as at the end of a drag
+	function onKey(e : KeyboardEvent) {
+		if (dragging || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+		if (e.key === "Delete") {
+			e.preventDefault();
+			e.stopPropagation();
+			onReset();
+			return;
+		}
+		const more = e.key === "ArrowLeft" ? 1 : e.key === "ArrowRight" ? -1 : 0;
+		if (!more) return;
+		e.preventDefault();
+		e.stopPropagation();
+		const {count} = read();
+		const next = current === "one" ? 1 + Math.max(0, more) : count + more;
+		let w : ColumnWidth;
+		if (next < 1) {
+			if (!one || current === "one") return;
+			w = "one";
+		} else {
+			const fill = Math.floor(filled(next));
+			if (fill < min) return;
+			w = fill;
+		}
+		if (w === current) return;
+		settling?.cancel();
+		settling = null;
+		write(gridColumns(w));
+		current = w;
+		options.onChange?.(w);
+		requestAnimationFrame(place);
 	}
 
 	place();
 
 	return {
 		set,
+		refresh() { if (!dragging) requestAnimationFrame(place); },
 		disconnect() {
 			sizes.disconnect();
 			if (frame) cancelAnimationFrame(frame);

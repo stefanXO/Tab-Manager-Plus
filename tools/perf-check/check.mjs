@@ -190,7 +190,7 @@ try {
 	async function points(p, part) {
 		// the list view's column handle: a sweep left and right with the button down
 		if (part === 'drag') {
-			const h = await p.$eval('.column-handle', (e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + 200] }).catch(() => null)
+			const h = await p.$eval('.column-handle:not([hidden])', (e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + 200] }).catch(() => null)
 			if (!h) return []
 			const w = await p.evaluate(() => innerWidth)
 			const xs = [h[0]]

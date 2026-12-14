@@ -436,6 +436,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			|| prevState.blocksColumnWidth !== this.state.blocksColumnWidth || prevState.bigBlocksColumnWidth !== this.state.bigBlocksColumnWidth)) {
 			this.columnDrag?.set(this.columnWidth());
 		}
+		// Compact mode changes the stylesheet's column width, not the container's
+		if (prevState.compact !== this.state.compact) this.columnDrag?.refresh();
 		if (prevState.sortOrder !== this.state.sortOrder) this.syncBoundsPoll();
 		// s: and -s: are syntax only while saved windows are on: a search typed
 		// under the other setting is read again
