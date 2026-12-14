@@ -43,18 +43,40 @@
 	margin: 0;
 	padding: var(--card-pad);
 	min-width: 0;
+	/* the age line below asks how wide the card is. The card is as wide as its
+	   column, inside the list at --popup-width in the action popup, so the
+	   query gives the same answer through Chrome's 25px sizing pass
+	   (tests/popupWidthQueries.test.ts) */
+	container-type: inline-size;
+	container-name: block-card;
+}
+/* Inside a card the tiles sit on a grid of equal columns that share the card's
+   width: as many as fit at the tile's own size (--tile-pitch: the tile and its
+   margins), each tile in the middle of its cell. So a card that is not a whole
+   number of tiles wide has no empty strip at its right side, and every row
+   lines up with the one above. */
+.window-container.blocks, .window-container.blocks-big {
+	--tile-pitch: 1.9rem;
+}
+.window-container.blocks-big {
+	--tile-pitch: 3rem;
 }
 .window-container.blocks .window.block .windowcontainer,
 .window-container.blocks-big .window.block .windowcontainer {
-	display: flex;
-	flex-wrap: wrap;
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(var(--tile-pitch), 1fr));
+	justify-items: center;
 	align-items: center;
 	width: 100%;
 	padding: 0;
 }
+.window.block .windowcontainer > .icon.tab {
+	float: none;
+}
 /* title on its own line (centred, truncated), tiles below, actions on a last line at the right */
 .window.block .windowTitle {
-	flex: 1 1 100%;
+	grid-column: 1 / -1;
+	justify-self: stretch;
 	min-width: 0;
 	display: block;
 	margin: 0 0 0.25rem 0;
@@ -65,35 +87,35 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
+/* The last line: when the window was last active at the left, the buttons at
+   the right. Both are put in one row far below the last tile row (a grid has
+   no "last row" to name; the rows in between are empty and take no height),
+   so the age is never laid over the buttons the way its absolute place in
+   components/window.css had it. On a card too narrow for both, the age takes
+   the row above. */
+.window.block .window-age {
+	position: static;
+	grid-row: 200;
+	grid-column: 1 / -1;
+	justify-self: start;
+	margin: 0.25rem 0 0 0.25rem;
+}
 .window.block .window-actions {
-	flex: 0 0 auto;
+	grid-row: 200;
+	grid-column: 1 / -1;
+	justify-self: end;
 	display: flex;
 	float: none;
-	margin: 0.25rem 0 0 auto;
+	margin: 0.25rem 0 0 0;
 }
-/* when the window was last active: in the actions line, left of the buttons,
-   not laid over them (components/window.css places it absolutely). It keeps
-   its whole text; with no room left the buttons go to a line of their own.
-   order puts it after the line break in an open window's card, where the
-   markup has it before (views/Window.tsx; a saved card has it after) */
+@container block-card (width < 13.5rem) {
+	.window.block .window-age {
+		grid-row: 199;
+	}
+}
+/* the line break before the actions is the grid's job now */
 .window.block .newliner {
-	order: 1;
-}
-.window.block .window-age {
-	order: 2;
-	position: static;
-	flex: 1 0 auto;
-	margin: 0.25rem 0.5rem 0 0;
-	align-self: center;
-}
-.window.block .window-actions {
-	order: 3;
-}
-/* the newliner before the actions bar becomes a real line break; the tiles never carry one now */
-.window.block .newliner {
-	flex: 1 1 100%;
-	height: 0;
-	clear: none;
+	display: none;
 }
 .compact .window.block .windowcontainer {
 	padding: 0 !important;
