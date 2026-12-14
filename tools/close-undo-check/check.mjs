@@ -345,6 +345,29 @@ async function runMode(mode) {
 			}
 		}
 
+		// Two pages close their own windows at the same moment: the next page
+		// offers both Undos (the worker keeps the list, neither overwrites
+		// the other's)
+		{
+			const ctx = await fresh()
+			const inA = await openPopup(ctx.a.id)
+			const inB = await openPopup(ctx.b.id)
+			const extra = []
+			try {
+				const shut = async (pg, w) => { await pg.hover('#window-' + w.id); await pg.click('#window-' + w.id + ' .icon.tabaction.close') }
+				await Promise.all([shut(inA, ctx.a), shut(inB, ctx.b)])
+				await waitFor(async () => (await state()).length === 0, 4000)
+				const p = await openPopup()
+				extra.push(p)
+				const said = await waitFor(async () => { const n = await notices(p); return n.length === 2 ? n : null }, 3000)
+				report(!!said, mode + ': two pages close their own windows at once: the next page offers both Undos', JSON.stringify(await notices(p)))
+			} catch (e) {
+				report(false, mode + ': two pages close their own windows at once', String(e && e.stack || e))
+			} finally {
+				for (const pg of [inA, inB, ...extra]) await pg.close().catch(() => {})
+			}
+		}
+
 		// Three tabs at the same address, each with its own history (A01, A03
 		// and A05 went on to the same page), closed together: through the list each
 		// comes back with its own (the tabs close from the right, so the list

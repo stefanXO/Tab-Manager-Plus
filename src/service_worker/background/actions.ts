@@ -9,7 +9,7 @@ import { workerVersion } from "@helpers/workerVersion";
 import { getLocalStorageMap, setLocalStorageMap, setLocalStorageMaps, serialized } from "@helpers/storage";
 import { setupPopup, openPopout, popoutBeingOpened } from "@ui/open";
 import { updateTabCount, discardTabs, moveTabsToWindow, focusOnTabAndWindow, focusOnTabAndWindowDelayed, openSavedTabs } from "@background/tabs";
-import { closeTabs, undoClosedTabs, closeUndoAnswered } from "@background/closeUndo";
+import { closeTabs, undoClosedTabs, closeUndoAnswered, keepCloseUndo, takeCloseUndo } from "@background/closeUndo";
 import { isPopoutUrl } from "@helpers/popout";
 import { writeWindowTags } from "@background/windowValues";
 import * as browser from 'webextension-polyfill';
@@ -85,6 +85,10 @@ function dispatch(request : ICommand) : Promise<unknown> | void {
 			return closeTabs(request.tabs, request.window_id);
 		case S.undo_close:
 			return undoClosedTabs(request.closed, request.wait);
+		case S.keep_close_undo:
+			return keepCloseUndo(request.pending);
+		case S.take_close_undo:
+			return takeCloseUndo();
 		case S.undo_close_answered:
 			return closeUndoAnswered();
 		case S.open_saved_tabs:

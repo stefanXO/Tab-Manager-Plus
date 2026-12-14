@@ -1,7 +1,7 @@
 ﻿import {ISavedSession} from "@types";
 import * as browser from "webextension-polyfill";
 import {ISavedTabOpen} from "../helpers/openTabs";
-import type {CloseRecord} from "../helpers/closeUndo";
+import type {CloseRecord, PendingClose} from "../helpers/closeUndo";
 
 export interface ICommand
 {
@@ -27,6 +27,8 @@ export interface ICommand
 	// wait: the popup is asking for the "sessions" permission meanwhile
 	closed?: CloseRecord,
 	wait?: boolean,
+	// keep_close_undo: the Undo of a close whose page went with it
+	pending?: PendingClose,
 	incognito?: boolean
 }
 

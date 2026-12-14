@@ -13,8 +13,8 @@ import * as S from "@strings";
 import * as browser from 'webextension-polyfill';
 import {setLocalStorage} from "@helpers/storage";
 import {holdWindow, releaseWindow} from "@background/limitHold";
-import {ANSWER_WAIT_MS, SESSIONS_PERMISSION, closePlan, undoClose} from "@helpers/closeUndo";
-import type {CloseRecord, CloseUndoBrowser, CloseUndoResult, RecentLike} from "@helpers/closeUndo";
+import {ANSWER_WAIT_MS, SESSIONS_PERMISSION, closePlan, undoClose, livePending} from "@helpers/closeUndo";
+import type {CloseRecord, CloseUndoBrowser, CloseUndoResult, PendingClose, RecentLike} from "@helpers/closeUndo";
 
 // the closes under way: an Undo waits for them, so the browser's recently
 // closed list has every tab of the close and none is still open
@@ -63,6 +63,29 @@ async function closeTabs_(tabs : browser.Tabs.Tab[]) {
 			console.error(e);
 		}
 	}
+}
+
+// The Undos of closes whose page went with them (storage.session, a list):
+// written only here, one change after the other, so two pages that close
+// with their windows at once both keep theirs
+let keeping : Promise<unknown> = Promise.resolve();
+function changeKept<T>(change : (kept : PendingClose[]) => Promise<T>) : Promise<T> {
+	const run = keeping.then(async () => change(livePending((await browser.storage.session.get(S.closeUndoPending))[S.closeUndoPending])));
+	keeping = run.catch((e) => console.error(e));
+	return run;
+}
+export function keepCloseUndo(pending : PendingClose | undefined) : Promise<void> {
+	if (livePending(pending).length === 0) return Promise.resolve();
+	return changeKept(async (kept) => {
+		await browser.storage.session.set({ [S.closeUndoPending]: [...kept, pending!] });
+	});
+}
+// what is kept, taken once (the list is emptied)
+export function takeCloseUndo() : Promise<PendingClose[]> {
+	return changeKept(async (kept) => {
+		await browser.storage.session.remove(S.closeUndoPending);
+		return kept;
+	});
 }
 
 // the Undos waiting for the answer to the permission question
