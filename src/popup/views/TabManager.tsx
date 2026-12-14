@@ -1,7 +1,7 @@
 import {getLocalStorage, setLocalStorage, getLocalStorageMap} from "@helpers/storage";
 import {LiveStorage, LiveMark, idMap, idList} from "../liveStorage";
 import {LIVE_KEYS, LiveKey} from "../boot";
-import {TabGroup, loadGroups, groupEvents, groupsAvailable, groupsOnNow, GROUPS_PERMISSION, readCollapsed, writeCollapsed, foldedAway, regroupMoved} from "@helpers/tabGroups";
+import {TabGroup, loadGroups, groupEvents, groupsAvailable, groupsOnNow, GROUPS_PERMISSION, foldedAway, regroupMoved, updateGroup} from "@helpers/tabGroups";
 import {readSettings, writeBootCache, SETTING_DEFAULTS, Settings, Layout, LAYOUT, saveSetting} from "@helpers/settings";
 import {sortWindows} from "@helpers/windows";
 import {pickWindowOrder, boundsSignature, BOUNDS_POLL_MS, WindowOrder, WINDOW_ORDER_LABELS, WINDOW_ORDER_DIRECTIONS} from "@helpers/windowOrder";
@@ -301,7 +301,6 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			supportLinks: supportLinks,
 			tabGroups: boot ? boot.tabGroups : new Map<number, TabGroup>(),
 			groupsOn: boot ? boot.groupsOn : false,
-			collapsedGroups: boot ? boot.collapsed : new Set<number>(),
 			lastOpenWindow: -1,
 			windows: [],
 			lastActive: idMap<number>(this.live.get(S.windowLastActive)),
@@ -350,7 +349,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			selectTo: (id, tabs) => this.selectTo(id, tabs),
 			cursorTo: (id) => this.setState({keyCursor: id, keyCursorShown: false}),
 			deleteTab: (id) => this.deleteTab(id),
-			toggleGroupCollapsed: (groupId) => this.toggleGroupCollapsed(groupId),
+			toggleBrowserCollapse: (groupId) => { void this.toggleBrowserCollapse(groupId); },
 			drag: (e, id) => this.drag(e, id),
 			drop: (id, before, dragged) => { this.drop(id, before, dragged); },
 			dropWindow: (windowId, dragged) => { this.dropWindow(windowId, dragged); },
@@ -761,7 +760,6 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 								tabs={window.tabs}
 								tabGroups={this.state.tabGroups}
 								groupsOn={this.state.groupsOn}
-								collapsedGroups={this.state.collapsedGroups}
 								incognito={window.incognito}
 								layout={this.state.layout}
 								selection={this.state.selection}
@@ -804,7 +802,6 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 								tabs={window.tabs}
 								tabGroups={this.state.tabGroups}
 								groupsOn={this.state.groupsOn}
-								collapsedGroups={this.state.collapsedGroups}
 								incognito={window.incognito}
 								layout={this.state.layout}
 								selection={this.state.selection}
@@ -1155,7 +1152,6 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		if (!boot) {
 			browser.storage.onChanged.addListener(this.live.onChanged);
 			this.update();
-			readCollapsed().then((collapsedGroups) => { if (!this.unmounted) this.setState({ collapsedGroups }); });
 		}
 		this.unwatchLive = this.live.watch(this.onLive);
 		this.syncMasonry();
@@ -2050,13 +2046,29 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.subscribeGroups();
 		this.runUpdate();
 	};
-	// fold or unfold a group; the choice is kept for this browser session
-	toggleGroupCollapsed(groupId : number) {
+	// Collapse or expand a group in the browser: the popup shows the group as
+	// the browser has it, so the tab strip and the popup share one state. The
+	// state changes here at once; the browser's onUpdated event brings the
+	// real one with the next update. Read from the latest state, not from the
+	// render the click came from.
+	async toggleBrowserCollapse(groupId : number) {
+		const group = this.state.tabGroups.get(groupId);
+		if (!group) return;
+		const collapsed = !group.collapsed;
 		this.setState((prev) => {
-			const next = new Set(prev.collapsedGroups);
-			if (!next.delete(groupId)) next.add(groupId);
-			return { collapsedGroups: next };
-		}, () => { void writeCollapsed(this.state.collapsedGroups); });
+			const now = prev.tabGroups.get(groupId);
+			if (!now) return null;
+			const tabGroups = new Map(prev.tabGroups);
+			tabGroups.set(groupId, { ...now, collapsed });
+			return { tabGroups };
+		});
+		try {
+			await updateGroup(groupId, { collapsed });
+		} catch (err) {
+			console.error("could not " + (collapsed ? "collapse" : "expand") + " the group", err);
+			this.board.error(refusedText((collapsed ? "collapse" : "expand") + " the group", err));
+			this.runUpdate();
+		}
 	}
 	update = async () => {
 		// the order (windowAge) and when each window was last active are the
@@ -2725,14 +2737,15 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		}
 	}
 	// The arrows skip the tabs that do not match (faded or hidden), as always,
-	// and the tabs of a group folded in the list, but not a selected one: it
-	// is on screen (../selectedShown.ts) and the arrows go on from it.
+	// and the tabs of a group the browser has collapsed, but not a selected one
+	// (it is on screen, ../selectedShown.ts, and the arrows go on from it) nor
+	// one that matches the search.
 	private offArrowPath(id : number) : boolean {
 		return isHiddenTab(id, this.state.hiddenTabs, true, this.state.selection) || this.foldedAway(id);
 	}
-	// a tab of a group folded in the list, not selected: not on screen
+	// a tab of a collapsed group, neither selected nor a search match: not on screen
 	private foldedAway(id : number) : boolean {
-		return this.state.collapsedGroups.size > 0 && foldedAway(this.state.tabsbyid.get(id), this.state.tabGroups, this.state.collapsedGroups, this.state.selection);
+		return this.state.tabGroups.size > 0 && foldedAway(this.state.tabsbyid.get(id), this.state.tabGroups, this.state.selection, this.state.searchLen > 0, this.state.hiddenTabs);
 	}
 	// the tabs the arrows visit, window by window in screen order (a window the
 	// search hides as a whole is not on screen)
@@ -2888,8 +2901,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private tabsOnScreen(tabs : browser.Tabs.Tab[]) : browser.Tabs.Tab[] {
 		if (tabs.length === 0) return tabs;
 		const saved = isSavedTabKey(tabs[0].id);
-		// open tabs of a group folded in the list are not on screen either
-		if (!saved && this.state.collapsedGroups.size > 0) tabs = tabs.filter((tab) => !this.foldedAway(tab.id));
+		// open tabs of a collapsed group are not on screen either
+		if (!saved && this.state.tabGroups.size > 0) tabs = tabs.filter((tab) => !this.foldedAway(tab.id));
 		if (!this.state.filterTabs) return tabs;
 		const raw = saved ? this.savedSearch(this.visibleSessions()).hidden : this.state.hiddenTabs;
 		return tabs.filter((tab) => !isHiddenTab(tab.id, raw, true, this.state.selection));

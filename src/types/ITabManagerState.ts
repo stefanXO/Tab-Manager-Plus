@@ -47,8 +47,6 @@ export interface ITabManagerState {
 	tabGroups: Map<number, TabGroup>,
 	// the popup uses tab groups (the API is there and the permission, if optional, is granted)
 	groupsOn: boolean,
-	// the groups the user folded in the popup
-	collapsedGroups: Set<number>,
 	// the names and colors the user gave open windows, by window id: as
 	// storage has them (popup/liveStorage.ts), replaced, never changed in place
 	windowNames: Map<number, string>,

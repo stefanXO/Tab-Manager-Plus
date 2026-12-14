@@ -152,7 +152,6 @@ export class Window extends React.Component<IWindow, IWindowState> {
 		// run whose tabs the search hides all gets no header. runOf: each tab's
 		// run by its place in the window.
 		const groups = this.props.tabGroups;
-		const folded = this.props.collapsedGroups || new Set<number>();
 		const runs = groups && groups.size > 0
 			? groupRuns(this.props.tabs, groups, (tab) => !isHiddenTab(tab.id, this.props.hiddenTabs, this.props.filterTabs, this.props.selection))
 			: [];
@@ -187,8 +186,8 @@ export class Window extends React.Component<IWindow, IWindowState> {
 					hidden={isHidden}
 					faded={isFaded}
 					group={run?.group}
-					// in a group folded in this list: not shown, unless selected
-					groupHidden={!!run && foldedAway(tab, groups, folded, this.props.selection)}
+					// in a group the browser has collapsed: not shown, unless selected or a search match
+					groupHidden={!!run && foldedAway(tab, groups, this.props.selection, !!this.props.searchActive, this.props.hiddenTabs)}
 					searchActive={this.props.searchActive}
 					query={this.props.query}
 					draggable={true}
@@ -358,7 +357,7 @@ export class Window extends React.Component<IWindow, IWindowState> {
 								key={"groupheader_" + key}
 								group={run.group}
 								count={run.end - run.start}
-								collapsed={folded.has(run.group.id)}
+								collapsed={run.group.collapsed}
 								tabIds={this.props.tabs.slice(run.start, run.end).map((t) => t.id)}
 								addable={selectedHere.filter((t) => t.groupId !== run.group.id).map((t) => t.id)}
 							/>

@@ -17,7 +17,6 @@ export interface IWindow {
 	tabGroups?: Map<number, TabGroup>,
 	// the popup uses tab groups: "Group selected" and the saved bars show
 	groupsOn?: boolean,
-	collapsedGroups?: Set<number>,
 	searchActive: boolean,
 	// the search, for the matched parts of a title (bold in List view)
 	query?: SearchQuery | null,

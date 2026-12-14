@@ -463,19 +463,6 @@
 	font-size: 10px;
 	line-height: 13px;
 }
-/* folded in the browser: a small chevron after the count; its tabs are dimmed */
-.tab-group-header .group-browser-collapsed {
-	flex: none;
-	width: 5px;
-	height: 5px;
-	margin: 0 2px 0 0;
-	border-right: 1.5px solid var(--text-muted);
-	border-bottom: 1.5px solid var(--text-muted);
-	transform: rotate(-45deg);
-}
-.tab.grouped.browser-collapsed:not(.selected):not(.search-faded) {
-	opacity: 0.55;
-}
 .tab-group-header .group-buttons {
 	flex: none;
 	display: flex;

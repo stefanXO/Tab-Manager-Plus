@@ -144,9 +144,8 @@ export class Tab extends React.Component<ITab, ITabState> {
 				this.props.tab.id +
 				" " +
 				(this.props.layout === LAYOUT.list ? "vertical " : "blocks ") +
-				// in a tab group: its color bar in the list (css/components/tab.css),
-				// dimmed while the browser has the group folded
-				(this.props.group ? "grouped " + (this.props.group.collapsed ? "browser-collapsed " : "") : ""),
+				// in a tab group (css/components/tab.css)
+				(this.props.group ? "grouped " : ""),
 			style: {
 				...(this.props.layout === LAYOUT.list ? {} : this.favIconStyle()),
 				// position in the window, staggers the entrance animation

@@ -18,7 +18,7 @@ interface ITabGroupHeader {
 	group : TabGroup;
 	// the tabs in the run
 	count : number;
-	// folded in this list (not in the browser: that is group.collapsed)
+	// collapsed in the browser
 	collapsed : boolean;
 	// the ids of the tabs in the run
 	tabIds : number[];
@@ -60,7 +60,7 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, ITabGroupHe
 					{...ACTION_BUTTON}
 					aria-label={toggle}
 					aria-expanded={!collapsed}
-					{...actionHelp(toggle + "\n" + (collapsed ? "Shows the group's tabs in this list again." : "Hides the group's tabs in this list. The browser keeps the group open."))}
+					{...actionHelp(toggle + "\n" + (collapsed ? "Shows the group's tabs here and in the browser." : "Hides the group's tabs here and in the browser."))}
 					onClick={this.toggle}
 				/>
 				{this.state.editing === undefined ? (
@@ -83,14 +83,6 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, ITabGroupHe
 					/>
 				)}
 				<span className="group-count" role="img" aria-label={maybePluralize(count, "tab")}>{count}</span>
-				{group.collapsed ? (
-					<span
-						className="group-browser-collapsed"
-						role="img"
-						aria-label="Collapsed in the browser"
-						data-hover={"Collapsed in the browser\nThe browser shows this group folded. Its tabs are dimmed here."}
-					/>
-				) : null}
 				<span className="group-buttons">
 					{BUTTONS.filter(([cls]) => cls !== "group-add" || this.props.addable.length > 0).map(([cls, label, does]) => (
 						<div
@@ -109,7 +101,7 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, ITabGroupHe
 	}
 	toggle = (e : React.MouseEvent) => {
 		this.stop(e);
-		this.context.toggleGroupCollapsed(this.props.group.id);
+		this.context.toggleBrowserCollapse(this.props.group.id);
 	}
 	clicks : Record<string, (e : React.MouseEvent) => void> = {
 		"group-recolor": (e) => this.run(e, "change the group's color", () => updateGroup(this.props.group.id, { color: nextColor(this.props.group.color) })),

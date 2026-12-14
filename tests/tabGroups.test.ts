@@ -7,7 +7,7 @@ import { test, describe, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import {
 	groupRuns, foldedAway, dropRegroup, savedGroups, restorePlan, nextColor, groupLabel, groupsAvailable,
-	loadGroups, regroupMoved, groupsOptional, groupCss, groupNew, groupInto, ungroupAll, updateGroup, collapsedFromStored, readCollapsed, writeCollapsed, groupsEnabled, groupsOnNow,
+	loadGroups, regroupMoved, groupsOptional, groupCss, groupNew, groupInto, ungroupAll, updateGroup, groupsEnabled, groupsOnNow,
 	type TabGroup, type SavedTabGroup,
 } from "../src/helpers/tabGroups.ts";
 
@@ -43,19 +43,31 @@ describe("groupRuns", () => {
 });
 
 describe("foldedAway", () => {
-	const groups = new Map([[5, g(5)]]);
-	test("a tab of a group folded in the list is hidden", () => {
-		assert.equal(foldedAway({ id: 1, groupId: 5 }, groups, new Set([5]), new Set()), true);
+	// the popup leaves a tab out when the browser has its group collapsed
+	const groups = new Map([[5, g(5, { collapsed: true })], [6, g(6)]]);
+	const none = new Set<number>();
+	test("a tab of a group collapsed in the browser is left out", () => {
+		assert.equal(foldedAway({ id: 1, groupId: 5 }, groups, none, false, none), true);
 	});
-	test("a selected tab of a folded group stays on screen", () => {
-		assert.equal(foldedAway({ id: 1, groupId: 5 }, groups, new Set([5]), new Set([1])), false);
+	test("the browser's state decides: an expanded group leaves nothing out", () => {
+		assert.equal(foldedAway({ id: 1, groupId: 6 }, groups, none, false, none), false);
 	});
-	test("an open group, an unknown group or no group hides nothing", () => {
-		assert.equal(foldedAway({ id: 1, groupId: 5 }, groups, new Set(), new Set()), false);
-		assert.equal(foldedAway({ id: 1, groupId: 9 }, groups, new Set([9]), new Set()), false);
-		assert.equal(foldedAway({ id: 1, groupId: -1 }, groups, new Set([-1]), new Set()), false);
-		assert.equal(foldedAway({ id: 1 }, groups, new Set([5]), new Set()), false);
-		assert.equal(foldedAway(undefined, groups, new Set([5]), new Set()), false);
+	test("a selected tab of a collapsed group stays on screen", () => {
+		assert.equal(foldedAway({ id: 1, groupId: 5 }, groups, new Set([1]), false, none), false);
+	});
+	test("while a search runs, a tab that matches it stays on screen", () => {
+		// raw: the tabs the search does not match
+		assert.equal(foldedAway({ id: 1, groupId: 5 }, groups, none, true, new Set([2])), false);
+		assert.equal(foldedAway({ id: 2, groupId: 5 }, groups, none, true, new Set([2])), true);
+	});
+	test("without a search, raw does not count", () => {
+		assert.equal(foldedAway({ id: 1, groupId: 5 }, groups, none, false, new Set([2])), true);
+	});
+	test("an unknown group or no group hides nothing", () => {
+		assert.equal(foldedAway({ id: 1, groupId: 9 }, groups, none, false, none), false);
+		assert.equal(foldedAway({ id: 1, groupId: -1 }, groups, none, false, none), false);
+		assert.equal(foldedAway({ id: 1 }, groups, none, false, none), false);
+		assert.equal(foldedAway(undefined, groups, none, false, none), false);
 	});
 });
 
@@ -284,29 +296,6 @@ test("groupCss gives a colour, and grey for an unknown one", () => {
 	assert.equal(groupCss("red"), "var(--group-red, #d93025)");
 	assert.equal(groupCss("nope" as never), groupCss("grey"));
 	assert.equal(groupCss("toString" as never), groupCss("grey"));
-});
-
-describe("folded groups", () => {
-	test("collapsedFromStored keeps numbers from a list", () => {
-		assert.deepEqual([...collapsedFromStored([3, "x", 5, null, 3])], [3, 5]);
-	});
-	test("collapsedFromStored: anything but a list is empty", () => {
-		for (const v of [undefined, null, 4, "3", { 0: 3 }]) assert.equal(collapsedFromStored(v).size, 0);
-	});
-	test("readCollapsed reads nothing without the tab groups API", async () => {
-		let reads = 0;
-		(globalThis as any).chrome = { storage: { session: { get: async () => { reads++; return { collapsedTabGroups: [1] }; } } } };
-		try {
-			assert.equal((await readCollapsed()).size, 0);
-			assert.equal(reads, 0);
-		} finally {
-			delete (globalThis as any).chrome;
-		}
-	});
-	test("without storage.session they read empty and write nothing", async () => {
-		assert.equal((await readCollapsed()).size, 0);
-		await writeCollapsed(new Set([1]));
-	});
 });
 
 describe("groupsEnabled", () => {
