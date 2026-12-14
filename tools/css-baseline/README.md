@@ -200,15 +200,19 @@ currently on disk — there is no stale copy to forget about.
   light only, 800x600. The titles and the open windows' names come in before load through the state's
   `fake` (`window.__fakeTitles`, read by `fake-browser.js`, and `window.__fakeSeed`); the saved names
   through `apply.rtl`
-- `tab-groups` (+ `-collapsed`): the browser's tab groups (`GROUPS` in `shoot.mjs`): "Tab Manager work" (purple,
-  a 3-cell label) on eight tabs of Work, so its band wraps at 380 wide and at 800; "X" (cyan, 1 cell) and
-  "Reddit" (red, 2 cells) in Life; an unnamed grey group (1 cell with a dot) in Research. The saved window
-  "Conference reading" keeps two tabs in a saved group "Wiki" (green): its band and a label that does nothing.
-  Check: every tile on the columns it has without groups, the band joined across the line break and rounded at
-  the run's ends, the label as tall as a tile and 1, 2 or 3 tiles wide, the List view's header line (chevron
-  on the favicons, name on the titles, ⋯ hidden) with nothing outside the rows. Every layout, light and dark,
-  800x600 and 380x900. `-collapsed` (`GROUPS_COLLAPSED`): Reddit collapsed in the browser: its label alone with
-  the › and the count badge, no band, its tiles gone; in the List its header line alone with "3 tabs".
+- `tab-groups` (+ `-collapsed`): the browser's tab groups (`GROUPS` in `shoot.mjs`). The name labels are a
+  bar in the group's colour and the name in bold, 1 or 2 tiles wide: in Work "Bugs" (orange, 2 cells, one
+  line) on the pinned tab and "Tab Manager work" (purple, 2 cells, two lines at the smaller size) on the
+  other eight, so the band wraps at 380 wide and at 800; "X" (cyan, 1 cell, a capital) and "Reddit" (red, 2
+  cells, one line at the larger size) in Life; an unnamed grey group (1 cell with a dot) in Research. The saved
+  window "Conference reading" keeps two tabs in a saved group "Wiki" (green): its band and a label that does
+  nothing. Check: every tile on the columns it has without groups, the band joined across the line break and
+  rounded at the run's ends, no box or fill on a label, its bar in the full colour (3px, 4.5px in Big Blocks),
+  the label as tall as a tile and 1 or 2 tiles wide, two lines cut with an ellipsis only after the second, the
+  List view's header line (chevron on the favicons, name on the titles, ⋯ hidden) with nothing outside the rows.
+  Every layout, light and dark, 800x600 and 380x900. `-collapsed` (`GROUPS_COLLAPSED`): Reddit collapsed in the
+  browser: its label alone with the count and › at the bottom right, no band, its tiles gone; in the List its
+  header line alone with "3 tabs".
   Only these states have groups: the state's `fake.groups` comes in before load as `window.__fakeGroups`, and
   `fake-browser.js` then gives every tab a `groupId` and adds `chrome.tabGroups`; without it there is no tab groups
   API, as in a browser without the permission, so every other shot is as before
@@ -216,7 +220,8 @@ currently on disk — there is no stale copy to forget about.
   selected by a Ctrl+click, so Life's "Group selected" button shows; every layout, light only, 800x600 and 380x900
 - `tab-groups-menu`: Reddit's options open (a click on its `.group-more`), with Gmail selected so "Add selected
   tabs" shows its count: the name field, the nine swatches (red ringed), "Ungroup". Check that the menu sits
-  under the label and inside the popup at 380 wide. Every layout, light and dark, 800x600 and 380x900
+  under the label (in the List right-aligned under the ⋯) and inside the popup at 380 wide, and that the
+  open label's ⋯ sits on its top right corner without shortening the name. Every layout, light and dark, 800x600 and 380x900
 - `tab-stats-group`: the `tab-stats` card on a grouped tab (`#tab-2`, in "Tab Manager work" of `GROUPS`), so its
   "in group Tab Manager work" line shows; `blocks` + `vertical`, light and dark, 800x600 and 380x900
 - `saved-tabs-delete` (+ `-key`, `-all`, `-two`, `-undo`): deleting selected saved tabs

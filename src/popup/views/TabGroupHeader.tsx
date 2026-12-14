@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import {maybePluralize} from "@helpers/utils";
-import {TabGroup, groupLabel, labelCells} from "@helpers/tabGroups";
+import {TabGroup, groupLabel, labelCells, labelLines} from "@helpers/tabGroups";
 import {refusedText} from "../notices";
 import {ManagerContext, ITabManagerActions} from "../context";
 import {actionHelp} from "../actionHelp";
@@ -11,16 +11,19 @@ import {GroupMenu} from "./GroupMenu";
 
 // The name of a browser tab group at the start of its run (./groupBand.tsx).
 //
-// Tile views: a label as big as 1, 2 or 3 tiles (labelCells), in the group's
-// colours, with the name cut to fit; an unnamed group shows a dot. List: a
+// Tile views: a label 1 or 2 tiles wide (labelCells) with a bar in the
+// group's colour and the name in bold, on one line or, when it does not fit
+// one, on two smaller lines (labelLines; the CSS picks the one for the
+// layout) and cut after them; an unnamed group shows a dot. List: a
 // slim header line, its chevron over the favicons, the name over the titles,
 // then "8 tabs".
 //
 // A click collapses or expands the group in the browser
 // (toggleBrowserCollapse): the popup and the browser's tab strip share that
-// state. Collapsed, the label stands alone with a small › and the number of
-// tabs in its corner. The "⋯" button, shown on hover and on keyboard focus,
-// opens the group's options (./GroupMenu.tsx).
+// state. Collapsed, the label stands alone with the number of tabs and a ›
+// in its bottom right corner. The "⋯" button, shown on hover and on keyboard
+// focus on the top right corner (at the end of the List's line), opens the
+// group's options (./GroupMenu.tsx). The full name is in the hover card.
 //
 // On a saved window (`interactive` false) only the name shows: no click, no
 // menu, never collapsed.
@@ -57,7 +60,12 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, ITabGroupHe
 		const label = groupLabel(group);
 		const toggle = collapsed ? "Expand the group" : "Collapse the group";
 		const tabs = maybePluralize(count, "tab");
-		const className = (list ? "tab-group-header" : "tab-group-label cells-" + labelCells(name)) +
+		const cells = labelCells(name);
+		const tile = "tab-group-label cells-" + cells +
+			(cells === 1 && [...name].length === 1 ? " initial" : "") +
+			(cells === 2 && labelLines(name, false) === 2 ? " two" : "") +
+			(cells === 2 && labelLines(name, true) === 2 ? " two-big" : "");
+		const className = (list ? "tab-group-header" : tile) +
 			(collapsed ? " collapsed" : "") +
 			(this.state.menu ? " open" : "") +
 			(interactive ? "" : " static");
@@ -73,10 +81,10 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, ITabGroupHe
 			<div ref={this.ref} className={className} {...act}>
 				{list ? <span className="group-chevron" aria-hidden="true" /> : null}
 				<span className={"group-name" + (name === "" ? " unnamed" : "")} dir="auto">{list ? label : name}</span>
-				{list || collapsed ? (
-					<span className="group-count">{list ? tabs : count}</span>
+				{list ? <span className="group-count">{tabs}</span> : null}
+				{!list && collapsed ? (
+					<span className="group-count">{count}<span className="group-chevron" aria-hidden="true" /></span>
 				) : null}
-				{!list && collapsed ? <span className="group-chevron" aria-hidden="true" /> : null}
 				{interactive ? (
 					<div
 						ref={this.more}

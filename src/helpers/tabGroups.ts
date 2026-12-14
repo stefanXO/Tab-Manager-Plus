@@ -140,8 +140,9 @@ export function groupCss(color : GroupColor) : string {
 /**
  * The group's colours for its band and label, as CSS custom properties:
  * --group-color (groupCss), --group-wash (the band under its tiles or rows),
- * --group-fill (laid over the wash on the name label) and --group-text (the
- * name on the label). The tokens per colour and theme are in
+ * --group-fill (laid over the wash on the List view's header line under the
+ * pointer) and --group-text (the name on that line; the tile views' label
+ * uses the normal text colour and --group-color for its bar). The tokens per colour and theme are in
  * css/base/tokens.css and css/themes/dark.css.
  */
 export function groupVars(color : GroupColor) : Record<string, string> {
@@ -162,18 +163,36 @@ function wide(ch : string) : boolean {
 		(c >= 0xffe0 && c <= 0xffe6) || c >= 0x1f000;
 }
 
-/**
- * How many tile cells a group's name label takes in the tile views: 1 for no
- * name (the label shows a dot) or a name of up to 2 columns, 2 for up to 7,
- * else 3 (the name is cut with an ellipsis). A wide character (CJK, emoji)
- * counts as 2 columns.
- */
-export function labelCells(name : string) : 1 | 2 | 3 {
+// how many columns a name takes: a wide character (CJK, emoji) counts as 2
+function columns(name : string) : number {
 	let cols = 0;
 	for (const ch of name.trim()) cols += wide(ch) ? 2 : 1;
+	return cols;
+}
+
+/**
+ * How many tile cells a group's name label takes in the tile views: 1 for no
+ * name (the label shows a dot) or a name of up to 2 columns (it fits one
+ * cell on one line), else 2. A wide character (CJK, emoji) counts as 2
+ * columns.
+ */
+export function labelCells(name : string) : 1 | 2 {
+	return columns(name) <= 2 ? 1 : 2;
+}
+
+// the most columns that fit a 2-cell label on one line at the one-line size:
+// Blocks and Rows (10px), Big Blocks (14px)
+const ONE_LINE = { small: 7, big: 8 };
+
+/**
+ * On how many lines a 2-cell label shows the name: 1 while it fits one line
+ * at the larger one-line size, else 2 at the smaller two-line size (cut after
+ * the second line). `big`: Big Blocks. A 1-cell label is always 1.
+ */
+export function labelLines(name : string, big : boolean) : 1 | 2 {
+	const cols = columns(name);
 	if (cols <= 2) return 1;
-	if (cols <= 7) return 2;
-	return 3;
+	return cols <= (big ? ONE_LINE.big : ONE_LINE.small) ? 1 : 2;
 }
 
 export function groupLabel(group : { title : string }) : string {

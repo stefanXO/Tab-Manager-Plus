@@ -20,7 +20,7 @@ What it checks:
   accepts it. The build must list it under `optional_permissions` only. The warnings are the browser's own answer
   (`chrome.management.getPermissionWarningsByManifest`).
 - **The popup shows a group** (Blocks): one name label with the name, no box and no header row, its tabs marked,
-  the label's edge in the group's color, 2 tiles wide for "Work" and a tile tall, every tile of the window on whole
+  the label's bar in the group's color and no box around it, 2 tiles wide for "Work" (a label is 1 or 2) and a tile tall, every tile of the window on whole
   cells, ⋯ hidden until hover; a rename in the browser follows.
 - **Collapse is the browser's**: a click on the label collapses the browser's group, the tiles leave and the label
   shows the count; a search still shows a matching tab of the collapsed group; expanding and collapsing in the

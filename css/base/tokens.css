@@ -316,8 +316,8 @@
 
 	/* Tab groups (src/helpers/tabGroups.ts groupVars, css/components/tab.css):
 	   per browser colour the band's wash under the group's tiles and rows,
-	   the fill laid over it on the name label (10 points more), and the
-	   name's colour on the label. The washes are strong enough to stand off
+	   the fill laid over it on the List view's header line when pointed at
+	   (10 points more), and the colour of the name on that line. The washes are strong enough to stand off
 	   the card (about 1.2:1); yellow and orange need more. The dark theme has
 	   its own (themes/dark.css). */
 	--group-wash-grey: rgba(95,99,104, 0.13); --group-fill-grey: rgba(95,99,104, 0.23); --group-text-grey: #4c4f53;

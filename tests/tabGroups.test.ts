@@ -7,7 +7,7 @@ import { test, describe, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import {
 	groupRuns, foldedAway, dropRegroup, savedGroups, restorePlan, nextColor, groupLabel, groupsAvailable,
-	loadGroups, regroupMoved, groupsOptional, groupCss, groupNew, groupInto, ungroupAll, updateGroup, groupsEnabled, groupsOnNow, labelCells, groupVars,
+	loadGroups, regroupMoved, groupsOptional, groupCss, groupNew, groupInto, ungroupAll, updateGroup, groupsEnabled, groupsOnNow, labelCells, labelLines, groupVars,
 	type TabGroup, type SavedTabGroup,
 } from "../src/helpers/tabGroups.ts";
 
@@ -43,20 +43,19 @@ describe("groupRuns", () => {
 });
 
 describe("labelCells", () => {
-	test("picks 1, 2 or 3 tile cells by the name's length", () => {
+	test("1 cell when the name fits one, else 2", () => {
 		assert.equal(labelCells("X"), 1);
 		assert.equal(labelCells("Reddit"), 2);
-		assert.equal(labelCells("Tab Manager work"), 3);
+		assert.equal(labelCells("Tab Manager work"), 2);
 	});
 	test("an unnamed group takes 1 cell (it shows a dot)", () => {
 		assert.equal(labelCells(""), 1);
 		assert.equal(labelCells("   "), 1);
 	});
-	test("the edges: 2 columns fit 1 cell, 7 fit 2", () => {
+	test("the edge: 2 columns fit 1 cell", () => {
 		assert.equal(labelCells("AB"), 1);
 		assert.equal(labelCells("ABC"), 2);
-		assert.equal(labelCells("Youtube"), 2);
-		assert.equal(labelCells("Shopping"), 3);
+		assert.equal(labelCells("Weekend trip planning"), 2);
 	});
 	test("spaces around the name do not count", () => {
 		assert.equal(labelCells("  X  "), 1);
@@ -64,9 +63,32 @@ describe("labelCells", () => {
 	test("a wide character (CJK, emoji) counts as two columns", () => {
 		assert.equal(labelCells("仕"), 1);
 		assert.equal(labelCells("仕事"), 2);
-		assert.equal(labelCells("仕事です"), 3);
 		assert.equal(labelCells("🎵"), 1);
-		assert.equal(labelCells("🎵 Music"), 3);
+		assert.equal(labelCells("🎵 Music"), 2);
+	});
+});
+
+describe("labelLines", () => {
+	test("a name that fits one line keeps one line, in both sizes", () => {
+		for (const big of [false, true]) {
+			assert.equal(labelLines("X", big), 1);
+			assert.equal(labelLines("Reddit", big), 1);
+			assert.equal(labelLines("", big), 1);
+		}
+	});
+	test("a longer name takes two lines", () => {
+		assert.equal(labelLines("Tab Manager work", false), 2);
+		assert.equal(labelLines("Tab Manager work", true), 2);
+	});
+	test("Big Blocks fits one column more on one line", () => {
+		assert.equal(labelLines("Youtube", false), 1);
+		assert.equal(labelLines("Shopping", false), 2);
+		assert.equal(labelLines("Shopping", true), 1);
+		assert.equal(labelLines("Groceries", true), 2);
+	});
+	test("wide characters count double", () => {
+		assert.equal(labelLines("仕事です", false), 2);
+		assert.equal(labelLines("仕事", false), 1);
 	});
 });
 

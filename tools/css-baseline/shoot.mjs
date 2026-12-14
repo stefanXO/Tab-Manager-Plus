@@ -121,13 +121,16 @@ const RTL = {
 }
 
 // what the tab group states load with (newPage `fake`, fake-browser.js reads
-// window.__fakeGroups). The names take each label size (labelCells): "Tab
-// Manager work" 3 cells, on eight tabs of Work so its band wraps at 380 wide
-// (and at 800); "Reddit" 2 cells and "X" 1 cell in Life; an unnamed group (the
-// dot) in Research. GROUPS_COLLAPSED: the same with Reddit collapsed in the
-// browser, as the browser's own collapse reaches the popup.
+// window.__fakeGroups). Labels are 1 or 2 cells (labelCells), the name on one
+// line or two (labelLines): in Work "Bugs" (orange, 2 cells, one line) on the
+// pinned tab and "Tab Manager work" (purple, 2 cells, two lines) on the other
+// eight, so the band wraps at 380 wide and at 800; "X" (cyan, 1 cell, a
+// capital) and "Reddit" (red, 2 cells, one line) in Life; an unnamed group
+// (the dot) in Research. GROUPS_COLLAPSED: the same with Reddit collapsed in
+// the browser, as the browser's own collapse reaches the popup.
 const GROUPS = {
 	groups: [
+		{id: 505, title: 'Bugs', color: 'orange', collapsed: false, tabs: [1]},
 		{id: 501, title: 'Tab Manager work', color: 'purple', collapsed: false, tabs: [2, 3, 4, 5, 6, 7, 8, 9]},
 		{id: 502, title: 'X', color: 'cyan', collapsed: false, tabs: [12]},
 		{id: 503, title: 'Reddit', color: 'red', collapsed: false, tabs: [13, 14, 15]},
@@ -267,8 +270,8 @@ const STATES = [
 	{name: 'rtl-saved', layouts: ['blocks', 'vertical'], scaleLayouts: [], widths: ['800x600'], themes: ['light'], fake: RTL, apply: {rtl: true, scrollInto: '#session-s1'}},
 	{name: 'rtl-hover', layouts: ['vertical'], scaleLayouts: [], widths: ['800x600'], themes: ['light'], fake: RTL, apply: {rtl: true}, stats: '#tab-2'},
 	{name: 'rtl-opts', layouts: ['vertical'], scaleLayouts: [], widths: ['800x600'], themes: ['light'], fake: RTL, apply: {rtl: true, overlay: 'session-title'}},
-	// the browser's tab groups (GROUPS): the bands, the name labels (1, 2 and
-	// 3 cells, a band that wraps) and the List view's header lines. Only these
+	// the browser's tab groups (GROUPS): the bands, the name labels (1 and 2
+	// cells, one and two lines, a band that wraps) and the List view's header lines. Only these
 	// states have a tabGroups API. Every layout, light and dark, 800x600 and 380x900
 	{name: 'tab-groups', layouts: LAYOUTS, scaleLayouts: [], widths: ['800x600', '380x900'], fake: GROUPS, apply: {}},
 	// Reddit collapsed in the browser (GROUPS_COLLAPSED): its label alone with

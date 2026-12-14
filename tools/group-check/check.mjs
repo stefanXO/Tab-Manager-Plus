@@ -224,9 +224,10 @@ try {
 			check('no box and no header row in the tile view', await p.$$eval('.tab-group-box, .tab-group-header', (els) => els.length) === 0)
 			check('the label carries the group\'s name', await p.$eval('.tab-group-label .group-name', (el) => el.textContent).catch(() => '') === 'Work')
 			check('its two tabs are marked as grouped, the others are not', await p.$$eval('.tab.grouped', (els) => els.map((e) => e.id).sort().join()) === f.b.tabs.slice(0, 2).map((id) => 'tab-' + id).sort().join())
-			check('the label\'s edge is in the group\'s color (red)', await p.$eval('.tab-group-label', (el) => getComputedStyle(el).borderTopColor).catch(() => '') === 'rgb(217, 48, 37)')
-			// "Work": 2 tile cells, as tall as a tile; every tile of window B on the
-			// columns of the label's grid (label start + whole cells)
+			check('the label\'s bar is in the group\'s color (red), the label has no box', await p.$eval('.tab-group-label', (el) => { const b = getComputedStyle(el, '::before'); const s = getComputedStyle(el); return b.backgroundColor === 'rgb(217, 48, 37)' && parseFloat(b.width) > 0 && s.borderTopStyle === 'none' && s.backgroundColor === 'rgba(0, 0, 0, 0)' }).catch(() => false))
+			// "Work": 2 tile cells (a label is 1 or 2), as tall as a tile; every
+			// tile of window B on the columns of the label's grid (label start +
+			// whole cells)
 			const geo = await p.$eval('#window-' + f.b.id, (win) => {
 				const label = win.querySelector('.tab-group-label').getBoundingClientRect()
 				const tiles = [...win.querySelectorAll('.tab')].map((t) => t.getBoundingClientRect())
