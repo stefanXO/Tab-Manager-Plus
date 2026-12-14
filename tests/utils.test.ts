@@ -215,6 +215,58 @@ describe("debounce", () => {
 		assert.equal(calls.length, 1, "fires once the calls stop and the wait fully elapses");
 	});
 
+	test("maxWait: steady trickling calls fire once the first has waited that long", (t) => {
+		mock.timers.enable({ apis: ["setTimeout", "Date"] });
+		t.after(() => mock.timers.reset());
+
+		const calls: unknown[][] = [];
+		const debounced = debounce(function (...args: unknown[]) {
+			calls.push(args);
+		}, 100, false, 250);
+
+		// a call every 60 ms: never idle for 100 ms
+		for (let i = 1; i <= 4; i++) {
+			debounced(i);
+			mock.timers.tick(60);
+		}
+		assert.equal(calls.length, 0, "240 ms in: still held back");
+		mock.timers.tick(10);
+		assert.equal(calls.length, 1, "250 ms after the first call it fires");
+		assert.deepEqual(calls[0], [4], "with the last call's arguments");
+
+		// the next run of calls starts its own count
+		debounced(5);
+		mock.timers.tick(60);
+		debounced(6);
+		mock.timers.tick(99);
+		assert.equal(calls.length, 1);
+		mock.timers.tick(1);
+		assert.equal(calls.length, 2, "calls that stop still fire after the plain wait");
+		assert.deepEqual(calls[1], [6]);
+	});
+
+	test("maxWait: a single call and a short run fire after the plain wait, as without it", (t) => {
+		mock.timers.enable({ apis: ["setTimeout", "Date"] });
+		t.after(() => mock.timers.reset());
+
+		const calls: unknown[] = [];
+		const debounced = debounce(() => calls.push(1), 100, false, 1000);
+
+		debounced();
+		mock.timers.tick(99);
+		assert.equal(calls.length, 0);
+		mock.timers.tick(1);
+		assert.equal(calls.length, 1);
+
+		debounced();
+		mock.timers.tick(50);
+		debounced();
+		mock.timers.tick(100);
+		assert.equal(calls.length, 2, "one call for the run");
+		mock.timers.tick(1000);
+		assert.equal(calls.length, 2, "and nothing after it");
+	});
+
 	test("immediate=true fires on the leading edge and not again until the wait passes", (t) => {
 		mock.timers.enable({ apis: ["setTimeout"] });
 		t.after(() => mock.timers.reset());
