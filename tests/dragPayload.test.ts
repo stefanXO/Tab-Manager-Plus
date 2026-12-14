@@ -223,5 +223,8 @@ describe("a tab group's drag", () => {
 		assert.equal(isOwnDrag(data.types), true);
 		assert.equal(isGroupDrag([OPEN_TAB_DRAG]), false);
 		assert.equal(readTabDrag(transfer({ [GROUP_DRAG]: "nope" })), null);
+		// a drag that carries both: the group wins (a group is never also an open tab drag of ours)
+		const both = transfer({ [OPEN_TAB_DRAG]: encodeIds([1, 2]), [GROUP_DRAG]: encodeGroup({ groupId: 4, windowId: 1, tabIds: [1, 2] }) });
+		assert.deepEqual(readTabDrag(both), { kind: "group", groupId: 4, windowId: 1, tabIds: [1, 2] });
 	});
 });

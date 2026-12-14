@@ -1,7 +1,7 @@
 import {getLocalStorage, setLocalStorage, getLocalStorageMap} from "@helpers/storage";
 import {LiveStorage, LiveMark, idMap, idList} from "../liveStorage";
 import {LIVE_KEYS, LiveKey} from "../boot";
-import {TabGroup, loadGroups, groupEvents, groupsAvailable, groupsOnNow, GROUPS_PERMISSION, foldedAway, regroupMoved, updateGroup, groupMoveIndex, moveGroup} from "@helpers/tabGroups";
+import {TabGroup, loadGroups, groupEvents, groupsAvailable, groupsOnNow, GROUPS_PERMISSION, foldedAway, regroupMoved, updateGroup, groupMovePlan, moveGroup} from "@helpers/tabGroups";
 import {readSettings, writeBootCache, SETTING_DEFAULTS, Settings, Layout, LAYOUT, saveSetting, isBlockLayout} from "@helpers/settings";
 import {sortWindows} from "@helpers/windows";
 import {pickWindowOrder, boundsSignature, BOUNDS_POLL_MS, WindowOrder, WINDOW_ORDER_LABELS, WINDOW_ORDER_DIRECTIONS} from "@helpers/windowOrder";
@@ -391,7 +391,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			toggleBrowserCollapse: (groupId) => { void this.toggleBrowserCollapse(groupId); },
 			drag: (e, id) => this.drag(e, id),
 			dragGroup: (e, group, name, color) => this.dragGroup(e, group, name, color),
-			groupToNewWindow: (groupId, incognito) => { void this.groupToNewWindow(groupId, incognito); },
+			groupToNewWindow: (groupId) => { void this.groupToNewWindow(groupId); },
 			drop: (id, before, dragged) => { this.drop(id, before, dragged); },
 			dropWindow: (windowId, dragged) => { this.dropWindow(windowId, dragged); },
 			dragFavicon: (icon) => this.dragFavicon(icon),
@@ -1668,7 +1668,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	}
 	// A tab group dragged over an open window or tab: refused across private
 	// and normal (as tabs are), nothing when it would not move
-	// (groupMoveIndex: dropped inside itself or next to itself)
+	// (groupMovePlan: dropped inside itself or next to itself)
 	private groupDropAnswer(group : GroupDrag, windowId : number, tabId : number | undefined, before : boolean) : { verdict : DropVerdict, text : string } {
 		const target = this.state.windowsbyid.get(windowId);
 		if (!target) return { verdict: "moves", text: "" };
@@ -1677,7 +1677,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		const order = (target.tabs || []).slice().sort((a, b) => a.index - b.index).map((t) => ({ id: t.id!, groupId: t.groupId, pinned: t.pinned }));
 		const next = tabId === undefined ? undefined : this.state.tabsbyid.get(tabId);
 		const gap = next ? next.index + (before ? 0 : 1) : undefined;
-		return { verdict: groupMoveIndex(order, group.groupId, gap) === null ? "none" : "moves", text: "" };
+		return { verdict: groupMovePlan(order, group.groupId, gap) === null ? "none" : "moves", text: "" };
 	}
 	// why a group may not go to a private (`privateTarget`) or normal window:
 	// its tabs are of the other kind; null when it may
@@ -3322,7 +3322,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 				this.leftOut("moved", "tab", group.tabIds.length, 0, [{ reason: "target-open-tab-gone", n: group.tabIds.length }]);
 				return;
 			}
-			await this.moveGroupTo(group, tab.windowId, tab.index + (before ? 0 : 1));
+			await this.moveGroupTo(group, tab.windowId, { tabId: id, before });
 			return;
 		}
 		const saved = this.droppedSaved(dragged);
@@ -3347,7 +3347,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		const group = this.droppedGroup(dragged);
 		if (group) {
 			// no tab to go next to: at the end
-			await this.moveGroupTo(group, windowId, undefined);
+			await this.moveGroupTo(group, windowId, { before: false });
 			return;
 		}
 		const saved = this.droppedSaved(dragged);
@@ -3366,37 +3366,58 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		if (dragged) return dragged.kind === "group" ? dragged : null;
 		return this.draggingGroup;
 	}
-	// Moves the whole group to the open window `windowId`, before the tab at
-	// `gap` there (undefined: at its end), with tabGroups.move: its tabs keep
-	// the group, its name and colour, so nothing is regrouped afterwards. Not
-	// inside another group (before or after it), not before the pinned tabs,
-	// not between private and normal windows (../helpers/tabGroups.ts
-	// groupMoveIndex). A drop that changes nothing does nothing.
-	private async moveGroupTo(group : GroupDrag, windowId : number, gap : number | undefined) {
+	// Moves the whole group to the open window `windowId`, before or after the
+	// tab `target.tabId` there (no tab: at its end), with tabGroups.move: its
+	// tabs keep the group, its name and colour, so nothing is regrouped
+	// afterwards. Not inside another group (before or after it), not before
+	// the pinned tabs, not between private and normal windows
+	// (../helpers/tabGroups.ts groupMovePlan). Where the group and the target
+	// tab are is read from the browser now, not from the popup's last render.
+	// A drop that changes nothing does nothing.
+	private async moveGroupTo(group : GroupDrag, windowId : number, target : { tabId? : number, before : boolean }) {
 		this.draggingGroup = null;
-		if (!this.state.groupsOn) return;
 		const n = group.tabIds.length;
-		const target = this.state.windowsbyid.get(windowId);
-		if (!target) {
+		if (!this.state.groupsOn) {
+			this.board.error("Nothing moved: tab groups are off here. Turn on \"Show tab groups\" in the options.");
+			return;
+		}
+		if (!this.state.windowsbyid.has(windowId)) {
 			this.leftOut("moved", "tab", n, 0, [{ reason: "target-open-window-gone", n }]);
 			return;
 		}
 		// where the group is now (another popup or the browser may have moved it)
 		const now = await browser.tabs.query({ groupId: group.groupId } as browser.Tabs.QueryQueryInfoType).catch(() => [] as browser.Tabs.Tab[]);
 		if (now.length === 0) {
-			this.leftOut("moved", "tab", n, 0, [{ reason: "dragged-open-gone", n }]);
+			this.leftOut("moved", "tab", n, 0, [{ reason: "dragged-group-gone", n }]);
 			return;
 		}
-		if (!!now[0].incognito !== !!target.incognito) {
-			this.leftOut("moved", "tab", now.length, 0, [{ reason: target.incognito ? "normal-to-private-window" : "private-to-normal-window", n: now.length }]);
-			return;
-		}
-		const there = await browser.tabs.query({ windowId }).catch(() => [] as browser.Tabs.Tab[]);
-		const order = there.sort((a, b) => a.index - b.index).map((t) => ({ id: t.id!, groupId: t.groupId, pinned: t.pinned }));
-		const index = groupMoveIndex(order, group.groupId, gap);
-		if (index === null) return;
+		let there : browser.Tabs.Tab[];
 		try {
-			await moveGroup(group.groupId, windowId, index);
+			there = (await browser.tabs.query({ windowId })).sort((a, b) => a.index - b.index);
+		} catch {
+			this.leftOut("moved", "tab", now.length, 0, [{ reason: "target-open-window-gone", n: now.length }]);
+			return;
+		}
+		const into = this.state.windowsbyid.get(windowId);
+		const privateTarget = there.length > 0 ? !!there[0].incognito : !!into?.incognito;
+		if (!!now[0].incognito !== privateTarget) {
+			this.leftOut("moved", "tab", now.length, 0, [{ reason: privateTarget ? "normal-to-private-window" : "private-to-normal-window", n: now.length }]);
+			return;
+		}
+		let gap : number | undefined;
+		if (target.tabId !== undefined) {
+			const at = there.findIndex((t) => t.id === target.tabId);
+			if (at < 0) {
+				this.leftOut("moved", "tab", now.length, 0, [{ reason: "target-open-tab-gone", n: now.length }]);
+				return;
+			}
+			gap = at + (target.before ? 0 : 1);
+		}
+		const order = there.map((t) => ({ id: t.id!, groupId: t.groupId, pinned: t.pinned }));
+		const plan = groupMovePlan(order, group.groupId, gap);
+		if (plan === null) return;
+		try {
+			for (const index of plan) await moveGroup(group.groupId, windowId, index);
 		} catch (err) {
 			console.error("could not move the group", err);
 			this.board.error(refusedText("move the group", err));
@@ -3407,10 +3428,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// the same kind, moves the group into it with its name and colour, closes
 	// the new window's own blank tab and focuses it. The popup may close as
 	// the focus goes there; the worker finishes it.
-	async groupToNewWindow(groupId : number, incognito : boolean) {
+	async groupToNewWindow(groupId : number) {
 		let answer : { windowId? : number, error? : string } | undefined;
 		try {
-			answer = await browser.runtime.sendMessage<ICommand, { windowId? : number, error? : string }>({command: S.move_group_to_new_window, group_id: groupId, incognito});
+			answer = await browser.runtime.sendMessage<ICommand, { windowId? : number, error? : string }>({command: S.move_group_to_new_window, group_id: groupId});
 		} catch (err) {
 			answer = { error: err instanceof Error ? err.message : String(err) };
 		}

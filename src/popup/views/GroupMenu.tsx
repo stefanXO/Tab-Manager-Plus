@@ -228,7 +228,7 @@ export class GroupMenu extends React.Component<IGroupMenu, IGroupMenuState> {
 	// (as the window's "Open a new tab" does)
 	newTab = () => {
 		this.close(true, false);
-		newTabInGroup(this.props.group.id, this.props.group.windowId).catch((err) => this.props.onError("open a new tab in the group", err));
+		newTabInGroup(this.props.group.id).catch((err) => this.props.onError("open a new tab in the group", err));
 	}
 	moveWindow = () => {
 		this.close(true, false);

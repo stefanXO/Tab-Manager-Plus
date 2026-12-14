@@ -23,7 +23,7 @@ export interface ICommand
 	// saved tabs to open in an open window (../helpers/openTabs.ts)
 	saved_tabs?: ISavedTabOpen[],
 	incognito?: boolean,
-	// a tab group (move_group_to_new_window)
+	// a tab group (move_group_to_new_window; the worker reads its window's kind itself)
 	group_id?: number
 }
 

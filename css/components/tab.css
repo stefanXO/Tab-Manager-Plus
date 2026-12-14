@@ -574,8 +574,19 @@
 	width: var(--bar);
 }
 
-/* another group dragged onto this one would go before it: the tiles' drop
-   marker at its left (the List's header line: at its top, below) */
+/* another group dragged onto this one would go before it (its first half)
+   or after it (its second half): the tiles' drop marker at its left or
+   right (the List's header line: at its top or bottom, below) */
+.tab-group-label.drop-after::after {
+	content: "";
+	position: absolute;
+	right: -5px;
+	top: -3px;
+	bottom: -3px;
+	width: 3px;
+	border-radius: 2px;
+	background-color: var(--drop-marker);
+}
 .tab-group-label.drop-before::after {
 	content: "";
 	position: absolute;
@@ -741,6 +752,9 @@
 }
 .tab-group-header.drop-before {
 	box-shadow: inset 0 3px 0 var(--drop-marker);
+}
+.tab-group-header.drop-after {
+	box-shadow: inset 0 -3px 0 var(--drop-marker);
 }
 .tab-group-header.static {
 	cursor: default;

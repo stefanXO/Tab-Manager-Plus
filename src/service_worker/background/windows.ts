@@ -9,7 +9,7 @@ import {windowFingerprint, windowSketch, sameSketch} from "@helpers/windows";
 import type {StoredPrint, WindowSketch} from "@helpers/windows";
 import {firefoxCanOpen} from "@helpers/aboutPages";
 import {setWindowColor, setWindowName} from "@background/actions";
-import {restorePlan as groupPlan, groupsAvailable, groupNew, updateGroup, moveGroup} from "@helpers/tabGroups";
+import {restorePlan as groupPlan, groupsAvailable, groupNew, updateGroup, moveGroup, getGroup} from "@helpers/tabGroups";
 import {holdWindow, releaseWindow} from "@background/limitHold";
 import {findPopout, popoutOpening} from "@ui/open";
 import * as S from "@strings";
@@ -74,14 +74,18 @@ export async function createWindowWithTabs(tabs : browser.Tabs.Tab[], isIncognit
 	await browser.windows.update(w.id, {focused: true});
 }
 
-// A tab group to a new window of the same kind (`isIncognito`): the window
+// A tab group to a new window of the same kind as its own (private or not, read
+// from the group's window here, not taken from the popup): the window
 // is made, the group moved into it (tabGroups.move keeps its tabs, name and
 // colour), the window's own blank tab closed, and the window focused, as a
 // move of the selected tabs to a new window does. In the worker, so it
 // finishes when the popup closes as the focus leaves it. The new window's id.
-export async function moveGroupToNewWindow(groupId : number, isIncognito : boolean = false) : Promise<number> {
+export async function moveGroupToNewWindow(groupId : number) : Promise<number> {
 	if (!groupsAvailable()) throw new Error("this browser has no tab groups");
-	const w = await browser.windows.create({incognito: !!isIncognito, focused: true});
+	const group = await getGroup(groupId);
+	if (!group) throw new Error("the group is gone");
+	const from = await browser.windows.get(group.windowId);
+	const w = await browser.windows.create({incognito: !!from.incognito, focused: true});
 	const blank = w.tabs?.[0]?.id;
 	try {
 		await moveGroup(groupId, w.id, -1);

@@ -86,7 +86,7 @@ function dispatch(request : ICommand) : Promise<unknown> | void {
 			return openSavedTabs(request.window_id, request.index, request.saved_tabs);
 		// the new window's id, or what the browser said; the popup shows it
 		case S.move_group_to_new_window:
-			return moveGroupToNewWindow(request.group_id, request.incognito).then((windowId) => ({ windowId }), (e) => { console.error(e); return { error: e instanceof Error ? e.message : String(e) }; });
+			return moveGroupToNewWindow(request.group_id).then((windowId) => ({ windowId }), (e) => { console.error(e); return { error: e instanceof Error ? e.message : String(e) }; });
 	}
 }
 

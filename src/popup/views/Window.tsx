@@ -21,7 +21,7 @@ import {tabShow, isHiddenTab, hidesWholeWindow} from '../selectedShown';
 import {tabDropBefore} from '../tabDropSide';
 import {actionHelp} from '../actionHelp';
 import {ACTION_BUTTON} from '../buttonKeys';
-import {cardClickEventActs} from '../cardClick';
+import {cardClickEventActs, TILE_MARGIN} from '../cardClick';
 import {GroupRun, groupRuns, foldedAway, groupNew} from "@helpers/tabGroups";
 import {TabGroupHeader} from "./TabGroupHeader";
 import {groupBand, BandEntry} from "./groupBand";
@@ -400,16 +400,24 @@ export class Window extends React.Component<IWindow, IWindowState> {
 		if (isSavedWindowDrag(e.dataTransfer?.types)) return;
 		// not a drag of ours (a link, an image, text): no drop here either
 		if (!isTabDrag(e.dataTransfer?.types)) return;
+		// over a group's label or header line, which takes a group drag itself
+		// (TabGroupHeader.dragOver): no outline of the card, no other answer
+		if ((e.nativeEvent as DragEvent & { groupTarget? : boolean }).groupTarget) {
+			e.stopPropagation();
+			this.dropTargetOff();
+			return;
+		}
 		// Tabs dragged here that would be refused (private and normal never mix,
 		// the dragged saved tabs are gone) or change nothing (one tab on its own
 		// place): the browser's not-allowed cursor, no marker (Tab.dragOver) and
 		// no outline. A drag that ends here shows the reason (TabManager.dragDone).
 		// A tab group (dragged by its name) goes next to the tab under the
-		// pointer, or anywhere else on the card to the window's end.
+		// pointer or nearest to it, as tabs do, while the pointer is on the tiles
+		// or the gaps between them; on the card's free space (the title, after
+		// the last tile, the footer) to the window's end.
 		const group = isGroupDrag(e.dataTransfer?.types);
 		if (isSavedTabDrag(e.dataTransfer?.types) || isOpenTabDrag(e.dataTransfer?.types) || group) {
-			const onTab = !!(e.target as Element)?.closest?.(".tab");
-			const place = group && !onTab ? { tabId: undefined, before: false } : this.dropPlace(e);
+			const place = group && !this.nearTiles(e.nativeEvent.clientX, e.nativeEvent.clientY) ? { tabId: undefined, before: false } : this.dropPlace(e);
 			if (!this.context.openDropOver(this.props.window.id, place.tabId, place.before)) {
 				this.stopProp(e);
 				e.dataTransfer.dropEffect = "none";
@@ -453,6 +461,17 @@ export class Window extends React.Component<IWindow, IWindowState> {
 		const rect = closest.ref.getBoundingClientRect();
 		return { tabId: closest.id, before: this.props.layout === LAYOUT.list ? e.nativeEvent.clientY < rect.top : e.nativeEvent.clientX < rect.left };
 	}
+	// Whether the point is on the tiles or in the gaps between them: within
+	// TILE_MARGIN of a tab on screen (../cardClick.ts uses the same reach)
+	nearTiles(x : number, y : number) : boolean {
+		for (const tab of this.props.tabs) {
+			const el = this.state.tabrefs.get(tab.id)?.current?.tabRef?.current;
+			if (!el || el.offsetParent === null) continue;
+			const r = el.getBoundingClientRect();
+			if (x >= r.left - TILE_MARGIN && x <= r.right + TILE_MARGIN && y >= r.top - TILE_MARGIN && y <= r.bottom + TILE_MARGIN) return true;
+		}
+		return false;
+	}
 	// the open tab on screen whose corner is closest to the point
 	closestTab(x : number, y : number) : { id : number, ref : HTMLElement } | null {
 		let distance = 1000000;
@@ -484,8 +503,9 @@ export class Window extends React.Component<IWindow, IWindowState> {
 		if (!isTabDrag(e.dataTransfer?.types)) return;
 		this.stopProp(e);
 		const dragged = readTabDrag(e.dataTransfer);
-		// a tab group dropped on the card, not on a tab: to the window's end
-		if (isGroupDrag(e.dataTransfer?.types)) {
+		// a tab group dropped on the card's free space, away from the tiles: to
+		// the window's end (on the tiles' gaps: next to the nearest tab, below)
+		if (isGroupDrag(e.dataTransfer?.types) && !this.nearTiles(e.nativeEvent.clientX, e.nativeEvent.clientY)) {
 			this.context.dropWindow(this.props.window.id, dragged);
 			return;
 		}

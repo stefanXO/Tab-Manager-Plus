@@ -30,7 +30,7 @@ import {GroupMenu} from "./GroupMenu";
 // An open window's label or header line can be dragged: the whole group
 // goes where it is dropped (TabManager.dragGroup, moveGroupTo). Not from ⋯,
 // not while the menu is open. Another group dragged onto it goes before this
-// group. It keeps the focus where it was (the search box, the list), as the
+// group (its first half) or after it (its second half). It keeps the focus where it was (the search box, the list), as the
 // action buttons do, without stopping the press, which would stop the drag.
 //
 // On a saved window (`interactive` false) only the name shows: no click, no
@@ -54,12 +54,12 @@ interface ITabGroupHeader {
 
 interface ITabGroupHeaderState {
 	menu : boolean;
-	// another group is dragged over it, and would go before this group
-	dropOver : boolean;
+	// another group is dragged over it, and would go before or after this group
+	dropOver : "" | "before" | "after";
 }
 
 export class TabGroupHeader extends React.Component<ITabGroupHeader, ITabGroupHeaderState> {
-	state : ITabGroupHeaderState = { menu: false, dropOver: false };
+	state : ITabGroupHeaderState = { menu: false, dropOver: "" };
 	// what had the focus when the press began (keepFocus without stopping the press)
 	private focusBefore : Element | null = null;
 
@@ -89,7 +89,7 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, ITabGroupHe
 		const className = (list ? "tab-group-header" : tile) +
 			(collapsed ? " collapsed" : "") +
 			(this.state.menu ? " open" : "") +
-			(this.state.dropOver ? " drop-before" : "") +
+			(this.state.dropOver ? " drop-" + this.state.dropOver : "") +
 			(interactive ? "" : " static");
 		const act = interactive ? {
 			role: "button",
@@ -101,6 +101,7 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, ITabGroupHe
 			onMouseDown: this.press,
 			draggable: !this.state.menu,
 			onDragStart: this.dragStart,
+			onDragEnd: this.dragEnd,
 			onDragOver: this.dragOver,
 			onDragLeave: this.dragLeave,
 			onDrop: this.drop,
@@ -122,7 +123,7 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, ITabGroupHe
 						aria-label="Group options"
 						aria-haspopup="dialog"
 						aria-expanded={this.state.menu}
-						{...actionHelp("Group options\nRename the group, change its color, add the selected tabs or ungroup it.")}
+						{...actionHelp("Group options\nRename the group, change its color, add the selected tabs, open a new tab in it, move it to a new window or ungroup it.")}
 						onClick={this.toggleMenu}
 					>
 						<svg viewBox="0 0 12 4" aria-hidden="true"><circle cx="2" cy="2" r="1.3" /><circle cx="6" cy="2" r="1.3" /><circle cx="10" cy="2" r="1.3" /></svg>
@@ -140,7 +141,7 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, ITabGroupHe
 						addable={this.props.addable}
 						onClose={this.closeMenu}
 						onError={this.failed}
-						onMoveWindow={() => this.context.groupToNewWindow(group.id, !!this.props.incognito)}
+						onMoveWindow={() => this.context.groupToNewWindow(group.id)}
 					/>
 				) : null}
 			</div>
@@ -149,20 +150,39 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, ITabGroupHe
 	toggle = (e : React.MouseEvent) => {
 		this.stop(e);
 		this.context.toggleBrowserCollapse(this.props.group.id);
-		// the focus goes back where it was before the press
+		// a mouse click: the focus goes back where it was before the press
+		if (e.detail > 0) this.refocus();
+		else this.focusBefore = null;
+	}
+	// gives the focus back to what had it before the press, if the label took it
+	private refocus() {
 		const before = this.focusBefore;
 		this.focusBefore = null;
 		if (before instanceof HTMLElement && before !== this.ref.current && document.activeElement === this.ref.current) before.focus({ preventScroll: true });
 	}
-	// a press on the label: remembered, not stopped (a drag starts from it)
+	// a press on the label: remembered, not stopped (a drag starts from it). A
+	// press on ⋯ starts no drag and leaves the focus alone (its own handler
+	// keeps it where it is)
 	press = (e : React.MouseEvent) => {
 		if (e.button !== 0) return;
-		this.focusBefore = document.activeElement;
+		this.pressOnMore = e.target instanceof Element && !!e.target.closest(".group-more");
+		this.focusBefore = this.pressOnMore ? null : document.activeElement;
+	}
+	// whether the press that starts this drag was on ⋯
+	private pressOnMore = false;
+	// the event is the label's own, not one of its menu's (the menu is a
+	// portal: React passes its events up to here, though it is not inside)
+	private own(e : React.SyntheticEvent) : boolean {
+		return e.target instanceof Node && !!this.ref.current?.contains(e.target);
 	}
 	// The whole group is dragged: its id, window and tabs (../dragPayload.ts
-	// GROUP_DRAG), a drag image like the label. Not from ⋯.
+	// GROUP_DRAG; no text, so a drop on the address bar or a page searches for
+	// nothing and shows nothing of the group), a drag image like the label.
+	// Not from ⋯, not while the menu is open, not a drag of something inside
+	// it (selected text).
 	dragStart = (e : React.DragEvent<HTMLDivElement>) => {
-		if (e.target instanceof Element && e.target.closest(".group-more")) {
+		if (!this.own(e) || e.target !== e.currentTarget) return;
+		if (this.pressOnMore || this.state.menu) {
 			e.preventDefault();
 			return;
 		}
@@ -170,37 +190,52 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, ITabGroupHe
 		const g = this.props.group;
 		const data = this.context.dragGroup(e, { groupId: g.id, windowId: g.windowId, tabIds: this.props.tabIds }, groupLabel(g), groupCss(g.color));
 		e.dataTransfer.setData(GROUP_DRAG, data);
-		// Firefox starts no drag without text
-		e.dataTransfer.setData("Text", groupLabel(g));
 		e.dataTransfer.effectAllowed = "move";
 	}
-	// Another group dragged onto this one goes before it (TabManager's
-	// openDropOver answers as for a drop before this group's first tab). Tab
-	// drags are left to the window around.
+	// the drag ended: the focus goes back where it was before the press
+	dragEnd = () => {
+		this.pressOnMore = false;
+		this.refocus();
+	}
+	// Another group dragged onto this one goes before it when over its first
+	// half, after it over the second (left / right in the tiles, top / bottom
+	// for the List's header line): TabManager's openDropOver answers as for a
+	// drop before this group's first tab or after its last. The card around
+	// shows no outline then (Window.dragOver sees the mark). Tab drags are left
+	// to the window around.
 	dragOver = (e : React.DragEvent<HTMLDivElement>) => {
-		if (!isGroupDrag(e.dataTransfer?.types)) return;
+		if (!isGroupDrag(e.dataTransfer?.types) || !this.own(e)) return;
 		e.preventDefault();
-		e.stopPropagation();
-		const first = this.props.tabIds[0];
-		const ok = first !== undefined && this.context.openDropOver(this.props.group.windowId, first, true);
+		(e.nativeEvent as DragEvent & { groupTarget? : boolean }).groupTarget = true;
+		const side = this.side(e);
+		const ids = this.props.tabIds;
+		const tab = side === "before" ? ids[0] : ids[ids.length - 1];
+		const ok = tab !== undefined && this.context.openDropOver(this.props.group.windowId, tab, side === "before");
 		e.dataTransfer.dropEffect = ok ? "move" : "none";
-		if (ok !== this.state.dropOver) this.setState({ dropOver: ok });
+		const over = ok ? side : "";
+		if (over !== this.state.dropOver) this.setState({ dropOver: over });
+	}
+	private side(e : React.DragEvent<HTMLDivElement>) : "before" | "after" {
+		const r = e.currentTarget.getBoundingClientRect();
+		const first = this.props.list ? e.clientY < r.top + r.height / 2 : e.clientX < r.left + r.width / 2;
+		return first ? "before" : "after";
 	}
 	dragLeave = (e : React.DragEvent<HTMLDivElement>) => {
 		if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
 		this.dropOff();
 	}
 	drop = (e : React.DragEvent<HTMLDivElement>) => {
-		if (!isGroupDrag(e.dataTransfer?.types)) return;
+		if (!isGroupDrag(e.dataTransfer?.types) || !this.own(e)) return;
 		e.preventDefault();
 		e.stopPropagation();
-		const ok = this.state.dropOver;
+		const side = this.state.dropOver;
 		this.dropOff();
-		const first = this.props.tabIds[0];
-		if (ok && first !== undefined) this.context.drop(first, true, readTabDrag(e.dataTransfer));
+		const ids = this.props.tabIds;
+		const tab = side === "before" ? ids[0] : ids[ids.length - 1];
+		if (side && tab !== undefined) this.context.drop(tab, side === "before", readTabDrag(e.dataTransfer));
 	}
 	dropOff = () => {
-		if (this.state.dropOver) this.setState({ dropOver: false });
+		if (this.state.dropOver) this.setState({ dropOver: "" });
 	}
 	toggleMenu = (e : React.MouseEvent) => {
 		this.stop(e);

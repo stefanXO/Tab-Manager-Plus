@@ -7,7 +7,7 @@ import { test, describe, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import {
 	groupRuns, foldedAway, dropRegroup, savedGroups, restorePlan, nextColor, groupLabel, groupsAvailable,
-	loadGroups, regroupMoved, groupsOptional, groupCss, groupNew, groupInto, ungroupAll, updateGroup, groupsEnabled, groupsOnNow, labelCells, labelLines, groupVars, groupMoveIndex, moveGroup, newTabInGroup,
+	loadGroups, regroupMoved, groupsOptional, groupCss, groupNew, groupInto, ungroupAll, updateGroup, groupsEnabled, groupsOnNow, labelCells, labelLines, groupVars, groupMovePlan, moveGroup, newTabInGroup,
 	type TabGroup, type SavedTabGroup,
 } from "../src/helpers/tabGroups.ts";
 
@@ -383,66 +383,96 @@ describe("groupsEnabled", () => {
 	});
 });
 
-describe("groupMoveIndex", () => {
+describe("groupMovePlan", () => {
 	// a window's tabs: a letter per tab, "g" + id for a group's tab, "p" pinned
 	const win = (spec : string) => spec.split(" ").map((x, i) => ({ id: i + 1, groupId: x.startsWith("g") ? Number(x.slice(1)) : -1, pinned: x === "p" }));
-	test("another window: the gap is the index, the end is -1", () => {
+	// what the moves give: the window's spec after them (the group's tabs as "G")
+	const after = (spec : string, groupId : number, plan : number[] | null) : string => {
+		let tabs = spec.split(" ");
+		const mine = (t : string) => t === "g" + groupId;
+		for (const index of plan ?? []) {
+			const run = tabs.filter(mine);
+			const rest = tabs.filter((t) => !mine(t));
+			const at = index === -1 ? rest.length : index;
+			tabs = [...rest.slice(0, at), ...run, ...rest.slice(at)];
+		}
+		return tabs.join(" ");
+	};
+	test("another window: one move, the gap as the index, the end as -1", () => {
 		const w = win("a b c");
-		assert.equal(groupMoveIndex(w, 9, 0), 0);
-		assert.equal(groupMoveIndex(w, 9, 2), 2);
-		assert.equal(groupMoveIndex(w, 9, undefined), -1);
-		assert.equal(groupMoveIndex(w, 9, 3), -1);
+		assert.deepEqual(groupMovePlan(w, 9, 0), [0]);
+		assert.deepEqual(groupMovePlan(w, 9, 2), [2]);
+		assert.deepEqual(groupMovePlan(w, 9, undefined), [-1]);
+		assert.deepEqual(groupMovePlan(w, 9, 3), [-1]);
 	});
-	test("its own window, forward: counted with the group taken out", () => {
+	test("its own window, forward: to the end first, then back to the place", () => {
 		// a [g5 g5] b c: before c
-		assert.equal(groupMoveIndex(win("a g5 g5 b c"), 5, 4), 2);
-		assert.equal(groupMoveIndex(win("a g5 g5 b c"), 5, undefined), -1);
+		assert.deepEqual(groupMovePlan(win("a g5 g5 b c"), 5, 4), [-1, 2]);
+		assert.equal(after("a g5 g5 b c", 5, groupMovePlan(win("a g5 g5 b c"), 5, 4)), "a b g5 g5 c");
+		// to the end: one move
+		assert.deepEqual(groupMovePlan(win("a g5 g5 b c"), 5, undefined), [-1]);
 	});
-	test("its own window, backward: the gap as it is", () => {
-		assert.equal(groupMoveIndex(win("a b g5 g5"), 5, 0), 0);
-		assert.equal(groupMoveIndex(win("a b g5 g5"), 5, 1), 1);
+	test("its own window, backward: one move, the gap as it is", () => {
+		assert.deepEqual(groupMovePlan(win("a b g5 g5"), 5, 0), [0]);
+		assert.deepEqual(groupMovePlan(win("a b g5 g5"), 5, 1), [1]);
+	});
+	test("[Work] a [Two Two] b: before b, and back to right after a", () => {
+		const spec = "g5 a g7 g7 b";
+		const plan = groupMovePlan(win(spec), 5, 4);
+		assert.deepEqual(plan, [-1, 3]);
+		assert.equal(after(spec, 5, plan), "a g7 g7 g5 b");
+		// then from there to right after a: before Two's first tab (its edge, not inside)
+		const spec2 = "a g7 g7 g5 b";
+		const plan2 = groupMovePlan(win(spec2), 5, 1);
+		assert.deepEqual(plan2, [1]);
+		assert.equal(after(spec2, 5, plan2), "a g5 g7 g7 b");
 	});
 	test("inside itself, right before or right after it: nothing", () => {
 		const w = win("a g5 g5 b");
-		for (const gap of [1, 2, 3]) assert.equal(groupMoveIndex(w, 5, gap), null, String(gap));
-		assert.equal(groupMoveIndex(win("a g5 g5"), 5, undefined), null);
+		for (const gap of [1, 2, 3]) assert.equal(groupMovePlan(w, 5, gap), null, String(gap));
+		assert.equal(groupMovePlan(win("a g5 g5"), 5, undefined), null);
 	});
 	test("between two tabs of another group: before it in its first half, after it otherwise", () => {
-		// a [g7 g7 g7 g7] b
 		const w = win("a g7 g7 g7 g7 b");
-		assert.equal(groupMoveIndex(w, 9, 2), 1);
-		assert.equal(groupMoveIndex(w, 9, 3), 5);
-		assert.equal(groupMoveIndex(w, 9, 4), 5);
+		assert.deepEqual(groupMovePlan(w, 9, 2), [1]);
+		assert.deepEqual(groupMovePlan(w, 9, 3), [5]);
+		assert.deepEqual(groupMovePlan(w, 9, 4), [5]);
 		// the middle of a two-tab group: after it
-		assert.equal(groupMoveIndex(win("g7 g7"), 9, 1), -1);
+		assert.deepEqual(groupMovePlan(win("g7 g7"), 9, 1), [-1]);
 		// at its edges it is not inside
-		assert.equal(groupMoveIndex(w, 9, 1), 1);
-		assert.equal(groupMoveIndex(w, 9, 5), 5);
+		assert.deepEqual(groupMovePlan(w, 9, 1), [1]);
+		assert.deepEqual(groupMovePlan(w, 9, 5), [5]);
 	});
-	test("into another group in its own window: the group's edge, counted with it taken out", () => {
-		// [g5] a [g7 g7 g7 g7]: into g7's second half -> after it, the end
-		assert.equal(groupMoveIndex(win("g5 a g7 g7 g7 g7"), 5, 5), -1);
-		// into g7's first half -> before g7, which is its place after a: 1
-		assert.equal(groupMoveIndex(win("g5 a g7 g7 g7 g7"), 5, 3), 1);
+	test("into another group in its own window", () => {
+		// second half of g7: after it, the end
+		assert.deepEqual(groupMovePlan(win("g5 a g7 g7 g7 g7"), 5, 5), [-1]);
+		// first half of g7: before g7, after a
+		const spec = "g5 a g7 g7 g7 g7";
+		assert.equal(after(spec, 5, groupMovePlan(win(spec), 5, 3)), "a g5 g7 g7 g7 g7");
+		// a three-tab group, from its own window's start: the first half puts it before
+		const three = "a b g7 g7 g7 g5";
+		assert.equal(after(three, 5, groupMovePlan(win(three), 5, 3)), "a b g5 g7 g7 g7");
+		// its second half: after g7, which is where it already is
+		assert.equal(groupMovePlan(win(three), 5, 4), null);
 		// g7 right after it: before g7 is where it is
-		assert.equal(groupMoveIndex(win("g5 g7 g7 g7"), 5, 2), null);
+		assert.equal(groupMovePlan(win("g5 g7 g7 g7"), 5, 2), null);
 	});
 	test("never before or between the pinned tabs", () => {
 		const w = win("p p a b");
-		assert.equal(groupMoveIndex(w, 9, 0), 2);
-		assert.equal(groupMoveIndex(w, 9, 1), 2);
-		assert.equal(groupMoveIndex(win("p p g5 a"), 5, 0), null);
-		assert.equal(groupMoveIndex(win("p p a g5"), 5, 1), 2);
+		assert.deepEqual(groupMovePlan(w, 9, 0), [2]);
+		assert.deepEqual(groupMovePlan(w, 9, 1), [2]);
+		assert.equal(groupMovePlan(win("p p g5 a"), 5, 0), null);
+		assert.deepEqual(groupMovePlan(win("p p a g5"), 5, 1), [2]);
 	});
 	test("an empty window: the end", () => {
-		assert.equal(groupMoveIndex([], 5, 0), -1);
+		assert.deepEqual(groupMovePlan([], 5, 0), [-1]);
 	});
 });
 
 describe("moving a group, a new tab in a group", () => {
 	test("do nothing without the API", async () => {
 		await moveGroup(5, 1, -1);
-		assert.equal(await newTabInGroup(5, 1), undefined);
+		assert.equal(await newTabInGroup(5), undefined);
 	});
 	test("moveGroup asks tabGroups.move", async () => {
 		const calls : unknown[] = [];
@@ -450,17 +480,35 @@ describe("moving a group, a new tab in a group", () => {
 		await moveGroup(5, 2, 3);
 		assert.deepEqual(calls, [[5, { windowId: 2, index: 3 }]]);
 	});
-	test("newTabInGroup opens after the group's last tab and puts it in the group", async () => {
+	const browserWith = (collapsed : boolean, calls : unknown[], groupFails = false) => ({
+		tabGroups: {
+			get: async (id : number) => ({ id, windowId: 8, title: "T", color: "red", collapsed }),
+			update: async (id : number, p : unknown) => { calls.push(["update", id, p]); },
+		},
+		tabs: {
+			query: async (q : unknown) => { calls.push(["query", q]); return [{ index: 4, windowId: 8 }, { index: 2, windowId: 8 }, { index: 3, windowId: 8 }]; },
+			create: async (p : unknown) => { calls.push(["create", p]); return { id: 77 }; },
+			group: async (p : unknown) => { calls.push(["group", p]); if (groupFails) throw new Error("no"); return 5; },
+			remove: async (id : number) => { calls.push(["remove", id]); },
+		},
+	});
+	test("newTabInGroup opens after the group's last tab, in the window of its tabs, and puts it in the group", async () => {
 		const calls : unknown[] = [];
-		(globalThis as any).chrome = {
-			tabGroups: {},
-			tabs: {
-				query: async () => [{ index: 4 }, { index: 2 }, { index: 3 }],
-				create: async (p : unknown) => { calls.push(["create", p]); return { id: 77 }; },
-				group: async (p : unknown) => { calls.push(["group", p]); return 5; },
-			},
-		};
-		assert.equal(await newTabInGroup(5, 2), 77);
-		assert.deepEqual(calls, [["create", { windowId: 2, index: 5 }], ["group", { tabIds: [77], groupId: 5 }]]);
+		(globalThis as any).chrome = browserWith(false, calls);
+		assert.equal(await newTabInGroup(5), 77);
+		assert.deepEqual(calls, [["query", { groupId: 5 }], ["create", { windowId: 8, index: 5 }], ["group", { tabIds: [77], groupId: 5 }]]);
+	});
+	test("a collapsed group is expanded first", async () => {
+		const calls : unknown[] = [];
+		(globalThis as any).chrome = browserWith(true, calls);
+		assert.equal(await newTabInGroup(5), 77);
+		assert.deepEqual(calls.map((c) => (c as unknown[])[0]), ["query", "update", "create", "group"]);
+		assert.deepEqual(calls[1], ["update", 5, { collapsed: false }]);
+	});
+	test("a tab that cannot join the group is closed again", async () => {
+		const calls : unknown[] = [];
+		(globalThis as any).chrome = browserWith(false, calls, true);
+		await assert.rejects(newTabInGroup(5));
+		assert.deepEqual(calls.at(-1), ["remove", 77]);
 	});
 });

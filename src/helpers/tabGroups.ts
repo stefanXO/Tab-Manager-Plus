@@ -357,26 +357,29 @@ export interface MoveOrderTab {
 }
 
 /**
- * Where a dragged group goes: the index for tabGroups.move (the place its
- * first tab gets; -1: the window's end), or null when the drop changes
- * nothing. `order`: the tabs of the window dropped on, in their order (the
- * group's own tabs in it when that is its own window). `gap`: where the drop
- * marker is, counted in `order` (before the tab at that index; undefined or
- * order.length: the end).
+ * Where a dragged group goes: the tabGroups.move calls that put it there, as
+ * the index of each (the place its first tab gets; -1: the window's end), or
+ * null when the drop changes nothing. `order`: the tabs of the window dropped
+ * on, in their order (the group's own tabs in it when that is its own
+ * window). `gap`: where the drop marker is, counted in `order` (before the
+ * tab at that index; undefined or order.length: the end).
  *
  * - A group never lands inside another group: dropped between two tabs of
  *   one, it goes before that group when the drop is in its first half,
  *   after it otherwise.
  * - Never before or between the pinned tabs: then right after the last one.
  * - Dropped inside itself, or right before or after itself: nothing.
- * - In its own window the browser counts the index with the group taken out.
+ * - Forward in its own window it takes two moves, first to the window's end,
+ *   then back: a backward move's index means the same whether or not the
+ *   browser counts the group itself, and no step passes through the middle
+ *   of another group.
  */
-export function groupMoveIndex(order : readonly MoveOrderTab[], groupId : number, gap? : number) : number | null {
+export function groupMovePlan(order : readonly MoveOrderTab[], groupId : number, gap? : number) : number[] | null {
 	const n = order.length;
 	let at = gap === undefined || gap > n ? n : Math.max(0, gap);
 	const inGroup = (i : number, g : number) => i >= 0 && i < n && order[i].groupId === g;
 	// the group's own run in this window, if it is here
-	let s = order.findIndex((t) => t.groupId === groupId);
+	const s = order.findIndex((t) => t.groupId === groupId);
 	let e = s;
 	if (s >= 0) while (e < n && order[e].groupId === groupId) e++;
 	const stays = () => s >= 0 && at >= s && at <= e;
@@ -394,9 +397,11 @@ export function groupMoveIndex(order : readonly MoveOrderTab[], groupId : number
 	while (pinned < n && order[pinned].pinned) pinned++;
 	if (at < pinned) at = pinned;
 	if (stays()) return null;
-	if (at >= n) return -1;
-	// in its own window: counted with the group taken out
-	return s >= 0 && at > s ? at - (e - s) : at;
+	if (at >= n) return [-1];
+	// forward in its own window: to the end, then back to the place, which in
+	// the order with the group at the end is `at` less the group's tabs
+	if (s >= 0 && at > s) return [-1, at - (e - s)];
+	return [at];
 }
 
 /** Moves the group to the window at `index` (its first tab's place; -1: the end). Nothing without the API. */
@@ -406,15 +411,40 @@ export async function moveGroup(groupId : number, windowId : number, index : num
 	await tabGroups.move(groupId, { windowId, index });
 }
 
-/** Opens a new tab at the end of the group, in the group, in its window (made the active tab, as the window's "Open a new tab" does). The new tab's id, or undefined without the API. */
-export async function newTabInGroup(groupId : number, windowId : number) : Promise<number | undefined> {
+/** The group as the browser has it now; undefined when it is gone or there is no API. */
+export async function getGroup(groupId : number) : Promise<TabGroup | undefined> {
+	const tabGroups = api();
+	if (!tabGroups) return undefined;
+	try {
+		return await tabGroups.get(groupId);
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * Opens a new tab at the end of the group, in the group, in the window its
+ * tabs are in (made the active tab, as the window's "Open a new tab" does). A
+ * collapsed group is expanded first, so the new tab shows. If the tab cannot
+ * join the group it is closed again and the error goes on. The new tab's id,
+ * or undefined without the API or when the group has no tabs.
+ */
+export async function newTabInGroup(groupId : number) : Promise<number | undefined> {
 	if (!groupsAvailable()) return undefined;
 	const tabs = tabsApi();
-	const inGroup : { index : number }[] = await tabs.query({ groupId });
+	const inGroup : { index : number, windowId : number }[] = await tabs.query({ groupId });
+	if (inGroup.length === 0) return undefined;
 	const last = inGroup.reduce((max, t) => Math.max(max, t.index), -1);
-	const made : { id? : number } = await tabs.create({ windowId, index: last + 1 });
+	const group = await getGroup(groupId);
+	if (group?.collapsed) await updateGroup(groupId, { collapsed: false });
+	const made : { id? : number } = await tabs.create({ windowId: inGroup[0].windowId, index: last + 1 });
 	if (made.id === undefined) return undefined;
-	await tabs.group({ tabIds: [made.id], groupId });
+	try {
+		await tabs.group({ tabIds: [made.id], groupId });
+	} catch (error) {
+		await tabs.remove(made.id).catch(() => {});
+		throw error;
+	}
 	return made.id;
 }
 
