@@ -25,7 +25,7 @@ Three modes, one browser each:
 | --- | --- | --- |
 | `address` | the build as it is, the permission question already asked once | by address (`tabs.create`, `windows.create`), without their history |
 | `sessions` | a copy of the build with `sessions` as a required permission | through the browser's recently closed list (`sessions.restore`), with their history |
-| `ask` | the build as it is, first Undo ever | the popup asks for the optional `sessions` permission; the tabs are back whatever the answer, and a second Undo does not ask again |
+| `ask` | the build as it is, first Undo ever | the popup asks for the optional `sessions` permission and that Undo opens the addresses at once (it does not wait for the answer); a second Undo does not ask again |
 
 A headless Chrome answers the permission question on its own (it grants it), so the `ask` mode cannot
 show the real question, or a "no". That part is a hand check: close a tab, click Undo, answer the

@@ -20,8 +20,8 @@
 //             headless browser cannot answer the permission question): tabs
 //             come back through sessions.restore, with their history
 //   ask       the build as it is, first Undo ever: the popup asks for the
-//             permission; whatever the browser answers, the tabs are back
-//             within the worker's wait, and the question is not asked twice
+//             permission and opens the addresses at once (no waiting for
+//             the answer); the question is not asked twice
 // Exits 1 on any failure, 2 without build/chrome. See README.md.
 //
 // It never connects to a running Chrome and never starts a visible browser.

@@ -10,7 +10,7 @@ Facts match `../privacy.md`. No host permissions, no remote code, no data collec
 | `contextMenus` | Menu on the toolbar icon with further options. |
 | `storage` | Saves settings, window names and colors in the browser. |
 | `unlimitedStorage` | Saved windows hold the title and address of every tab; many of them exceed the 10 MB `storage.local` quota. |
-| `sessions` (optional) | Not asked for at install or update. Offered by a button in the box where a window is named ("Keep names and colors exactly after a restart"). Once allowed, a window's name and color are also written into the window itself (`sessions.setWindowValue`), so a window Firefox restores gets exactly its own back. Nothing else of the API is used: recently closed tabs and windows are never read. |
+| `sessions` (optional) | Not asked for at install or update. Asked for the first time the user clicks Undo after closing tabs or a window from Tab Manager Plus, or offered by a button in the box where a window is named ("Keep names and colors exactly after a restart"). Allowed either way, it serves both: Undo brings the tabs just closed back through the list of recently closed tabs (`sessions.getRecentlyClosed`, `sessions.restore`), with their history; the list is read only when Undo is clicked, only to find those tabs, and nothing from it is stored or sent. And a window's name and color are written into the window itself (`sessions.setWindowValue`), so a window Firefox restores gets exactly its own back. |
 | `alarms` | Hourly cleanup that forgets names and colors of windows closed more than a week ago. The background script is event-driven and does not stay alive. |
 
 Other manifest parts: `sidebar_action` (the Firefox sidebar panel, `popup.html?panel=true`),
