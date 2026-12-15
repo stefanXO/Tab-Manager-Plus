@@ -189,6 +189,24 @@ describe("finding the closed tabs in the browser's list", () => {
 		assert.deepEqual(odd.rest.steps.map((s) => s.tabs.map((t) => t.index)), [[2]]);
 	});
 
+	test("the same address at the same place in two windows: only entries that name the window, else by address", () => {
+		const w : OpenWindowLike[] = [1, 2].map((id) => ({ id, tabs: [0, 1].map((index) => ({ id: id * 10 + index, url: index === 1 ? "https://same.test/" : "https://other" + id + ".test/", windowId: id, index })) }));
+		const r = joinClose(null, closeStep([w[0].tabs![1], w[1].tabs![1]], w, NOW)!);
+		// Chrome: no window named, the two cannot be told apart
+		const chrome = matchRecent(r, [
+			{ tab: { sessionId: "c2", url: "https://same.test/", index: 1, windowId: 0 } },
+			{ tab: { sessionId: "c1", url: "https://same.test/", index: 1, windowId: 0 } },
+		]);
+		assert.deepEqual(chrome.sessionIds, []);
+		assert.deepEqual(chrome.rest.steps[0].tabs.map((t) => t.windowId), [1, 2]);
+		// Firefox: each by its window
+		const firefox = matchRecent(r, [
+			{ tab: { sessionId: "f2", url: "https://same.test/", index: 1, windowId: 2 } },
+			{ tab: { sessionId: "f1", url: "https://same.test/", index: 1, windowId: 1 } },
+		]);
+		assert.deepEqual(firefox.covers.map((c, i) => [c[0].windowId, firefox.sessionIds[i]]).sort(), [[1, "f1"], [2, "f2"]]);
+	});
+
 	test("a tab with the same address closed later, by other means, is not taken for this close", () => {
 		const r = record([11]);
 		const recent : RecentLike[] = [

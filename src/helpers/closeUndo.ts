@@ -308,10 +308,14 @@ export function matchRecent(record : CloseRecord, recent : readonly RecentLike[]
 					(typeof e.tab.windowId !== "number" || e.tab.windowId <= 0 || e.tab.windowId === t.windowId);
 				// the entry at the same place first; with the same address twice
 				// in this close only that one (the tabs close from the right,
-				// so the place is exact): no guess, by address otherwise
-				const twice = step.tabs.some((o) => o !== t && o.url === t.url && o.windowId === t.windowId);
+				// so the place is exact). The same address at the same place in
+				// another window too: only an entry that names this window
+				// (Firefox; Chrome names none). No guess: by address otherwise.
+				const twice = step.tabs.some((o) => o !== t && o.url === t.url);
+				const sameSpot = step.tabs.some((o) => o !== t && o.url === t.url && o.index === t.index && o.windowId !== t.windowId);
 				const place = (e : RecentLike) => e.tab!.index === t.index;
-				at = best(twice ? (e) => fits(e) && place(e) : fits, place);
+				const named = (e : RecentLike) => typeof e.tab!.windowId === "number" && e.tab!.windowId > 0;
+				at = best(sameSpot ? (e) => fits(e) && place(e) && named(e) : twice ? (e) => fits(e) && place(e) : fits, place);
 			}
 			if (at < 0) {
 				left.push(t);
