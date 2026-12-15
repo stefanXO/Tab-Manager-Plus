@@ -2321,14 +2321,19 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		const offer = this.closeOffers.take(key);
 		if (!offer) return;
 		const ask = !this.sessionsGranted && !this.sessionsAsked;
+		let answered : Promise<boolean> = Promise.resolve(true);
 		if (ask) {
 			this.sessionsAsked = true;
-			browser.permissions.request(SESSIONS_PERMISSION).then((granted) => { this.sessionsGranted = !!granted; }, (e) => {
+			answered = browser.permissions.request(SESSIONS_PERMISSION).then((granted) => { this.sessionsGranted = !!granted; return true; }, (e) => {
 				console.error(e);
-				return setLocalStorage(S.closeUndoAsked, false);
-			}).catch((e) => console.error(e));
+				return false;
+			});
 		}
-		browser.runtime.sendMessage<ICommand>({command: S.undo_close, close_id: offer.id, by_address: ask}).then((answer : unknown) => {
+		const undone = browser.runtime.sendMessage<ICommand>({command: S.undo_close, close_id: offer.id, by_address: ask});
+		// a request that failed: asked again next time (cleared after the
+		// worker, which noted it as asked for this Undo, answered)
+		Promise.all([answered, undone.catch(() => {})]).then(([ok]) => ok ? undefined : setLocalStorage(S.closeUndoAsked, false)).catch((e) => console.error(e));
+		undone.then((answer : unknown) => {
 			const result = answer as UndoResult | { taken : true } | undefined;
 			// gone (or failed): say so; taken by an Undo before: nothing to say
 			const text = !result ? "Could not open the tabs again" : "taken" in result ? "" : notReopenedText(result.total, result.failed);
