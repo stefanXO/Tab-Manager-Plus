@@ -1,6 +1,27 @@
 7.2.0
 =====
+Your Tab Groups In The List
+- Your browser's tab groups show in the list, with their names and colors. You can rename, recolor, collapse and ungroup them from the popup, and saved windows keep their groups. In Chrome and Edge, turn on "Show tab groups" in the options. Thanks to cychen2021 for the first version (#249)
+
+A Number For Every Window
+- New option "The icon counts" in the options under Popup icon. Choose what the number on the Tab Manager Plus icon counts: All tabs (as before), Per window, or Windows. With "Per window" every browser window shows the number of its own tabs, also with two windows side by side (#258)
+- Hover over the icon to see more: how many tabs and windows you have open, how many tabs your largest window holds, and how many tabs are asleep, pinned, playing sound, muted, open twice or private
+
+Columns As Wide As You Like
+- In the List, Block and Big Block views you can drag the gap between any two columns to make the columns wider or narrower. Tab Manager Plus remembers the width for each view and fits as many columns as there is room for, so the popup and a tab of its own both look right. A double click on the gap brings the usual width back. With the keyboard, Tab to the gap and press the Left arrow for one column more, the Right arrow for one fewer, or Delete for the usual width (#157)
+- In the List view, drag the gap all the way to the right for one column, at any width. The same choice is in the options under Window style: List columns, Auto or One column (#302)
+- Block and Big Block windows fill their whole width with tabs: the tiles grow a little, so there is no empty strip at the right of a window
+
+Undo For Closed Tabs
+- When you close tabs or a whole window from Tab Manager Plus, a notice now lets you take it back: click Undo, or press Ctrl+Z (Cmd+Z on a Mac), within 8 seconds and the tabs open again where they were. The first time, your browser asks whether Tab Manager Plus may use your recently closed tabs; say yes and the tabs come back with their history, say no and they open again at the same address (#362)
+
+Bigger Or Bolder Text
 - New options "Text size" (Very small, Small, Normal, Large, Very large) and "Text weight" (Normal, Bold) under Window style: make the tab titles, window names and all other text in Tab Manager Plus smaller, larger or bold. Icons and tiles keep their size, and the choice is part of the settings backup (#99)
+
+Fixes And Small Changes
+- Microsoft Edge: opening saved tabs left an empty new tab in the new window. It is closed now, and the window opens on the tab that was in front when you saved it
+- In the Block and Big Block views, a window's age ("43 minutes ago") covered its buttons when the window was narrow. It now sits on the line with the buttons, left of them; on a window too narrow for both, the buttons go to a line of their own
+- While Tab Manager Plus is open, it does half the work when a tab changes. A tab that keeps changing (a title that counts up, a blinking message count) no longer holds back the list: other changes show within a second
 
 7.1.0 (2026-12-10)
 =====
