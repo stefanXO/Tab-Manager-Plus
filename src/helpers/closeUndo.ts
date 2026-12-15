@@ -363,6 +363,8 @@ export interface CloseUndoBrowser {
 	updateTab(tabId : number, data : { pinned? : boolean, active? : boolean }) : Promise<unknown>;
 	moveTab(tabId : number, windowId : number, index : number) : Promise<unknown>;
 	setWindowState(windowId : number, state : string) : Promise<unknown>;
+	// a window's old place and size (left out: the browser's)
+	placeWindow(windowId : number, place : { left? : number, top? : number, width? : number, height? : number }) : Promise<unknown>;
 	firefox : boolean;
 	log?(...args : unknown[]) : void;
 }
@@ -472,12 +474,15 @@ export async function undoClose(record : CloseRecord, api : CloseUndoBrowser) : 
 	}
 
 	for (const step of [...record.steps].reverse()) {
-		const whole = (windowId : number) => step.windows.some((w) => w.id === windowId);
+		// The windows it closed. One that is open after all (a tab came in
+		// before the close, so the worker closed the noted tabs one by one)
+		// gets its tabs back like any open window, not a copy of itself.
+		const closed = step.windows.filter((w) => !before.some((o) => o.id === w.id));
+		const whole = (windowId : number) => closed.some((w) => w.id === windowId);
 		// this close's entries in the list, in the list's order (the newest first)
 		const picks = match ? match.covers.map((covers, i) => ({ id: match!.sessionIds[i], covers })).filter((p) => step.tabs.includes(p.covers[0])) : [];
 
-		// the windows it closed
-		for (const w of step.windows) {
+		for (const w of closed) {
 			const mine = step.tabs.filter((t) => t.windowId === w.id).sort((a, b) => a.index - b.index);
 			const pick = picks.find((p) => p.covers[0].windowId === w.id);
 			if (pick) {
@@ -485,7 +490,20 @@ export async function undoClose(record : CloseRecord, api : CloseUndoBrowser) : 
 					const made = await api.restore!(pick.id);
 					result.restored += pick.covers.length;
 					const id = made ? (made.window ? made.window.id : made.tab ? made.tab.windowId : undefined) : undefined;
-					if (typeof id === "number") remap.set(w.id, id);
+					if (typeof id === "number") {
+						remap.set(w.id, id);
+						// a window of one tab comes back as that tab (Chrome), in
+						// a new window wherever the browser puts it: its place
+						if (made && !made.window) {
+							try {
+								const place = { left: w.left, top: w.top, width: w.width, height: w.height };
+								if (Object.values(place).some((v) => typeof v === "number")) await api.placeWindow(id, place);
+								if (w.state && w.state !== "normal") await api.setWindowState(id, w.state);
+							} catch (e) {
+								log(e);
+							}
+						}
+					}
 					continue;
 				} catch (e) {
 					log(e);
@@ -505,6 +523,9 @@ export async function undoClose(record : CloseRecord, api : CloseUndoBrowser) : 
 				result.restored++;
 				viaList.add(t);
 				const tab = made && made.tab;
+				// its window is gone: the window it came back in stands for it
+				// (the window's other tabs are moved into it below)
+				if (into(t.windowId) === undefined && tab && typeof tab.windowId === "number") remap.set(t.windowId, tab.windowId);
 				placed.push({ t, id: tab ? tab.id : undefined, windowId: tab ? tab.windowId : undefined });
 			} catch (e) {
 				// by address after all

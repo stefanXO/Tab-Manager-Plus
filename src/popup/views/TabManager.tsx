@@ -2310,7 +2310,11 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// Tab Manager Plus page that opens while it would still show. The
 		// worker keeps it (the only writer of that list: pages that close
 		// together cannot overwrite each other's), before the close goes out.
-		const dies = step.windows.some((w) => w.id === host.windowId) || step.tabs.some((t) => t.id === host.tabId);
+		// The toolbar popup (no tab of its own) also closes when its window's
+		// active tab changes, as it does when that tab closes.
+		const toolbar = !!window.inPopup && host.tabId === undefined;
+		const dies = step.windows.some((w) => w.id === host.windowId) || step.tabs.some((t) => t.id === host.tabId) ||
+			(toolbar && step.tabs.some((t) => t.active && t.windowId === host.windowId));
 		if (dies) {
 			const pending : PendingClose = { record, until: Date.now() + UNDO_MS };
 			await browser.runtime.sendMessage<ICommand>({command: S.keep_close_undo, pending}).catch((e) => console.error(e));

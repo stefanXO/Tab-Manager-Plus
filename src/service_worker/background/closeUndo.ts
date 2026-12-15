@@ -46,7 +46,8 @@ async function closeTabs_(tabs : browser.Tabs.Tab[]) {
 			console.error(e);
 		}
 		if (now.length === 0 || now.some((id) => !want.has(id))) {
-			plan.tabs.push(...now.filter((id) => want.has(id)));
+			// from the right, as the rest (closePlan)
+			plan.tabs.push(...now.filter((id) => want.has(id)).reverse());
 			continue;
 		}
 		try {
@@ -164,6 +165,7 @@ export async function undoClosedTabs(record : CloseRecord | undefined, wait = fa
 		},
 		updateTab: (tabId, data) => browser.tabs.update(tabId, data),
 		moveTab: (tabId, windowId, index) => browser.tabs.move(tabId, { windowId, index }),
+		placeWindow: (windowId, place) => browser.windows.update(windowId, place),
 		setWindowState: (windowId, state) => browser.windows.update(windowId, { state: state as browser.Windows.WindowState }),
 	};
 	if (sessions) {

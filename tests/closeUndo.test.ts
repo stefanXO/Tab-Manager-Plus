@@ -259,6 +259,7 @@ function fake(options : { recent? : RecentLike[], failRestore? : string[], failC
 		updateTab: async (tabId, data) => { calls.push(["updateTab", tabId, data]); },
 		moveTab: async (tabId, windowId, index) => { calls.push(["moveTab", tabId, windowId, index]); },
 		setWindowState: async (windowId, state) => { calls.push(["setWindowState", windowId, state]); },
+		placeWindow: async (windowId, place) => { calls.push(["placeWindow", windowId, place]); },
 	};
 	if (options.sessions !== false && options.recent) {
 		api.recentlyClosed = async () => options.recent!;
@@ -450,6 +451,32 @@ describe("the Undo", () => {
 		await undoClose(record([11, 13]), api);
 		assert.deepEqual(calls.map((c) => c[0]), ["restore", "createTab", "moveTab", "moveTab", "updateTab"]);
 		assert.deepEqual(calls.filter((c) => c[0] === "moveTab").map((c) => c.slice(2)), [[1, 1], [1, 3]]);
+	});
+});
+
+describe("the Undo, odd cases", () => {
+	test("a window noted as closing whole that stayed open (a tab came in): its tabs go back into it, no copy", async () => {
+		const { api, calls } = fake({ open: [{ id: 1 }, { id: 2 }] });
+		await undoClose(record([20, 21]), api);
+		assert.deepEqual(calls.map((c) => c[0]), ["createTab", "createTab", "updateTab"]);
+		assert.deepEqual(calls.slice(0, 2).map((c) => [(c[1] as { windowId : number }).windowId, (c[1] as { index : number }).index]), [[2, 0], [2, 1]]);
+	});
+
+	test("a window of one tab that comes back through the list as a tab gets its place and state", async () => {
+		const w : OpenWindowLike[] = [{ id: 7, left: 1900, top: 10, width: 700, height: 500, state: "maximized", tabs: [{ id: 70, url: "https://solo.test/", windowId: 7, index: 0, active: true }] }];
+		const { api, calls } = fake({ open: [{ id: 1 }], recent: [{ tab: { sessionId: "t", url: "https://solo.test/" } }] });
+		await undoClose(joinClose(null, closeStep(w[0].tabs!, w, NOW)!), api);
+		assert.deepEqual(calls, [["restore", "t"], ["placeWindow", 1, { left: 1900, top: 10, width: 700, height: 500 }], ["setWindowState", 1, "maximized"]]);
+	});
+
+	test("tabs whose window is gone come back through the list into one window", async () => {
+		// b and d of window 1 closed; window 1 closed since by other means
+		const { api, calls } = fake({ open: [{ id: 2 }], recent: [{ tab: { sessionId: "sd", url: "https://d.test/" } }, { tab: { sessionId: "sb", url: "https://b.test/" } }] });
+		let n = 0;
+		api.restore = async (sessionId) => { calls.push(["restore", sessionId]); n++; return { tab: { id: 200 + n, windowId: 80 + n } }; };
+		await undoClose(record([11, 13]), api);
+		// the first lands in window 81, which stands for window 1; the second is moved there
+		assert.deepEqual(calls.filter((c) => c[0] === "moveTab").map((c) => c.slice(1)), [[202, 81, 1], [201, 81, 3]]);
 	});
 });
 
