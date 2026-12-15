@@ -9,7 +9,7 @@ import { workerVersion } from "@helpers/workerVersion";
 import { getLocalStorageMap, setLocalStorageMap, setLocalStorageMaps, serialized } from "@helpers/storage";
 import { setupPopup, openPopout, popoutBeingOpened } from "@ui/open";
 import { updateTabCount, discardTabs, moveTabsToWindow, focusOnTabAndWindow, focusOnTabAndWindowDelayed, openSavedTabs } from "@background/tabs";
-import { closeTabs, undoClosedTabs, closeUndoAnswered, keepCloseUndo, takeCloseUndo } from "@background/closeUndo";
+import { closeTabs, undoClosedTabs, dropClose } from "@background/closeUndo";
 import { isPopoutUrl } from "@helpers/popout";
 import { writeWindowTags } from "@background/windowValues";
 import * as browser from 'webextension-polyfill';
@@ -82,15 +82,11 @@ function dispatch(request : ICommand) : Promise<unknown> | void {
 		case S.worker_version:
 			return Promise.resolve(workerVersion());
 		case S.close_tabs:
-			return closeTabs(request.tabs, request.window_id);
+			return closeTabs(request.tab_ids, request.window_id, request.join);
 		case S.undo_close:
-			return undoClosedTabs(request.closed, request.wait);
-		case S.keep_close_undo:
-			return keepCloseUndo(request.pending);
-		case S.take_close_undo:
-			return takeCloseUndo();
-		case S.undo_close_answered:
-			return closeUndoAnswered();
+			return undoClosedTabs(request.close_id, request.by_address);
+		case S.drop_close:
+			return dropClose(request.close_id);
 		case S.open_saved_tabs:
 			return openSavedTabs(request.window_id, request.index, request.saved_tabs);
 	}

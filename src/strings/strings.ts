@@ -16,12 +16,9 @@ export const create_window_with_session_tabs = "create_window_with_session_tabs"
 export const restore_diagnostic = "restore_diagnostic";
 export const worker_version = "worker_version";
 export const close_tabs = "close_tabs";
-export const open_saved_tabs = "open_saved_tabs";
 export const undo_close = "undo_close";
-export const undo_close_answered = "undo_close_answered";
-// the Undo of a close whose page went with it: kept by the worker, taken by the next page
-export const keep_close_undo = "keep_close_undo";
-export const take_close_undo = "take_close_undo";
+export const drop_close = "drop_close";
+export const open_saved_tabs = "open_saved_tabs";
 export const switch_to_previous_active_tab = "switch_to_previous_active_tab";
 export const refresh_windows = "refresh_windows";
 export const open_popout = "open_popout";
@@ -58,7 +55,7 @@ export const windowAge = "windowAge";
 // the pop-out window's place and size of last time (helpers/popout.ts)
 export const popoutBounds = "popoutBounds";
 export const sessions = "sessions";
-// true once the Undo of a close asked for the "sessions" permission (helpers/closeUndo.ts)
+// true once the Undo of a close asked for the "sessions" permission and got an answer
 export const closeUndoAsked = "closeUndoAsked";
-// storage.session: the Undo of a close whose page closed with it (helpers/closeUndo.ts PendingClose)
-export const closeUndoPending = "closeUndoPending";
+// storage.session: the closes an Undo can take back (helpers/closeUndo.ts CloseRecord)
+export const closeUndoRecords = "closeUndoRecords";

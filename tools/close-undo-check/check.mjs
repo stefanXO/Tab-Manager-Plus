@@ -204,8 +204,8 @@ async function runMode(mode) {
 		}
 
 		if (mode === 'ask') {
-			// first Undo ever: the permission is asked for, the worker waits for
-			// the answer (at most 20 s), the tab is back either way
+			// first Undo ever: the permission is asked for, and that Undo opens
+			// the address at once (it does not wait for the answer)
 			let asked = 0
 			await check('first Undo asks for the permission', {
 				act: (p, c) => middle(p, c.a, 'A05'),
@@ -215,7 +215,6 @@ async function runMode(mode) {
 					await undoButton(p)
 					asked = await p.evaluate(() => window.__asked)
 				},
-				wait: 26000,
 			})
 			report(asked === 1, 'ask: the Undo asked the browser for "sessions" once', 'asked ' + asked)
 			report((await api(async () => (await chrome.storage.local.get('closeUndoAsked')).closeUndoAsked)) === true, 'ask: that the question was asked is stored')
@@ -294,11 +293,14 @@ async function runMode(mode) {
 				await inB.hover('#window-' + ctx.b.id)
 				await inB.click('#window-' + ctx.b.id + ' .icon.tabaction.close')
 				const gone = await waitFor(async () => !(await state()).some((w) => w.id === ctx.b.id), 4000)
+				// a moment, as a person needs to open the popup again (the record is
+				// written once the close is done)
+				await sleep(500)
 				const p = await openPopup()
 				p2.push(p)
 				const said = await waitFor(async () => { const n = await notices(p); return n.length ? n : null }, 3000)
 				report(!!gone && !!said && said.length === 1 && said[0] === 'Closed a window with 4 tabs', mode + ": the page's own window closes: the next page offers the Undo",
-					'gone ' + !!gone + ', notices ' + JSON.stringify(said))
+					'gone ' + !!gone + ', notices ' + JSON.stringify(said) + ', kept ' + JSON.stringify(await api(async () => (await chrome.storage.session.get('closeUndoRecords')).closeUndoRecords)).slice(0, 300) + ', worker errors ' + JSON.stringify(workerErrors.splice(0)))
 				await undoButton(p)
 				const names = (w) => w.tabs.map((t) => t.name).filter((n) => /^B0\d$/.test(n)).join(' ')
 				const back = await waitFor(async () => (await state()).some((w) => names(w) === 'B01 B02 B03'), 6000)
@@ -357,10 +359,17 @@ async function runMode(mode) {
 				const shut = async (pg, w) => { await pg.hover('#window-' + w.id); await pg.click('#window-' + w.id + ' .icon.tabaction.close') }
 				await Promise.all([shut(inA, ctx.a), shut(inB, ctx.b)])
 				await waitFor(async () => (await state()).length === 0, 4000)
+				await sleep(500)
 				const p = await openPopup()
 				extra.push(p)
 				const said = await waitFor(async () => { const n = await notices(p); return n.length === 2 ? n : null }, 3000)
 				report(!!said, mode + ': two pages close their own windows at once: the next page offers both Undos', JSON.stringify(await notices(p)))
+				// both taken back (they would stay for 30 s otherwise)
+				await undoKey(p)
+				await sleep(300)
+				await undoKey(p)
+				const back = await waitFor(async () => (await state()).length === 2, 6000)
+				report(!!back, mode + ': two pages close their own windows at once: both come back', 'windows ' + shape(await state()))
 			} catch (e) {
 				report(false, mode + ': two pages close their own windows at once', String(e && e.stack || e))
 			} finally {
@@ -379,6 +388,8 @@ async function runMode(mode) {
 				for (const i of [0, 2, 4]) await api((id, url) => chrome.tabs.update(id, {url}), ctx.a.tabs[i].id, pageUrl('Dup'))
 				await sleep(300)
 				await settled()
+				// the list catches up with the new titles before the clicks
+				await sleep(700)
 				const a = (await state()).find((w) => w.tabs.length === 6)
 				const before = shape(await state())
 				await p.keyboard.down(mod)
