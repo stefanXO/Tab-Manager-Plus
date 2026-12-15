@@ -58,7 +58,7 @@ import {splitByKind, planMove, planAdd, whyUnsavable, dropErrorText, openMoveVer
 import {SavedWrites, SavedChange} from "../savedWrites";
 import {stampUpdated} from "../savedUpdated";
 import {moveUndoRecord, undoMove, emptiedText, undoneText, UndoOffers, MoveUndo} from "../moveUndo";
-import {SESSIONS_PERMISSION, askSessions, closedText, notReopenedText, liveRecords} from "@helpers/closeUndo";
+import {SESSIONS_PERMISSION, closedText, notReopenedText, liveRecords} from "@helpers/closeUndo";
 import type {UndoResult} from "@helpers/closeUndo";
 import type {SavedTabRef} from "../sessionKeys";
 import {stackTiles, stackKind, encodeSaved, encodeIds, TabDrag, isOwnDrag, isTextField} from "../dragPayload";
@@ -148,7 +148,6 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private readonly closeOffers = new UndoOffers<{ id : number, text : string }>({
 		delay: UNDO_MS,
 		onChange: () => { if (!this.unmounted) this.forceUpdate(); },
-		onExpire: (value) => this.dropClose((value as { id : number }).id),
 	});
 	// Whether the browser's recently closed list may be used for that (the
 	// optional "sessions" permission), and whether the Undo already asked for
@@ -1911,11 +1910,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private endNotice(ref : NoticeRef) {
 		if (ref.source === "delete") this.pending.flush(false, ref.key);
 		else if (ref.source === "move") this.moveOffers.clear(ref.key);
-		else if (ref.source === "close") {
-			const offer = this.closeOffers.items.find((o) => o.key === ref.key);
-			this.closeOffers.clear(ref.key);
-			if (offer) this.dropClose(offer.value.id);
-		}
+		else if (ref.source === "close") this.closeOffers.clear(ref.key);
 		else this.board.close(ref.key);
 	}
 	private holdNotice(ref : NoticeRef, held : boolean) {
@@ -2306,10 +2301,6 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			console.error(e);
 		}
 	}
-	// a close notice ended without Undo: its record goes
-	private dropClose(id : number) {
-		browser.runtime.sendMessage<ICommand>({command: S.drop_close, close_id: id}).catch((e) => console.error(e));
-	}
 	private async readSessionsPermission() {
 		try {
 			const [granted, asked] = await Promise.all([browser.permissions.contains(SESSIONS_PERMISSION), getLocalStorage(S.closeUndoAsked, false)]);
@@ -2323,21 +2314,29 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// the tabs back. The first Undo asks for the "sessions" permission (the
 	// first thing the click or key does, or Firefox refuses it) and does not
 	// wait: it opens the addresses; with a yes, later Undos bring the tabs
-	// back with their history. "Asked" is kept once there is an answer.
+	// back with their history. The worker notes the question as asked (it
+	// outlives the popup, which Firefox closes to show the question); a
+	// request that failed (not a no) clears that, so the next Undo asks again.
 	undoClose(key? : number) {
 		const offer = this.closeOffers.take(key);
 		if (!offer) return;
 		const ask = !this.sessionsGranted && !this.sessionsAsked;
 		if (ask) {
 			this.sessionsAsked = true;
-			askSessions(() => browser.permissions.request(SESSIONS_PERMISSION), () => setLocalStorage(S.closeUndoAsked, true))
-				.then((granted) => { this.sessionsGranted = granted; }, (e) => console.error(e));
+			browser.permissions.request(SESSIONS_PERMISSION).then((granted) => { this.sessionsGranted = !!granted; }, (e) => {
+				console.error(e);
+				return setLocalStorage(S.closeUndoAsked, false);
+			}).catch((e) => console.error(e));
 		}
 		browser.runtime.sendMessage<ICommand>({command: S.undo_close, close_id: offer.id, by_address: ask}).then((answer : unknown) => {
-			const result = answer as UndoResult | undefined;
-			const text = result ? notReopenedText(result.total, result.failed) : "";
+			const result = answer as UndoResult | { taken : true } | undefined;
+			// gone (or failed): say so; taken by an Undo before: nothing to say
+			const text = !result ? "Could not open the tabs again" : "taken" in result ? "" : notReopenedText(result.total, result.failed);
 			if (text && !this.unmounted) this.board.error(text);
-		}).catch((e) => console.error(e));
+		}, (e) => {
+			console.error(e);
+			if (!this.unmounted) this.board.error("Could not open the tabs again");
+		});
 	}
 	discardTabs = async () => {
 		if (onlySavedSelected(this.state.selection)) return;

@@ -7,7 +7,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { closeStep, closedText, notReopenedText, closeAndNote, Queue, CloseRecords, liveRecords, matchRecent, undoClose, askSessions, KEEP_MS } from "../src/helpers/closeUndo.ts";
+import { closeStep, closedText, notReopenedText, closeAndNote, Queue, CloseRecords, liveRecords, matchRecent, undoClose, startUndo, KEEP_MS, REMOVE_WAIT_MS } from "../src/helpers/closeUndo.ts";
 import type { CloseStep, OpenWindow, Recent, UndoBrowser } from "../src/helpers/closeUndo.ts";
 
 const NOW = 1_900_000_000_000;
@@ -27,7 +27,7 @@ const urlOf = (c : unknown[]) => (c[1] as { url? : string }).url;
 describe("what a close notes", () => {
 	test("each tab with its address, window, place, pin and whether it was active; a window whose tabs all go, whole", () => {
 		const s = step([20, 21, 12]);
-		assert.deepEqual(s.tabs.find((t) => t.url === "https://c.test/"), { url: "https://c.test/", windowId: 1, index: 2, pinned: false, active: true, incognito: false });
+		assert.deepEqual(s.tabs.find((t) => t.url === "https://c.test/"), { id: 12, url: "https://c.test/", windowId: 1, index: 2, pinned: false, active: true, incognito: false });
 		assert.deepEqual(s.windows, [{ id: 2, incognito: false, left: 100, top: 0, width: 1000, height: 700, state: "maximized" }]);
 	});
 
@@ -93,20 +93,20 @@ describe("closing (the worker)", () => {
 		assert.equal(closedText({ steps: [s!] }), "Closed a window with 2 tabs");
 	});
 
-	test("a removed window still listed for a moment (its pages unloading) counts as closed", async () => {
-		const ws = windows();
-		const api = { windows: async () => ws, removeWindow: async () => {}, removeTab: async () => {} };
-		const s = await closeAndNote([], 2, api, NOW, async () => {});
-		assert.equal(s!.windows.length, 1);
+	// R5
+	test("a close whose note cannot be kept still closes (no Undo for it)", async () => {
+		const { api, calls } = closer();
+		const s = await closeAndNote([11], undefined, api, NOW, async () => { throw new Error("quota"); });
+		assert.equal(s!.tabs.length, 1);
+		assert.deepEqual(calls, [["removeTab", 11]]);
 	});
 
-	// B2
-	test("a tab that did not close (its page said Stay, the remove failed) is not in the record", async () => {
-		const { api } = closer([13]);
-		const s = await closeAndNote([11, 13], undefined, api, NOW, async () => {});
-		assert.deepEqual(s!.tabs.map((t) => t.url), ["https://b.test/"]);
-		const none = closer([20]);
-		assert.equal(await closeAndNote([], 2, none.api, NOW, async () => {}), null);
+	// R2
+	test("a remove that never settles holds the close up only so long", async () => {
+		const api = { windows: async () => windows(), removeWindow: () => new Promise<never>(() => {}), removeTab: () => new Promise<never>(() => {}) };
+		const t0 = Date.now();
+		assert.ok(await closeAndNote([11], undefined, api, NOW, async () => {}));
+		assert.ok(Date.now() - t0 < REMOVE_WAIT_MS + 1000);
 	});
 
 	test("the queue: an Undo waits for the close under way", async () => {
@@ -138,8 +138,8 @@ describe("the records", () => {
 		assert.equal(joined.id, r.id);
 		assert.equal(joined.steps.length, 2);
 		assert.equal((await records.take(r.id))!.steps.length, 2);
-		// B5: offered again by no page
-		assert.equal(await records.take(r.id), undefined);
+		// B5: offered again by no page; a second Undo of it is told apart
+		assert.equal(await records.take(r.id), "taken");
 		assert.deepEqual(await records.live(), []);
 	});
 
@@ -160,13 +160,42 @@ describe("the records", () => {
 		assert.equal((await records.live()).length, 0);
 	});
 
-	test("noted before the close, set right after it: what stayed open goes, a record with nothing left is gone", async () => {
-		const { records } = store();
-		const r = await records.add(step([11, 13]));
-		const fixed = await records.fix(r.id, step([11]));
-		assert.equal(fixed!.steps[0].tabs.length, 1);
-		assert.equal(await records.fix(r.id, null), undefined);
+	// R3
+	test("Undo finds a record past its 30 seconds (a note held that long)", async () => {
+		const { records, later } = store();
+		const r = await records.add(step([11]));
+		later(KEEP_MS + 60000);
 		assert.deepEqual(await records.live(), []);
+		assert.equal(((await records.take(r.id)) as { id : number }).id, r.id);
+	});
+
+	// R4
+	test("records leave by Undo or by age: ten at most, none older than ten minutes; a second Undo of one is told apart", async () => {
+		const { records, later } = store();
+		const first = await records.add(step([11]));
+		for (let i = 0; i < 10; i++) { later(10); await records.add(step([13])); }
+		assert.equal(await records.take(first.id), undefined);
+		const r = await records.add(step([14]));
+		assert.equal(((await records.take(r.id)) as { id : number }).id, r.id);
+		assert.equal(await records.take(r.id), "taken");
+		const old = await records.add(step([12]));
+		later(10 * 60000 + 1);
+		await records.add(step([10]));
+		assert.equal(await records.take(old.id), undefined);
+	});
+
+	// R6
+	test("the first Undo notes the question as asked in the worker, before anything else", async () => {
+		const { records } = store();
+		const seen : string[] = [];
+		const r = await records.add(step([11]));
+		await startUndo(records, r.id, true, async () => { seen.push("asked"); });
+		const r2 = await records.add(step([13]));
+		assert.ok(await startUndo(records, r2.id, false, async () => { seen.push("again"); }));
+		assert.deepEqual(seen, ["asked"]);
+		// a failed write does not stop the Undo
+		const r3 = await records.add(step([14]));
+		assert.ok(await startUndo(records, r3.id, true, async () => { throw new Error("full"); }));
 	});
 
 	test("two closes at the same moment both keep their record", async () => {
@@ -297,17 +326,6 @@ describe("the Undo", () => {
 		assert.deepEqual(calls.map((c) => c[0]), ["createTab", "activate"]);
 	});
 
-	test("the first Undo's question: asked is kept after an answer, yes or no, not after a failed request", async () => {
-		for (const answer of [true, false]) {
-			let kept = 0;
-			assert.equal(await askSessions(async () => answer, async () => { kept++; }), answer);
-			assert.equal(kept, 1);
-		}
-		let kept = 0;
-		await assert.rejects(askSessions(async () => { throw new Error("no gesture"); }, async () => { kept++; }));
-		assert.equal(kept, 0);
-	});
-
 	test("a closed window by address: where it was, its tabs, its active tab, its state", async () => {
 		const { api, calls } = fake();
 		await undoClose(record(step([20, 21])), api, false);
@@ -391,6 +409,24 @@ describe("the Undo", () => {
 		assert.deepEqual(calls.map((c) => c[0]), ["createWindow", "createTab", "activate", "createTab", "activate"]);
 		assert.deepEqual(calls[3][1], { url: "https://b.test/", pinned: false, windowId: 50, index: 1 });
 		assert.deepEqual(calls.at(-1), ["activate", 102]);
+	});
+
+	// R1, B2
+	test("a tab whose page said Stay (still open at Undo) is left alone and not counted; nothing at all: nothing to do", async () => {
+		const { api, calls } = fake({ open: [{ id: 1, activeTabId: 14, tabIds: [10, 11, 12, 14] }] });
+		assert.deepEqual(await undoClose(record(step([11, 13])), api, false), { total: 1, failed: 0 });
+		assert.deepEqual(calls.filter((c) => c[0] === "createTab").map(urlOf), ["https://d.test/"]);
+		const none = fake({ open: [{ id: 1, tabIds: [10, 11, 12, 13, 14] }, { id: 2, tabIds: [20, 21] }] });
+		assert.deepEqual(await undoClose(record(step([11, 13]), step([20, 21])), none.api, false), { total: 0, failed: 0 });
+		assert.deepEqual(none.calls, []);
+	});
+
+	// R7
+	test("Firefox: an about: page that comes back empty is counted", async () => {
+		const ws : OpenWindow[] = [{ id: 1, tabs: [{ id: 1, url: "about:config", windowId: 1, index: 0 }, { id: 2, url: "https://ok.test/", windowId: 1, index: 1 }] }];
+		const { api } = fake();
+		api.firefox = true;
+		assert.deepEqual(await undoClose(record(closeStep([ws[0].tabs![0]], ws, NOW)!), api, false), { total: 1, failed: 1 });
 	});
 
 	// B3

@@ -27,6 +27,8 @@ export const KEEP_MS = 30000;
 // ---- what was closed ----
 
 export interface ClosedTab {
+	// its id: still open at Undo (its page said "Stay"), it is left alone
+	id : number;
 	url : string;
 	windowId : number;
 	// its place when it closed
@@ -101,6 +103,7 @@ export function closeStep(tabs : readonly OpenTab[], windows : readonly OpenWind
 		seen.add(t.id);
 		closed.push({
 			// a tab still loading: where it is going
+			id: t.id,
 			url: t.pendingUrl || t.url || "",
 			windowId: t.windowId, index: t.index, pinned: !!t.pinned, active: !!t.active, incognito: !!t.incognito,
 			...(t.cookieStoreId ? { cookieStoreId: t.cookieStoreId } : {}),
@@ -140,15 +143,6 @@ export function notReopenedText(total : number, failed : number) : string {
 	return failed === 1 ? "1 tab could not be opened again" : failed + " tabs could not be opened again";
 }
 
-// The first Undo's question for "sessions": `keep` notes that it was asked
-// only once there is an answer (yes or no); a request that fails is asked
-// again next time. Resolves with the answer.
-export async function askSessions(request : () => Promise<boolean>, keep : () => Promise<unknown>) : Promise<boolean> {
-	const granted = await request();
-	await keep();
-	return !!granted;
-}
-
 // ---- closing (the worker) ----
 
 export interface CloseBrowser {
@@ -157,11 +151,12 @@ export interface CloseBrowser {
 	removeTab(id : number) : Promise<unknown>;
 }
 
-// Closes the tabs `ids` (or the window `windowId` with all its tabs). `keep`
-// gets the step before the close (a close that takes the asking page along,
-// or never answers, still has its Undo); the result is the step for what
-// really closed (not a tab whose page said "Stay", or whose remove failed),
-// or null.
+// Closes the tabs `ids` (or the window `windowId` with all its tabs) and
+// returns the step it noted, or null. `keep` gets the step before the close:
+// a close that takes the asking page along still has its Undo; when keeping
+// fails, the close goes on without one. A remove that does not settle (a
+// page asking "Leave?") is waited for REMOVE_WAIT_MS at most, so it holds up
+// no close or Undo after it; whether a tab really closed is seen at Undo.
 export async function closeAndNote(ids : readonly number[], windowId : number | undefined, api : CloseBrowser, at : number, keep : (step : CloseStep) => Promise<unknown>) : Promise<CloseStep | null> {
 	const windows = await api.windows();
 	const target = windows.find((w) => w.id === windowId);
@@ -169,17 +164,15 @@ export async function closeAndNote(ids : readonly number[], windowId : number | 
 	const tabs = windows.flatMap((w) => w.tabs || []).filter((t) => want.has(t.id));
 	const step = closeStep(tabs, windows, at);
 	if (!step) return null;
-	await keep(step);
-	// a window that was removed is closed (the browser may still list it
-	// for a moment while its pages unload)
-	const removed = new Set<number>();
-	for (const w of step.windows) await api.removeWindow(w.id).then(() => removed.add(w.id), () => {});
-	for (const t of tabs) if (!step.windows.some((w) => w.id === t.windowId)) await api.removeTab(t.id!).catch(() => {});
-	const after = (await api.windows().catch(() => [] as OpenWindow[])).filter((w) => !removed.has(w.id!));
-	const still = new Set(after.flatMap((w) => w.tabs || []).map((t) => t.id).filter((id) => want.has(id)));
-	if (still.size === 0) return step;
-	const gone = (t : OpenTab) => !still.has(t.id);
-	return closeStep(tabs.filter(gone), windows.map((w) => ({ ...w, tabs: (w.tabs || []).filter(gone) })).filter((w) => w.tabs.length > 0 && !after.some((o) => o.id === w.id)), at);
+	await keep(step).catch(() => {});
+	for (const w of step.windows) await settle(api.removeWindow(w.id));
+	for (const t of tabs) if (!step.windows.some((w) => w.id === t.windowId)) await settle(api.removeTab(t.id!));
+	return step;
+}
+export const REMOVE_WAIT_MS = 2000;
+function settle(p : Promise<unknown>) : Promise<unknown> {
+	let timer : ReturnType<typeof setTimeout> | undefined;
+	return Promise.race([p.catch(() => {}), new Promise((r) => { timer = setTimeout(r, REMOVE_WAIT_MS); })]).finally(() => clearTimeout(timer));
 }
 
 // One job after the other (closes and Undos: an Undo waits for the close
@@ -198,62 +191,74 @@ export interface RecordStorage {
 	get() : Promise<unknown>;
 	set(records : CloseRecord[]) : Promise<unknown>;
 }
+// Records leave by Undo, or by age: older than PRUNE_MS, or more than
+// PRUNE_COUNT of them (the oldest go).
+const PRUNE_MS = 10 * 60000;
+const PRUNE_COUNT = 10;
 export class CloseRecords {
 	private readonly queue = new Queue();
 	private readonly storage : RecordStorage;
 	private readonly now : () => number;
+	// the ids taken for Undo since the worker started (a second Undo of one)
+	private readonly taken = new Set<number>();
+	// the last id given: ids never repeat
+	private last = 0;
 	constructor(storage : RecordStorage, now : () => number) {
 		this.storage = storage;
 		this.now = now;
 	}
-	// the records still alive, oldest first
+	// the records another page may still offer, oldest first
 	async live() : Promise<CloseRecord[]> {
 		return liveRecords(await this.storage.get(), this.now());
 	}
-	// `step` as a new record, or joined to record `join` while that lives
+	// `step` as a new record, or joined to record `join`
 	add(step : CloseStep, join? : number) : Promise<CloseRecord> {
 		return this.change((list) => {
 			const old = list.find((r) => r.id === join);
 			const until = this.now() + KEEP_MS;
-			const record : CloseRecord = old ? { id: old.id, steps: [...old.steps, step], until } : { id: Math.max(this.now(), ...list.map((r) => r.id + 1)), steps: [step], until };
+			if (!old) this.last = Math.max(this.now(), this.last + 1, ...list.map((r) => r.id + 1));
+			const record : CloseRecord = old ? { ...old, steps: [...old.steps, step], until } : { id: this.last, steps: [step], until };
 			return [[...list.filter((r) => r !== old), record], record];
 		});
 	}
-	// record `id`'s newest step is `step` after all (null: none)
-	fix(id : number, step : CloseStep | null) : Promise<CloseRecord | undefined> {
-		return this.change((list) => {
-			const old = list.find((r) => r.id === id);
-			if (!old) return [list, undefined];
-			const steps = [...old.steps.slice(0, -1), ...(step ? [step] : [])];
-			const record = { ...old, steps };
-			return [list.map((r) => r === old ? record : r).filter((r) => r.steps.length > 0), steps.length ? record : undefined];
-		});
-	}
-	// a page shows record `id`'s note
+	// a page shows record `id`'s note: no other page offers it
 	markShown(id : number) : Promise<unknown> {
 		return this.change((list) => [list.map((r) => r.id === id ? { ...r, shown: true } : r), undefined]);
 	}
-	// record `id`, gone from the list (taken for Undo, or its notice ended)
-	take(id : number) : Promise<CloseRecord | undefined> {
+	// Record `id` for Undo, whatever its age (a note held past the 30
+	// seconds); "taken" when an Undo had it already, undefined when it is gone.
+	take(id : number) : Promise<CloseRecord | "taken" | undefined> {
 		return this.change((list) => {
 			const record = list.find((r) => r.id === id);
-			return [list.filter((r) => r !== record), record];
+			if (record) this.taken.add(id);
+			return [list.filter((r) => r !== record), record || (this.taken.has(id) ? "taken" : undefined)];
 		});
 	}
 	private change<T>(edit : (list : CloseRecord[]) => [CloseRecord[], T]) : Promise<T> {
 		return this.queue.run(async () => {
-			const [list, out] = edit(await this.live());
-			await this.storage.set(list);
+			const kept = validRecords(await this.storage.get()).filter((r) => r.until - KEEP_MS > this.now() - PRUNE_MS);
+			const [list, out] = edit(kept);
+			await this.storage.set(list.slice(-PRUNE_COUNT));
 			return out;
 		});
 	}
 }
 
-// the records in `value` (from storage) still alive at `now`
-export function liveRecords(value : unknown, now : number) : CloseRecord[] {
+function validRecords(value : unknown) : CloseRecord[] {
 	return (Array.isArray(value) ? value : []).filter((r) : r is CloseRecord =>
-		!!r && typeof r === "object" && typeof r.id === "number" && typeof r.until === "number" && r.until > now &&
-		Array.isArray(r.steps) && r.steps.length > 0);
+		!!r && typeof r === "object" && typeof r.id === "number" && typeof r.until === "number" && Array.isArray(r.steps) && r.steps.length > 0);
+}
+// the records in `value` (from storage) that a page may still offer at `now`
+export function liveRecords(value : unknown, now : number) : CloseRecord[] {
+	return validRecords(value).filter((r) => r.until > now);
+}
+
+// The start of an Undo in the worker: the first one (`byAddress`) notes that
+// the question for "sessions" was asked; the worker outlives the popup,
+// which Firefox closes to show the question. Then the record.
+export async function startUndo(records : CloseRecords, id : number, byAddress : boolean, markAsked : () => Promise<unknown>) : Promise<CloseRecord | "taken" | undefined> {
+	if (byAddress) await markAsked().catch(() => {});
+	return records.take(id);
 }
 
 // ---- the browser's recently closed list ----
@@ -323,8 +328,8 @@ export interface UndoBrowser {
 	// left out without the "sessions" permission
 	recentlyClosed? : () => Promise<Recent[]>;
 	restore? : (sessionId : string) => Promise<{ tab? : MadeTab, window? : { id? : number } } | void>;
-	// the open windows, and each one's active tab
-	openWindows() : Promise<{ id : number, activeTabId? : number }[]>;
+	// the open windows, each one's active tab and its tab ids
+	openWindows() : Promise<{ id : number, activeTabId? : number, tabIds? : number[] }[]>;
 	createTab(data : OpenData & { windowId : number, index : number }) : Promise<MadeTab | void>;
 	// a new window with one tab; its id and that tab's
 	createWindow(data : OpenData & { incognito : boolean, type? : string, left? : number, top? : number, width? : number, height? : number }) : Promise<{ id? : number, tabId? : number } | void>;
@@ -362,10 +367,13 @@ async function openTab<D extends OpenData, R>(open : (data : D) => Promise<R>, d
 // a window that closed and for a tab whose window is still open; by address
 // otherwise, and where the list fails. A window a later close shut and the
 // Undo opened again is where the earlier closes' tabs go back.
-export async function undoClose(record : { steps : CloseStep[] }, api : UndoBrowser, useList : boolean) : Promise<UndoResult> {
+export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser, useList : boolean) : Promise<UndoResult> {
 	const log = api.log || (() => {});
-	const result : UndoResult = { total: record.steps.reduce((n, s) => n + s.tabs.length, 0), failed: 0 };
 	const before = await api.openWindows();
+	// a tab still open did not close (its page said "Stay"): left alone
+	const openTabs = new Set(before.flatMap((w) => w.tabIds || []));
+	const record = { steps: all.steps.map((s) => ({ ...s, tabs: s.tabs.filter((t) => !openTabs.has(t.id)) })).filter((s) => s.tabs.length > 0) };
+	const result : UndoResult = { total: record.steps.reduce((n, s) => n + s.tabs.length, 0), failed: 0 };
 	const open = new Set(before.map((w) => w.id));
 	const remap = new Map<number, number>();
 	const into = (windowId : number) => remap.get(windowId) ?? (open.has(windowId) ? windowId : undefined);
@@ -388,6 +396,9 @@ export async function undoClose(record : { steps : CloseStep[] }, api : UndoBrow
 		url: t.url && (!api.firefox || firefoxCanOpen(t.url)) ? t.url : undefined, pinned: t.pinned,
 		...(t.cookieStoreId ? { cookieStoreId: t.cookieStoreId } : {}), ...(t.groupId !== undefined ? { groupId: t.groupId } : {}),
 	});
+	// a tab that came back without its address (refused, or a Firefox about:
+	// page it will not open) counts as not opened again
+	const lost = (t : ClosedTab, made : { lost : boolean } | null) => !made || made.lost || (!!t.url && !data(t).url);
 	const reopenWindow = async (w : ClosedWindow, tabs : ClosedTab[]) => {
 		const [first, ...others] = tabs;
 		const base = { ...data(first), incognito: w.incognito, ...(w.type ? { type: w.type } : {}) };
@@ -399,12 +410,12 @@ export async function undoClose(record : { steps : CloseStep[] }, api : UndoBrow
 			result.failed += tabs.length;
 			return;
 		}
-		if (made!.lost) result.failed++;
+		if (lost(first, made)) result.failed++;
 		remap.set(w.id, win.id);
 		let active = first.active ? win.tabId : undefined;
 		for (let i = 0; i < others.length; i++) {
 			const tab = await openTab(api.createTab, { ...data(others[i]), windowId: win.id, index: i + 1 }, log);
-			if (!tab || tab.lost) result.failed++;
+			if (lost(others[i], tab)) result.failed++;
 			if (tab && tab.made && others[i].active) active = tab.made.id;
 		}
 		if (typeof active === "number" && active !== win.tabId) await api.activate(active).catch(log);
@@ -462,7 +473,7 @@ export async function undoClose(record : { steps : CloseStep[] }, api : UndoBrow
 				continue;
 			}
 			const made = await openTab(api.createTab, { ...data(t), windowId, index: t.index }, log);
-			if (!made || made.lost) result.failed++;
+			if (lost(t, made)) result.failed++;
 			touch(windowId, t, made && made.made ? made.made.id : undefined);
 		}
 	}

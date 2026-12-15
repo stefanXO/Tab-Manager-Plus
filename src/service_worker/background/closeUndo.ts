@@ -8,8 +8,9 @@
 import * as S from "@strings";
 import * as browser from 'webextension-polyfill';
 import {holdWindow, releaseWindow} from "@background/limitHold";
-import {CloseRecords, Queue, closeAndNote, closedText, undoClose} from "@helpers/closeUndo";
-import type {CloseRecord, CloseStep, UndoBrowser, UndoResult, OpenData, Recent} from "@helpers/closeUndo";
+import {setLocalStorage} from "@helpers/storage";
+import {CloseRecords, Queue, closeAndNote, closedText, startUndo, undoClose} from "@helpers/closeUndo";
+import type {CloseRecord, UndoBrowser, UndoResult, OpenData, Recent} from "@helpers/closeUndo";
 
 const jobs = new Queue();
 const records = new CloseRecords({
@@ -22,17 +23,15 @@ const records = new CloseRecords({
 // and its notice's text, or nothing when nothing closed.
 export function closeTabs(ids : number[] = [], windowId? : number, join? : number) : Promise<{ id : number, text : string } | undefined> {
 	return jobs.run(async () => {
-		let noted : CloseStep | undefined;
 		let record : CloseRecord | undefined;
-		const step = await closeAndNote(ids, windowId, {
+		await closeAndNote(ids, windowId, {
 			windows: () => browser.windows.getAll({ populate: true }),
 			removeWindow: (id) => browser.windows.remove(id),
 			removeTab: (id) => browser.tabs.remove(id),
 		}, Date.now(), async (s) => {
-			noted = s;
-			record = await records.add(s, join);
+			// storage full or failing: the close goes on, without an Undo
+			record = await records.add(s, join).catch((e) => { console.error(e); return undefined; });
 		});
-		if (record && step !== noted) record = await records.fix(record.id, step);
 		return record && { id: record.id, text: closedText(record) };
 	});
 }
@@ -42,16 +41,14 @@ export function shownClose(id : number) : Promise<unknown> {
 	return records.markShown(id);
 }
 
-// its notice ended without Undo: the record goes
-export function dropClose(id : number) : Promise<unknown> {
-	return records.take(id);
-}
-
 // Undo of record `id`. `byAddress`: the first Undo, which asked for the
-// "sessions" permission just now, does not wait for the answer.
-export function undoClosedTabs(id : number, byAddress = false) : Promise<UndoResult | undefined> {
+// "sessions" permission just now, does not wait for the answer (and the
+// question is noted as asked here). Answers what came back, `taken` when
+// an Undo had the record already, nothing when it is gone.
+export function undoClosedTabs(id : number, byAddress = false) : Promise<UndoResult | { taken : true } | undefined> {
 	return jobs.run(async () => {
-		const record = await records.take(id);
+		const record = await startUndo(records, id, byAddress, () => setLocalStorage(S.closeUndoAsked, true));
+		if (record === "taken") return { taken: true as const };
 		if (!record) return undefined;
 		const sessions = browser.sessions && typeof browser.sessions.restore === "function" ? browser.sessions : undefined;
 		// the tab limit leaves the windows tabs come back into alone meanwhile
@@ -71,7 +68,7 @@ export function undoClosedTabs(id : number, byAddress = false) : Promise<UndoRes
 			openWindows: async () => {
 				const windows = await browser.windows.getAll({ populate: true });
 				for (const w of windows) hold(w.id);
-				return windows.map((w) => ({ id: w.id!, activeTabId: (w.tabs || []).find((t) => t.active)?.id }));
+				return windows.map((w) => ({ id: w.id!, activeTabId: (w.tabs || []).find((t) => t.active)?.id, tabIds: (w.tabs || []).map((t) => t.id!) }));
 			},
 			createTab: async (d) => {
 				const tab = await browser.tabs.create({ windowId: d.windowId, index: d.index, pinned: d.pinned, active: false, ...extra(d) });

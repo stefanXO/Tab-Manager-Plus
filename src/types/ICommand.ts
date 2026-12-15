@@ -24,7 +24,7 @@ export interface ICommand
 	saved_tabs?: ISavedTabOpen[],
 	incognito?: boolean,
 	// close_tabs: the open tabs to close; join: the close record whose notice
-	// shows now. undo_close, drop_close: the record (../helpers/closeUndo.ts);
+	// shows now. undo_close, shown_close: the record (../helpers/closeUndo.ts);
 	// by_address: the first Undo, asking for "sessions" meanwhile
 	tab_ids?: number[],
 	join?: number,

@@ -219,8 +219,6 @@ export interface UndoOfferOptions {
 	onChange() : void;
 	delay : number;
 	timers? : OfferTimers;
-	// an offer's countdown ran out
-	onExpire?(value : unknown) : void;
 }
 
 interface Offer<V> {
@@ -296,10 +294,7 @@ export class UndoOffers<V> {
 	// offers `value` (for `ms`, the delay when left out); returns its key
 	offer(value : V, ms = this.options.delay) : number {
 		const key = this.next++;
-		const clock = new Countdown(this.timers, () => {
-			this.clear(key);
-			this.options.onExpire?.(value);
-		});
+		const clock = new Countdown(this.timers, () => this.clear(key));
 		this.list.push({ key, value, clock, ms });
 		clock.start(ms);
 		this.options.onChange();
