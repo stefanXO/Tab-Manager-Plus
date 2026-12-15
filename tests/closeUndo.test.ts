@@ -143,6 +143,13 @@ describe("the records", () => {
 		assert.deepEqual(await records.live(), []);
 	});
 
+	test("a record whose note a page showed is marked so", async () => {
+		const { records } = store();
+		const r = await records.add(step([11]));
+		await records.markShown(r.id);
+		assert.equal((await records.live())[0].shown, true);
+	});
+
 	// B6
 	test("a record lives 30 seconds after its close", async () => {
 		const { records, later } = store();

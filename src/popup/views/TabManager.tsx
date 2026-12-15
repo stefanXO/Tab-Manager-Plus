@@ -2285,9 +2285,12 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			console.error(e);
 		}
 	}
+	// A note shown is marked so no other page offers it again: only a close
+	// whose page went before its note came up is offered by the next page.
 	private offerClose(id : number, text : string, ms? : number) {
 		const key = this.closeOffers.offer({ id, text }, ms);
 		this.noticeShown({ source: "close", key });
+		browser.runtime.sendMessage<ICommand>({command: S.shown_close, close_id: id}).catch((e) => console.error(e));
 	}
 	// Closes whose notice no page showed to its end (the page went with the
 	// close: its window, the toolbar popup): offered here for the time left.
@@ -2298,7 +2301,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			if (kept.length === 0) return;
 			await this.readSessionsPermission();
 			if (this.unmounted) return;
-			for (const r of kept) if (!this.closeOffers.items.some((o) => o.value.id === r.id)) this.offerClose(r.id, closedText(r), r.until - Date.now());
+			for (const r of kept) if (!r.shown) this.offerClose(r.id, closedText(r), r.until - Date.now());
 		} catch (e) {
 			console.error(e);
 		}

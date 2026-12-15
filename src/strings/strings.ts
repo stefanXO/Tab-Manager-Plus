@@ -18,6 +18,7 @@ export const worker_version = "worker_version";
 export const close_tabs = "close_tabs";
 export const undo_close = "undo_close";
 export const drop_close = "drop_close";
+export const shown_close = "shown_close";
 export const open_saved_tabs = "open_saved_tabs";
 export const switch_to_previous_active_tab = "switch_to_previous_active_tab";
 export const refresh_windows = "refresh_windows";

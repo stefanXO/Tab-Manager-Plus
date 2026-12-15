@@ -61,6 +61,8 @@ export interface CloseRecord {
 	steps : CloseStep[];
 	// until when a page that did not show it may still offer it (ms)
 	until : number;
+	// a page showed its note
+	shown? : boolean;
 }
 
 // the parts of an open tab and window read here
@@ -226,6 +228,10 @@ export class CloseRecords {
 			const record = { ...old, steps };
 			return [list.map((r) => r === old ? record : r).filter((r) => r.steps.length > 0), steps.length ? record : undefined];
 		});
+	}
+	// a page shows record `id`'s note
+	markShown(id : number) : Promise<unknown> {
+		return this.change((list) => [list.map((r) => r.id === id ? { ...r, shown: true } : r), undefined]);
 	}
 	// record `id`, gone from the list (taken for Undo, or its notice ended)
 	take(id : number) : Promise<CloseRecord | undefined> {

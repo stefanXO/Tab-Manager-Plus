@@ -37,6 +37,11 @@ export function closeTabs(ids : number[] = [], windowId? : number, join? : numbe
 	});
 }
 
+// a page shows the record's note
+export function shownClose(id : number) : Promise<unknown> {
+	return records.markShown(id);
+}
+
 // its notice ended without Undo: the record goes
 export function dropClose(id : number) : Promise<unknown> {
 	return records.take(id);
