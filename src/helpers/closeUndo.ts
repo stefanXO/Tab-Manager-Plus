@@ -193,7 +193,7 @@ export interface RecordStorage {
 }
 // Records leave by Undo, or by age: older than PRUNE_MS, or more than
 // PRUNE_COUNT of them (the oldest go).
-const PRUNE_MS = 10 * 60000;
+export const PRUNE_MS = 10 * 60000;
 const PRUNE_COUNT = 10;
 export class CloseRecords {
 	private readonly queue = new Queue();
@@ -217,9 +217,15 @@ export class CloseRecords {
 			const old = list.find((r) => r.id === join);
 			const until = this.now() + KEEP_MS;
 			if (!old) this.last = Math.max(this.now(), this.last + 1, ...list.map((r) => r.id + 1));
-			const record : CloseRecord = old ? { ...old, steps: [...old.steps, step], until } : { id: this.last, steps: [step], until };
+			// joined: a new note, which the page that shows it marks again
+			const record : CloseRecord = old ? { ...old, steps: [...old.steps, step], until, shown: false } : { id: this.last, steps: [step], until };
 			return [[...list.filter((r) => r !== old), record], record];
 		});
+	}
+	// the records past PRUNE_MS go (the worker's alarm, so none stays longer
+	// when nothing else changes)
+	prune() : Promise<unknown> {
+		return this.change((list) => [list, undefined]);
 	}
 	// a page shows record `id`'s note: no other page offers it
 	markShown(id : number) : Promise<unknown> {
@@ -301,7 +307,8 @@ export function matchRecent(record : { steps : CloseStep[] }, recent : readonly 
 			if (t.incognito || step.windows.some((w) => w.id === t.windowId)) continue;
 			take(recent.findIndex((e, i) => fits(e, i) && !e.window && !!e.tab && e.tab.url === t.url), t);
 		}
-		for (const w of step.windows) {
+		// windows close in their order too: the last first
+		for (const w of [...step.windows].reverse()) {
 			if (w.incognito) continue;
 			const urls = JSON.stringify(step.tabs.filter((t) => t.windowId === w.id).sort((a, b) => a.index - b.index).map((t) => t.url));
 			take(recent.findIndex((e, i) => fits(e, i) && (e.window ? JSON.stringify((e.window.tabs || []).map((t) => t.url || "")) === urls :
@@ -372,7 +379,16 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 	const before = await api.openWindows();
 	// a tab still open did not close (its page said "Stay"): left alone
 	const openTabs = new Set(before.flatMap((w) => w.tabIds || []));
-	const record = { steps: all.steps.map((s) => ({ ...s, tabs: s.tabs.filter((t) => !openTabs.has(t.id)) })).filter((s) => s.tabs.length > 0) };
+	// A tab closed twice (its page said "Stay" the first time) comes back
+	// once: the newest close keeps it; an older close's window that loses
+	// its tabs that way goes too.
+	const seen = new Set<number>();
+	const steps = [...all.steps].reverse().map((s) => {
+		const tabs = s.tabs.filter((t) => !openTabs.has(t.id) && !seen.has(t.id));
+		for (const t of s.tabs) seen.add(t.id);
+		return { ...s, tabs, windows: s.windows.filter((w) => tabs.some((t) => t.windowId === w.id)) };
+	}).reverse();
+	const record = { steps: steps.filter((s) => s.tabs.length > 0) };
 	const result : UndoResult = { total: record.steps.reduce((n, s) => n + s.tabs.length, 0), failed: 0 };
 	const open = new Set(before.map((w) => w.id));
 	const remap = new Map<number, number>();

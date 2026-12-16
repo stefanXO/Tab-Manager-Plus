@@ -7,7 +7,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { closeStep, closedText, notReopenedText, closeAndNote, Queue, CloseRecords, liveRecords, matchRecent, undoClose, startUndo, KEEP_MS, REMOVE_WAIT_MS } from "../src/helpers/closeUndo.ts";
+import { closeStep, closedText, notReopenedText, closeAndNote, Queue, CloseRecords, liveRecords, matchRecent, undoClose, startUndo, KEEP_MS, REMOVE_WAIT_MS, PRUNE_MS } from "../src/helpers/closeUndo.ts";
 import type { CloseStep, OpenWindow, Recent, UndoBrowser } from "../src/helpers/closeUndo.ts";
 
 const NOW = 1_900_000_000_000;
@@ -143,11 +143,21 @@ describe("the records", () => {
 		assert.deepEqual(await records.live(), []);
 	});
 
-	test("a record whose note a page showed is marked so", async () => {
+	test("a record whose note a page showed is marked so; a close that joins it makes a new note, not shown yet", async () => {
 		const { records } = store();
 		const r = await records.add(step([11]));
 		await records.markShown(r.id);
 		assert.equal((await records.live())[0].shown, true);
+		await records.add(step([20, 21]), r.id);
+		assert.equal((await records.live())[0].shown, false);
+	});
+
+	test("the prune alarm: records older than ten minutes go without another change", async () => {
+		const { records, later, value } = store();
+		await records.add(step([11]));
+		later(PRUNE_MS + 1);
+		await records.prune();
+		assert.deepEqual(value(), []);
 	});
 
 	// B6
@@ -233,6 +243,14 @@ describe("the browser's recently closed list", () => {
 		// closed in that order: the list holds the last first
 		const m = matchRecent({ steps: [s] }, ["n9", "n4", "n2", "n0"].map((sessionId) => ({ tab: { sessionId, url: "https://dup.test/" } })));
 		assert.deepEqual(s.tabs.map((t) => m.get(t)), ["n0", "n2", "n4", "n9"]);
+	});
+
+	test("two windows with the same addresses in one close: each gets its own entry (the window closed last, the newest)", () => {
+		const ws : OpenWindow[] = [5, 6].map((id) => ({ id, tabs: ["a", "b"].map((u, index) => ({ id: id * 10 + index, url: "https://" + u + ".test/", windowId: id, index })) }));
+		const s = closeStep(ws.flatMap((w) => w.tabs!), ws, NOW)!;
+		const tabs = [{ url: "https://a.test/" }, { url: "https://b.test/" }];
+		const m = matchRecent({ steps: [s] }, [{ window: { sessionId: "w6", tabs } }, { window: { sessionId: "w5", tabs } }]);
+		assert.deepEqual(s.windows.map((w) => [w.id, m.get(w)]), [[5, "w5"], [6, "w6"]]);
 	});
 
 	test("a whole window: a window entry with its addresses in order; private ones are not looked up", () => {
@@ -419,6 +437,13 @@ describe("the Undo", () => {
 		const none = fake({ open: [{ id: 1, tabIds: [10, 11, 12, 13, 14] }, { id: 2, tabIds: [20, 21] }] });
 		assert.deepEqual(await undoClose(record(step([11, 13]), step([20, 21])), none.api, false), { total: 0, failed: 0 });
 		assert.deepEqual(none.calls, []);
+	});
+
+	test("a tab closed twice (Stay the first time) comes back once", async () => {
+		const { api, calls } = fake();
+		const result = await undoClose(record(step([11, 13]), step([11], NOW + 1000)), api, false);
+		assert.deepEqual(result, { total: 2, failed: 0 });
+		assert.deepEqual(calls.filter((c) => c[0] === "createTab").map(urlOf).sort(), ["https://b.test/", "https://d.test/"]);
 	});
 
 	// R7

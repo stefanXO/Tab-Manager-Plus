@@ -9,7 +9,7 @@ import * as S from "@strings";
 import * as browser from 'webextension-polyfill';
 import {holdWindow, releaseWindow} from "@background/limitHold";
 import {setLocalStorage} from "@helpers/storage";
-import {CloseRecords, Queue, closeAndNote, closedText, startUndo, undoClose} from "@helpers/closeUndo";
+import {CloseRecords, PRUNE_MS, Queue, closeAndNote, closedText, startUndo, undoClose} from "@helpers/closeUndo";
 import type {CloseRecord, UndoBrowser, UndoResult, OpenData, Recent} from "@helpers/closeUndo";
 
 const jobs = new Queue();
@@ -17,6 +17,16 @@ const records = new CloseRecords({
 	get: async () => (await browser.storage.session.get(S.closeUndoRecords))[S.closeUndoRecords],
 	set: (list) => browser.storage.session.set({ [S.closeUndoRecords]: list }),
 }, () => Date.now());
+
+// Records leave by age also when nothing else changes: an alarm after the
+// newest one (its name apart from service_worker.ts's cleanup alarms).
+const PRUNE_ALARM = "close_undo_prune";
+// must stay synchronous (registered at worker start, as the other listeners)
+export function setupCloseUndoListeners() {
+	browser.alarms.onAlarm.addListener((alarm) => {
+		if (alarm.name === PRUNE_ALARM) records.prune().catch((e) => console.error(e));
+	});
+}
 
 // Closes the tabs `ids` (or the window `windowId`); `join`: the record of the
 // close notice showing now, which this close joins. Answers the record's id
@@ -32,6 +42,7 @@ export function closeTabs(ids : number[] = [], windowId? : number, join? : numbe
 			// storage full or failing: the close goes on, without an Undo
 			record = await records.add(s, join).catch((e) => { console.error(e); return undefined; });
 		});
+		if (record) await browser.alarms.create(PRUNE_ALARM, { when: Date.now() + PRUNE_MS + 1000 }).catch((e) => console.error(e));
 		return record && { id: record.id, text: closedText(record) };
 	});
 }

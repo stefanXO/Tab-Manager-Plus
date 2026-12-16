@@ -5,6 +5,7 @@ import * as _a from "@background/actions";
 import * as _w from '@background/windows';
 import * as _t from '@background/tabs';
 import { cleanupDebounce, cleanUp, forgetWindowIds, MATCH_RETRY_ALARM } from '@background/tracking';
+import { setupCloseUndoListeners } from '@background/closeUndo';
 import { setupWindowValueListeners } from '@background/windowValues';
 import { opensUpdatePage } from "@helpers/updatePage";
 
@@ -25,6 +26,7 @@ _w.setupWindowListeners();
 _c.setupContextMenuListeners();
 _o.setupPopupListeners();
 setupWindowValueListeners();
+setupCloseUndoListeners();
 
 // A suspended worker discards its timers, which is why the old
 // setTimeout/setInterval based cleanup never ran; alarms survive suspension.

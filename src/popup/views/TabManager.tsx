@@ -2274,7 +2274,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			]);
 			const made = answer as { id : number, text : string } | undefined;
 			if (!made || this.unmounted) return;
-			if (joined && joined.value.id === made.id) this.closeOffers.take(joined.key);
+			// a note for this record already (joined, or a close answered
+			// before this one): this one takes its place
+			const shown = this.closeOffers.items.find((o) => o.value.id === made.id);
+			if (shown) this.closeOffers.take(shown.key);
 			this.offerClose(made.id, made.text);
 		} catch (e) {
 			console.error(e);
