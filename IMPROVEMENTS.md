@@ -727,6 +727,7 @@ New since the review. Sources: Copilot's last pass on PR #273, the Firefox test 
 
 - **Where:** new feature; needs the `sessions` permission (optional, requested on first use)
 - **Fix:** show the Undo notice after a close and restore on Undo or Ctrl+Z. Without the permission, reopen the urls at the old index.
+- **Status (2026-12-15):** in PR #375 for 7.2.0, not merged.
 
 #### 6.12 · Saved windows, later
 

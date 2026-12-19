@@ -8,7 +8,8 @@ import type { StoredPrint, WindowSketch } from "@helpers/windows";
 import { workerVersion } from "@helpers/workerVersion";
 import { getLocalStorageMap, setLocalStorageMap, setLocalStorageMaps, serialized } from "@helpers/storage";
 import { setupPopup, openPopout, popoutBeingOpened } from "@ui/open";
-import { updateTabCount, discardTabs, moveTabsToWindow, closeTabs, focusOnTabAndWindow, focusOnTabAndWindowDelayed, openSavedTabs } from "@background/tabs";
+import { updateTabCount, discardTabs, moveTabsToWindow, focusOnTabAndWindow, focusOnTabAndWindowDelayed, openSavedTabs } from "@background/tabs";
+import { closeTabs, undoClosedTabs, shownClose } from "@background/closeUndo";
 import { isPopoutUrl } from "@helpers/popout";
 import { writeWindowTags } from "@background/windowValues";
 import * as browser from 'webextension-polyfill';
@@ -81,7 +82,11 @@ function dispatch(request : ICommand) : Promise<unknown> | void {
 		case S.worker_version:
 			return Promise.resolve(workerVersion());
 		case S.close_tabs:
-			return closeTabs(request.tabs);
+			return closeTabs(request.tab_ids, request.window_id, request.join);
+		case S.undo_close:
+			return undoClosedTabs(request.close_id, request.by_address);
+		case S.shown_close:
+			return shownClose(request.close_id);
 		case S.open_saved_tabs:
 			return openSavedTabs(request.window_id, request.index, request.saved_tabs);
 	}

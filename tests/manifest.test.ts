@@ -93,7 +93,7 @@ describe("the Chrome manifest", () => {
 	// asking for it up front cannot disable the extension on update
 	test("asks for system.display up front, not as an optional permission", () => {
 		assert.ok(realBase.permissions.includes("system.display"));
-		assert.equal("optional_permissions" in realBase, false);
+		assert.equal((realBase.optional_permissions || []).includes("system.display"), false);
 	});
 });
 
@@ -116,17 +116,18 @@ describe("the Firefox manifest", () => {
 		assert.equal("content_security_policy" in firefox, false);
 	});
 
-	// "sessions" (window name and color stored in the window itself) shows a
-	// permission question in both browsers. As a required permission an update
-	// would wait for the user's approval in Firefox, and Chrome disables an
-	// extension that adds it (update test 2026-12-08). So it is only ever
-	// optional, asked for from a click, and Chrome, where it does nothing for
-	// window names, does not list it at all.
-	test("offers sessions as an optional permission only, and only in Firefox", () => {
+	// "sessions" (Undo for closed tabs through the browser's recently closed
+	// list; in Firefox also window name and color stored in the window itself)
+	// shows a permission question in both browsers. As a required permission
+	// an update would wait for the user's approval in Firefox, and Chrome
+	// disables an extension that adds it (update test 2026-12-08). So it is
+	// only ever optional, asked for from a click or key (the first Undo of a
+	// close; in Firefox also the button in the window's name box).
+	test("offers sessions as an optional permission only, in both browsers", () => {
 		assert.deepEqual(firefox.optional_permissions, ["sessions"]);
+		assert.deepEqual(realBase.optional_permissions, ["sessions"]);
 		assert.equal(firefox.permissions.includes("sessions"), false);
 		assert.equal(realBase.permissions.includes("sessions"), false);
-		assert.equal("optional_permissions" in realBase, false);
 	});
 
 	test("has no system.display: Firefox has no such API", () => {

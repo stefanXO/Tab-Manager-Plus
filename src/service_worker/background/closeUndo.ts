@@ -1,0 +1,146 @@
+"use strict";
+
+// The worker's side of Undo for closed tabs and windows (helpers/closeUndo.ts):
+// it closes them, keeps a record of what closed in storage.session (the only
+// writer), and on Undo brings it back. One job after the other: an Undo
+// waits for the close before it.
+
+import * as S from "@strings";
+import * as browser from 'webextension-polyfill';
+import {holdWindow, releaseWindow} from "@background/limitHold";
+import {setLocalStorage} from "@helpers/storage";
+import {CloseRecords, Queue, closeAndNote, closedText, startUndo, undoClose} from "@helpers/closeUndo";
+import type {ClosedTab, CloseRecord, UndoBrowser, UndoResult, OpenData, Recent} from "@helpers/closeUndo";
+
+const jobs = new Queue();
+const records = new CloseRecords({
+	get: async () => (await browser.storage.session.get(S.closeUndoRecords))[S.closeUndoRecords],
+	set: (list) => browser.storage.session.set({ [S.closeUndoRecords]: list }),
+}, () => Date.now());
+
+// Records leave by age also when nothing else changes: an alarm after the
+// newest one (its name apart from service_worker.ts's cleanup alarms).
+const PRUNE_ALARM = "close_undo_prune";
+// the alarm at the oldest record's ten minutes (none left: no alarm)
+// (Chrome 104 to 110 answer alarms.create with nothing, not a promise)
+async function armPrune(when : number | undefined) : Promise<void> {
+	try {
+		if (when === undefined) await browser.alarms.clear(PRUNE_ALARM);
+		else await browser.alarms.create(PRUNE_ALARM, { when: Math.max(when, Date.now()) + 1000 });
+	} catch (e) {
+		console.error(e);
+	}
+}
+
+// Tabs whose remove has not settled (a page asking "Leave site?"), and those
+// of them an Undo found still open: if such a tab closes after all (Leave),
+// it gets a record of its own, which the next page offers.
+const removing = new Set<number>();
+const watched = new Map<number, ClosedTab>();
+function removeTab(id : number) : Promise<unknown> {
+	removing.add(id);
+	const done = browser.tabs.remove(id);
+	done.then(() => {
+		const t = watched.get(id);
+		watched.delete(id);
+		if (t) records.add({ at: Date.now(), tabs: [t], windows: [] }).then(() => records.next()).then(armPrune, (e) => console.error(e));
+	}, () => watched.delete(id)).finally(() => removing.delete(id));
+	return done;
+}
+// must stay synchronous (registered at worker start, as the other listeners)
+export function setupCloseUndoListeners() {
+	browser.alarms.onAlarm.addListener((alarm) => {
+		if (alarm.name === PRUNE_ALARM) records.prune().then(armPrune, (e) => console.error(e));
+	});
+}
+
+// Closes the tabs `ids` (or the window `windowId`); `join`: the record of the
+// close notice showing now, which this close joins. Answers the record's id
+// and its notice's text, or nothing when nothing closed.
+export function closeTabs(ids : number[] = [], windowId? : number, join? : number) : Promise<{ id : number, text : string } | undefined> {
+	return jobs.run(async () => {
+		let record : CloseRecord | undefined;
+		await closeAndNote(ids, windowId, {
+			windows: () => browser.windows.getAll({ populate: true }),
+			tabIds: async (id) => (await browser.tabs.query({ windowId: id })).map((t) => t.id!),
+			removeWindow: (id) => browser.windows.remove(id),
+			removeTab,
+		}, Date.now(), async (s) => {
+			// storage full or failing: the close goes on, without an Undo
+			record = await records.add(s, join).catch((e) => { console.error(e); return undefined; });
+		});
+		if (record) await armPrune(await records.next());
+		return record && { id: record.id, text: closedText(record) };
+	});
+}
+
+// a page shows the record's note
+export function shownClose(id : number) : Promise<unknown> {
+	return records.markShown(id);
+}
+
+// Undo of record `id`. `byAddress`: the first Undo, which asked for the
+// "sessions" permission just now, does not wait for the answer (and the
+// question is noted as asked here). Answers what came back, `taken` when
+// an Undo had the record already, nothing when it is gone.
+export function undoClosedTabs(id : number, byAddress = false) : Promise<UndoResult | { taken : true } | undefined> {
+	return jobs.run(async () => {
+		const record = await startUndo(records, id, byAddress, () => setLocalStorage(S.closeUndoAsked, true));
+		if (record === "taken") return { taken: true as const };
+		if (!record) return undefined;
+		const sessions = browser.sessions && typeof browser.sessions.restore === "function" ? browser.sessions : undefined;
+		// the tab limit leaves the windows tabs come back into alone meanwhile
+		const held : number[] = [];
+		const hold = (id : number | undefined) => {
+			if (typeof id !== "number") return;
+			holdWindow(id);
+			held.push(id);
+		};
+		const extra = (d : OpenData) => ({
+			...(d.url ? { url: d.url } : {}),
+			...(IS_FIREFOX && d.cookieStoreId ? { cookieStoreId: d.cookieStoreId } : {}),
+		});
+		const api : UndoBrowser = {
+			firefox: IS_FIREFOX,
+			log: (...args) => console.error(...args),
+			openWindows: async () => {
+				const windows = await browser.windows.getAll({ populate: true });
+				for (const w of windows) hold(w.id);
+				return windows.map((w) => ({ id: w.id!, activeTabId: (w.tabs || []).find((t) => t.active)?.id, tabIds: (w.tabs || []).map((t) => t.id!) }));
+			},
+			createTab: async (d) => {
+				const tab = await browser.tabs.create({ windowId: d.windowId, index: d.index, pinned: d.pinned, active: false, ...extra(d) });
+				// back into its tab group, if that is still there
+				if (!IS_FIREFOX && typeof d.groupId === "number" && typeof tab.id === "number") {
+					await (browser.tabs as unknown as { group(o : object) : Promise<unknown> }).group({ groupId: d.groupId, tabIds: [tab.id] }).catch(() => {});
+				}
+				return tab;
+			},
+			createWindow: async (d) => {
+				const data : browser.Windows.CreateCreateDataType = { incognito: d.incognito, ...extra(d) };
+				if (d.type) data.type = d.type as browser.Windows.CreateType;
+				for (const key of ["left", "top", "width", "height"] as const) if (typeof d[key] === "number") data[key] = d[key];
+				const w = await browser.windows.create(data);
+				hold(w.id);
+				// its first tab, also where the browser does not list the tabs
+				let tabId = (w.tabs || [])[0]?.id;
+				if (tabId === undefined && typeof w.id === "number") tabId = (await browser.tabs.query({ windowId: w.id }).catch(() => []))[0]?.id;
+				if (d.pinned && typeof tabId === "number") await browser.tabs.update(tabId, { pinned: true }).catch(() => {});
+				return { id: w.id, tabId };
+			},
+			activate: (tabId) => browser.tabs.update(tabId, { active: true }),
+			placeWindow: (windowId, place) => browser.windows.update(windowId, place as browser.Windows.UpdateUpdateInfoType),
+		};
+		if (sessions) {
+			api.recentlyClosed = () => sessions.getRecentlyClosed({}) as Promise<Recent[]>;
+			api.restore = (sessionId) => sessions.restore(sessionId);
+		}
+		try {
+			const result = await undoClose(record, api, !byAddress);
+			for (const t of result.stillOpen || []) if (removing.has(t.id)) watched.set(t.id, t);
+			return { total: result.total, failed: result.failed };
+		} finally {
+			for (const id of held) releaseWindow(id);
+		}
+	});
+}

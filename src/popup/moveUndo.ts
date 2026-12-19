@@ -225,6 +225,7 @@ interface Offer<V> {
 	key : number;
 	value : V;
 	clock : Countdown;
+	ms : number;
 }
 
 // an offer as the notices draw it
@@ -233,6 +234,8 @@ export interface UndoOfferItem<V> {
 	readonly value : V;
 	// how often its countdown (re)started: its bar runs again when this changes
 	readonly runs : number;
+	// its countdown's length
+	readonly ms : number;
 }
 
 // Undos offered for a while (one Undo notice each), then no more. Nothing is
@@ -253,7 +256,7 @@ export class UndoOffers<V> {
 
 	// the offers, oldest first
 	get items() : UndoOfferItem<V>[] {
-		return this.list.map((o) => ({ key: o.key, value: o.value, runs: o.clock.runs }));
+		return this.list.map((o) => ({ key: o.key, value: o.value, runs: o.clock.runs, ms: o.ms }));
 	}
 
 	// what the newest offer's Undo would take back; null when nothing is offered
@@ -288,12 +291,12 @@ export class UndoOffers<V> {
 		this.offer_(key)?.clock.hold(held);
 	}
 
-	// offers `value`; returns its key
-	offer(value : V) : number {
+	// offers `value` (for `ms`, the delay when left out); returns its key
+	offer(value : V, ms = this.options.delay) : number {
 		const key = this.next++;
 		const clock = new Countdown(this.timers, () => this.clear(key));
-		this.list.push({ key, value, clock });
-		clock.start(this.options.delay);
+		this.list.push({ key, value, clock, ms });
+		clock.start(ms);
 		this.options.onChange();
 		return key;
 	}

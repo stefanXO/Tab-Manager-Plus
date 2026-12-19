@@ -1088,5 +1088,107 @@ export function checks(ctx) {
 		return 'option stored on; after focusing First, Second and Spare are minimized (' + JSON.stringify(states) + ')'
 	})
 
+	// ------------------------------------------------------------ Undo for closing open tabs and windows (#362)
+	// Ctrl on Windows and Linux, Cmd on a Mac (the popup reads the platform)
+	const MODK = process.platform === 'darwin' ? K.Meta : K.Ctrl
+	const undoNotice = (p) => p.waitFor(`(document.querySelector('.notice.undo .notice-text') || {}).textContent || false`, 5000)
+	const middleClick = async (p, sel) => { const at = await p.point(sel); await p.clickAt(at.x, at.y, 1) }
+	// Ctrl+click on Windows and Linux, Cmd+click on a Mac (p.ctrlClick presses Ctrl everywhere)
+	const modClick = async (p, sel) => { const at = await p.point(sel); await p.clickAt(at.x, at.y, 0, [MODK]) }
+	const windowsByTitles = () => h.api(`return (await B.windows.getAll({populate: true})).map((w) => w.tabs.map((t) => t.title || t.url).join(' '))`)
+
+	add('U1', 'Undo a close without the sessions permission: middle click a tab, the Undo notice, the Undo button: the tab is back in its place', '362', async () => {
+		const {w1} = await fixture({extraStorage: {closeUndoAsked: true}})
+		const p = await openPopup()
+		await middleClick(p, tabSel('Bravo'))
+		const text = await undoNotice(p)
+		expect(text, 'Closed 1 tab', 'notice')
+		await settleExpect(() => titlesOf(w1), ['Alpha', 'Charlie'], 'after the close')
+		await p.click('.notice.undo .notice-undo')
+		await settleExpect(() => titlesOf(w1), ['Alpha', 'Bravo', 'Charlie'], 'after Undo')
+		const s = await shot(p, 'U1')
+		await p.close()
+		return 'notice "' + text + '", Bravo back between Alpha and Charlie, ' + s
+	})
+
+	add('U2', 'Select two tabs, Ctrl/Cmd+Delete, Ctrl/Cmd+Z: both are back in their places', '362', async () => {
+		const {w2} = await fixture({extraStorage: {closeUndoAsked: true}})
+		const p = await openPopup()
+		await modClick(p, tabSel('Delta'))
+		await modClick(p, tabSel('Foxtrot'))
+		await p.chord(MODK, K.Delete)
+		const text = await undoNotice(p)
+		expect(text, 'Closed 2 tabs', 'notice')
+		await settleExpect(() => titlesOf(w2), ['Echo'], 'after the close')
+		await p.chord(MODK, 'z')
+		await settleExpect(() => titlesOf(w2), ['Delta', 'Echo', 'Foxtrot'], 'after Ctrl+Z')
+		await p.close()
+		return 'notice "' + text + '", Delta and Foxtrot back around Echo'
+	})
+
+	add('U3', "A window's close button, Undo: the window is open again with its tabs", '144, 362', async () => {
+		const {w3} = await fixture({extraStorage: {closeUndoAsked: true}})
+		const p = await openPopup()
+		await p.hover('#window-' + w3)
+		await p.click('#window-' + w3 + ' .icon.tabaction.close')
+		const text = await undoNotice(p)
+		expect(text, 'Closed a window with 3 tabs', 'notice')
+		await settleExpect(async () => (await windowsByTitles()).includes('SpareOakA SpareOakB SparePineC'), false, 'the window closed')
+		await p.click('.notice.undo .notice-undo')
+		await settleExpect(async () => (await windowsByTitles()).includes('SpareOakA SpareOakB SparePineC'), true, 'the window is back')
+		await p.close()
+		return 'notice "' + text + '", Spare open again with its three tabs'
+	})
+
+	add('U4', 'First Undo asks for the sessions permission (granted here by a pref) and opens the address; the question is stored as asked; the next Undo brings a tab back with its history, and a closed window', '362', async () => {
+		const {w1, w3} = await fixture()
+		// the question is answered with yes without a prompt
+		await h.chrome(`Services.prefs.setBoolPref('extensions.webextOptionalPermissionPrompts', false); return true`)
+		try {
+			const tab = await h.api(`return (await B.tabs.query({windowId: A})).find((t) => t.index === 1).id`, w1)
+			await h.api(`await B.tabs.update(A.id, {url: A.url})`, {id: tab, url: page('Bravo2')})
+			await settleExpect(() => titlesOf(w1), ['Alpha', 'Bravo2', 'Charlie'], 'Bravo went on to Bravo2')
+			let p = await openPopup()
+			await middleClick(p, tabSel('Bravo2'))
+			expect(await undoNotice(p), 'Closed 1 tab', 'notice')
+			await settleExpect(() => titlesOf(w1), ['Alpha', 'Charlie'], 'after the close')
+			// the first Undo asks and opens the address (it does not wait)
+			await p.click('.notice.undo .notice-undo')
+			await settleExpect(() => titlesOf(w1), ['Alpha', 'Bravo2', 'Charlie'], 'after the first Undo')
+			const granted = await settle(() => h.api(`return await B.permissions.contains({permissions: ['sessions']})`), true)
+			expect(granted, true, 'sessions permission')
+			expect(await settle(() => h.api(`return (await B.storage.local.get('closeUndoAsked')).closeUndoAsked`), true), true, 'closeUndoAsked')
+			// the next Undo: through the list, with the history
+			const again = await h.api(`return (await B.tabs.query({windowId: A})).find((t) => t.index === 1).id`, w1)
+			await h.api(`await B.tabs.update(A.id, {url: A.url})`, {id: again, url: page('Bravo3')})
+			await settleExpect(() => titlesOf(w1), ['Alpha', 'Bravo3', 'Charlie'], 'the tab went on to Bravo3')
+			await p.close()
+			p = await openPopup()
+			await middleClick(p, tabSel('Bravo3'))
+			expect(await undoNotice(p), 'Closed 1 tab', 'notice')
+			await settleExpect(() => titlesOf(w1), ['Alpha', 'Charlie'], 'after the second close')
+			await p.click('.notice.undo .notice-undo')
+			await settleExpect(() => titlesOf(w1), ['Alpha', 'Bravo3', 'Charlie'], 'after the second Undo')
+			const left = await h.api(`return (await B.sessions.getRecentlyClosed()).filter((e) => e.tab && e.tab.url === A).length`, page('Bravo3'))
+			const entries = await settle(() => h.chrome(`
+				for (const win of Services.wm.getEnumerator('navigator:browser')) for (const b of win.gBrowser.browsers) if (b.currentURI.spec === arguments[0]) return b.browsingContext.sessionHistory ? b.browsingContext.sessionHistory.count : -1
+				return null`, page('Bravo3')), 2)
+			expect([left, entries], [0, 2], 'entries left in the recently closed list, history entries of the tab that came back')
+			// a window, through the same list
+			const p2 = await openPopup()
+			await p2.hover('#window-' + w3)
+			await p2.click('#window-' + w3 + ' .icon.tabaction.close')
+			expect(await undoNotice(p2), 'Closed a window with 3 tabs', 'notice')
+			await settleExpect(async () => (await windowsByTitles()).includes('SpareOakA SpareOakB SparePineC'), false, 'the window closed')
+			await p2.chord(MODK, 'z')
+			await settleExpect(async () => (await windowsByTitles()).includes('SpareOakA SpareOakB SparePineC'), true, 'the window is back')
+			await p.close(); await p2.close()
+			return 'permission granted on the first Undo (by address), Bravo3 back with its history (2 entries) on the next, Spare back after Ctrl+Z'
+		} finally {
+			await h.chrome(`Services.prefs.clearUserPref('extensions.webextOptionalPermissionPrompts'); return true`)
+			await h.api(`await B.permissions.remove({permissions: ['sessions']})`).catch(() => {})
+		}
+	})
+
 	return list
 }

@@ -1,0 +1,524 @@
+"use strict";
+
+// Undo for closing open tabs and windows (Ctrl+Delete, middle click, the
+// trash button, a window's close button). The worker closes them, notes what
+// really closed (a record in storage.session, which only it writes) and
+// answers with the record's id; the popup shows the Undo notice, and Undo
+// sends the id back. A page that opens shows the records still alive: a close
+// that took its page along (its window, the toolbar popup) keeps its Undo.
+//
+// Two ways back. With the optional "sessions" permission the browser's own
+// list of recently closed tabs (sessions.restore): a tab comes back with its
+// history. Otherwise, and for what that list does not have, the address opens
+// again at its old place, and a window that closed opens again where it was.
+//
+// Apart from the Undo of saved windows (../popup/pendingDelete.ts).
+// No browser calls in here: the worker passes them in, the tests a fake.
+// Unit tested in tests/closeUndo.test.ts.
+
+import { firefoxCanOpen } from "./aboutPages.ts";
+
+export const SESSIONS_PERMISSION = { permissions: ["sessions" as const] };
+// a recently closed entry older than the close by more than this is not ours
+const CLOSED_SLACK_MS = 5000;
+// how long a record stays for a page that did not show its notice
+export const KEEP_MS = 30000;
+
+// ---- what was closed ----
+
+export interface ClosedTab {
+	// its id: still open at Undo (its page said "Stay"), it is left alone
+	id : number;
+	url : string;
+	windowId : number;
+	// its place when it closed
+	index : number;
+	pinned : boolean;
+	active : boolean;
+	incognito : boolean;
+	// Firefox container; Chrome tab group
+	cookieStoreId? : string;
+	groupId? : number;
+}
+// a window that closed with its tabs
+export interface ClosedWindow {
+	id : number;
+	incognito : boolean;
+	left? : number;
+	top? : number;
+	width? : number;
+	height? : number;
+	state? : string;
+	type? : string;
+}
+// one close, as it was just before
+export interface CloseStep {
+	at : number;
+	tabs : ClosedTab[];
+	windows : ClosedWindow[];
+}
+// what one Undo takes back: one close, or several that joined (oldest first)
+export interface CloseRecord {
+	id : number;
+	steps : CloseStep[];
+	// until when a page that did not show it may still offer it (ms)
+	until : number;
+	// a page showed its note
+	shown? : boolean;
+}
+
+// the parts of an open tab and window read here
+export interface OpenTab {
+	id? : number;
+	url? : string;
+	pendingUrl? : string;
+	windowId? : number;
+	index : number;
+	pinned? : boolean;
+	active? : boolean;
+	incognito? : boolean;
+	cookieStoreId? : string;
+	groupId? : number;
+}
+export interface OpenWindow {
+	id? : number;
+	incognito? : boolean;
+	left? : number;
+	top? : number;
+	width? : number;
+	height? : number;
+	state? : string;
+	type? : string;
+	tabs? : OpenTab[];
+}
+
+// The step for closing `tabs` of `windows` (which carry all their tabs): a
+// window all of whose tabs go closes whole. Null when there is nothing.
+export function closeStep(tabs : readonly OpenTab[], windows : readonly OpenWindow[], at : number) : CloseStep | null {
+	const ids = new Set(tabs.map((t) => t.id).filter((id) => typeof id === "number"));
+	const closed : ClosedTab[] = [];
+	const seen = new Set<number>();
+	for (const t of tabs) {
+		if (typeof t.id !== "number" || typeof t.windowId !== "number" || seen.has(t.id)) continue;
+		seen.add(t.id);
+		closed.push({
+			// a tab still loading: where it is going
+			id: t.id,
+			url: t.pendingUrl || t.url || "",
+			windowId: t.windowId, index: t.index, pinned: !!t.pinned, active: !!t.active, incognito: !!t.incognito,
+			...(t.cookieStoreId ? { cookieStoreId: t.cookieStoreId } : {}),
+			...(typeof t.groupId === "number" && t.groupId >= 0 ? { groupId: t.groupId } : {}),
+		});
+	}
+	if (closed.length === 0) return null;
+	const windowsClosed = windows
+		.filter((w) => typeof w.id === "number" && (w.tabs || []).length > 0 && (w.tabs || []).every((t) => ids.has(t.id)))
+		.map((w) => {
+			const out : ClosedWindow = { id: w.id!, incognito: !!w.incognito };
+			for (const key of ["left", "top", "width", "height"] as const) if (typeof w[key] === "number") out[key] = w[key];
+			if (w.state) out.state = w.state;
+			if (w.type && w.type !== "normal") out.type = w.type;
+			return out;
+		});
+	return { at, tabs: closed, windows: windowsClosed };
+}
+
+// the notice's text
+export function closedText(record : { steps : CloseStep[] }) : string {
+	let tabs = 0, windows = 0;
+	for (const s of record.steps) {
+		tabs += s.tabs.length;
+		windows += s.windows.length;
+	}
+	const tabWord = tabs === 1 ? "1 tab" : tabs + " tabs";
+	const onlyWindows = record.steps.every((s) => s.tabs.every((t) => s.windows.some((w) => w.id === t.windowId)));
+	if (windows > 0 && onlyWindows) return "Closed " + (windows === 1 ? "a window" : windows + " windows") + " with " + tabWord;
+	return "Closed " + tabWord;
+}
+
+// the error after an Undo that could not bring every tab back; "" when all came
+export function notReopenedText(total : number, failed : number) : string {
+	if (failed <= 0) return "";
+	if (failed >= total) return total === 1 ? "Could not open the tab again" : "Could not open the tabs again";
+	return failed === 1 ? "1 tab could not be opened again" : failed + " tabs could not be opened again";
+}
+
+// ---- closing (the worker) ----
+
+export interface CloseBrowser {
+	windows() : Promise<OpenWindow[]>;
+	// the ids of a window's tabs now
+	tabIds(windowId : number) : Promise<number[]>;
+	removeWindow(id : number) : Promise<unknown>;
+	removeTab(id : number) : Promise<unknown>;
+}
+
+// Closes the tabs `ids` (or the window `windowId` with all its tabs) and
+// returns the step it noted, or null. `keep` gets the step before the close:
+// a close that takes the asking page along still has its Undo; when keeping
+// fails, the close goes on without one. A remove that does not settle (a
+// page asking "Leave?") is waited for REMOVE_WAIT_MS at most, so it holds up
+// no close or Undo after it; whether a tab really closed is seen at Undo.
+export async function closeAndNote(ids : readonly number[], windowId : number | undefined, api : CloseBrowser, at : number, keep : (step : CloseStep) => Promise<unknown>) : Promise<CloseStep | null> {
+	const windows = await api.windows();
+	const target = windows.find((w) => w.id === windowId);
+	const want = new Set(target ? (target.tabs || []).map((t) => t.id) : ids);
+	const tabs = windows.flatMap((w) => w.tabs || []).filter((t) => want.has(t.id));
+	const step = closeStep(tabs, windows, at);
+	if (!step) return null;
+	await keep(step).catch(() => {});
+	// A whole window closes as a window (one entry in the recently closed
+	// list), unless a tab came into it since it was noted (not in the Undo):
+	// then the noted tabs one by one, and the new tab stays. Also for a
+	// window's close button.
+	const whole = new Set<number>();
+	for (const w of step.windows) {
+		if ((await api.tabIds(w.id).catch(() => [] as number[])).some((id) => !want.has(id))) continue;
+		whole.add(w.id);
+		await settle(api.removeWindow(w.id));
+	}
+	for (const t of tabs) if (!whole.has(t.windowId!)) await settle(api.removeTab(t.id!));
+	return step;
+}
+export const REMOVE_WAIT_MS = 2000;
+function settle(p : Promise<unknown>) : Promise<unknown> {
+	let timer : ReturnType<typeof setTimeout> | undefined;
+	return Promise.race([p.catch(() => {}), new Promise((r) => { timer = setTimeout(r, REMOVE_WAIT_MS); })]).finally(() => clearTimeout(timer));
+}
+
+// One job after the other (closes and Undos: an Undo waits for the close
+// before it).
+export class Queue {
+	private last : Promise<unknown> = Promise.resolve();
+	run<T>(job : () => Promise<T>) : Promise<T> {
+		const run = this.last.then(job);
+		this.last = run.catch(() => {});
+		return run;
+	}
+}
+
+// The records, kept in storage.session, changed one after the other.
+export interface RecordStorage {
+	get() : Promise<unknown>;
+	set(records : CloseRecord[]) : Promise<unknown>;
+}
+// Records leave by Undo, or by age: older than PRUNE_MS, or more than
+// PRUNE_COUNT of them (the oldest go).
+export const PRUNE_MS = 10 * 60000;
+const PRUNE_COUNT = 10;
+export class CloseRecords {
+	private readonly queue = new Queue();
+	private readonly storage : RecordStorage;
+	private readonly now : () => number;
+	// the ids taken for Undo since the worker started (a second Undo of one)
+	private readonly taken = new Set<number>();
+	// the last id given: ids never repeat
+	private last = 0;
+	constructor(storage : RecordStorage, now : () => number) {
+		this.storage = storage;
+		this.now = now;
+	}
+	// the records another page may still offer, oldest first
+	async live() : Promise<CloseRecord[]> {
+		return liveRecords(await this.storage.get(), this.now());
+	}
+	// `step` as a new record, or joined to record `join`
+	add(step : CloseStep, join? : number) : Promise<CloseRecord> {
+		return this.change((list) => {
+			const old = list.find((r) => r.id === join);
+			const until = this.now() + KEEP_MS;
+			if (!old) this.last = Math.max(this.now(), this.last + 1, ...list.map((r) => r.id + 1));
+			// joined: a new note, which the page that shows it marks again
+			const record : CloseRecord = old ? { ...old, steps: [...old.steps, step], until, shown: false } : { id: this.last, steps: [step], until };
+			return [[...list.filter((r) => r !== old), record], record];
+		});
+	}
+	// the records past PRUNE_MS go (the worker's alarm, so none stays longer
+	// when nothing else changes); resolves with when the next one is due
+	prune() : Promise<number | undefined> {
+		return this.change((list) => [list, nextPrune(list)]);
+	}
+	// when the oldest record is due to go (for the alarm), or undefined
+	async next() : Promise<number | undefined> {
+		return nextPrune(validRecords(await this.storage.get()));
+	}
+	// a page shows record `id`'s note: no other page offers it
+	markShown(id : number) : Promise<unknown> {
+		return this.change((list) => [list.map((r) => r.id === id ? { ...r, shown: true } : r), undefined]);
+	}
+	// Record `id` for Undo, whatever its age (a note held past the 30
+	// seconds); "taken" when an Undo had it already, undefined when it is gone.
+	take(id : number) : Promise<CloseRecord | "taken" | undefined> {
+		return this.change((list) => {
+			const record = list.find((r) => r.id === id);
+			if (record) this.taken.add(id);
+			return [list.filter((r) => r !== record), record || (this.taken.has(id) ? "taken" : undefined)];
+		});
+	}
+	private change<T>(edit : (list : CloseRecord[]) => [CloseRecord[], T]) : Promise<T> {
+		return this.queue.run(async () => {
+			const kept = validRecords(await this.storage.get()).filter((r) => r.steps[0].at > this.now() - PRUNE_MS);
+			const [list, out] = edit(kept);
+			await this.storage.set(list.slice(-PRUNE_COUNT));
+			return out;
+		});
+	}
+}
+
+// a record goes PRUNE_MS after its first close
+function nextPrune(list : CloseRecord[]) : number | undefined {
+	return list.length ? Math.min(...list.map((r) => r.steps[0].at)) + PRUNE_MS : undefined;
+}
+function validRecords(value : unknown) : CloseRecord[] {
+	return (Array.isArray(value) ? value : []).filter((r) : r is CloseRecord =>
+		!!r && typeof r === "object" && typeof r.id === "number" && typeof r.until === "number" && Array.isArray(r.steps) && r.steps.length > 0);
+}
+// the records in `value` (from storage) that a page may still offer at `now`
+export function liveRecords(value : unknown, now : number) : CloseRecord[] {
+	return validRecords(value).filter((r) => r.until > now);
+}
+
+// The start of an Undo in the worker: the first one (`byAddress`) notes that
+// the question for "sessions" was asked; the worker outlives the popup,
+// which Firefox closes to show the question. Then the record.
+export async function startUndo(records : CloseRecords, id : number, byAddress : boolean, markAsked : () => Promise<unknown>) : Promise<CloseRecord | "taken" | undefined> {
+	if (byAddress) await markAsked().catch(() => {});
+	return records.take(id);
+}
+
+// ---- the browser's recently closed list ----
+
+export interface RecentTab {
+	sessionId? : string;
+	url? : string;
+}
+export interface Recent {
+	// seconds in Chrome, ms in Firefox
+	lastModified? : number;
+	tab? : RecentTab;
+	window? : { sessionId? : string, tabs? : RecentTab[] };
+}
+
+// Which entry of `recent` (newest first) stands for which closed window or
+// tab: the first unused one with the same address (a window: the same
+// addresses in order; a window of one tab may be listed as that tab), not
+// older than its close. The tabs closed last are matched first (the list is
+// newest first, the worker closes tabs in their order), so tabs with the same
+// address each get their own; loose tabs before windows (closed first), so a
+// one-tab window cannot take a loose tab's entry. Private ones are not listed.
+export function matchRecent(record : { steps : CloseStep[] }, recent : readonly Recent[]) : Map<ClosedTab | ClosedWindow, string> {
+	const out = new Map<ClosedTab | ClosedWindow, string>();
+	const used = new Set<number>();
+	const take = (at : number, key : ClosedTab | ClosedWindow) => {
+		const e = recent[at];
+		const id = e && (e.window || e.tab)!.sessionId;
+		if (!id) return;
+		used.add(at);
+		out.set(key, id);
+	};
+	for (const step of [...record.steps].reverse()) {
+		const fits = (e : Recent, i : number) => {
+			if (used.has(i)) return false;
+			const m = typeof e.lastModified === "number" && e.lastModified > 0 ? (e.lastModified < 1e11 ? e.lastModified * 1000 : e.lastModified) : undefined;
+			return m === undefined || m >= step.at - CLOSED_SLACK_MS;
+		};
+		for (const t of [...step.tabs].reverse()) {
+			if (t.incognito || step.windows.some((w) => w.id === t.windowId)) continue;
+			take(recent.findIndex((e, i) => fits(e, i) && !e.window && !!e.tab && e.tab.url === t.url), t);
+		}
+		// windows close in their order too: the last first
+		for (const w of [...step.windows].reverse()) {
+			if (w.incognito) continue;
+			const urls = JSON.stringify(step.tabs.filter((t) => t.windowId === w.id).sort((a, b) => a.index - b.index).map((t) => t.url));
+			take(recent.findIndex((e, i) => fits(e, i) && (e.window ? JSON.stringify((e.window.tabs || []).map((t) => t.url || "")) === urls :
+				!!e.tab && JSON.stringify([e.tab.url]) === urls)), w);
+		}
+	}
+	return out;
+}
+
+// ---- the Undo (the worker) ----
+
+export interface MadeTab {
+	id? : number;
+	windowId? : number;
+}
+export interface OpenData {
+	url? : string;
+	pinned : boolean;
+	cookieStoreId? : string;
+	groupId? : number;
+}
+// the browser calls the Undo needs; every one may reject
+export interface UndoBrowser {
+	// left out without the "sessions" permission
+	recentlyClosed? : () => Promise<Recent[]>;
+	restore? : (sessionId : string) => Promise<{ tab? : MadeTab, window? : { id? : number } } | void>;
+	// the open windows, each one's active tab and its tab ids
+	openWindows() : Promise<{ id : number, activeTabId? : number, tabIds? : number[] }[]>;
+	createTab(data : OpenData & { windowId : number, index : number }) : Promise<MadeTab | void>;
+	// a new window with one tab; its id and that tab's
+	createWindow(data : OpenData & { incognito : boolean, type? : string, left? : number, top? : number, width? : number, height? : number }) : Promise<{ id? : number, tabId? : number } | void>;
+	activate(tabId : number) : Promise<unknown>;
+	// place, size or state of a window
+	placeWindow(windowId : number, place : { left? : number, top? : number, width? : number, height? : number, state? : string }) : Promise<unknown>;
+	firefox : boolean;
+	log?(...args : unknown[]) : void;
+}
+
+export interface UndoResult {
+	total : number;
+	failed : number;
+	// the noted tabs still open (left alone): their page may still be asking
+	// "Leave site?" (the worker keeps an eye on those)
+	stillOpen? : ClosedTab[];
+}
+
+// Opens with `data`; then without the container (gone since); then without
+// the address (refused: file:, a page the browser will not open), so an
+// empty tab holds the place. `lost`: the address did not come back.
+async function openTab<D extends OpenData, R>(open : (data : D) => Promise<R>, data : D, log : (...a : unknown[]) => void) : Promise<{ made : R, lost : boolean } | null> {
+	const { cookieStoreId, ...noBox } = data;
+	const { url, ...noUrl } = noBox;
+	const tries = [data, ...(cookieStoreId ? [noBox as D] : []), ...(url ? [noUrl as D] : [])];
+	for (const d of tries) {
+		try {
+			return { made: await open(d), lost: !!data.url && !d.url };
+		} catch (e) {
+			log(e);
+		}
+	}
+	return null;
+}
+
+// Takes `record` back, the newest close first, so each finds the windows as
+// they were right after it. Through the recently closed list (`useList`) for
+// a window that closed and for a tab whose window is still open; by address
+// otherwise, and where the list fails. A window a later close shut and the
+// Undo opened again is where the earlier closes' tabs go back.
+export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser, useList : boolean) : Promise<UndoResult> {
+	const log = api.log || (() => {});
+	const before = await api.openWindows();
+	// a tab still open did not close (its page said "Stay"): left alone
+	const openTabs = new Set(before.flatMap((w) => w.tabIds || []));
+	// A tab closed twice (its page said "Stay" the first time) comes back
+	// once: the newest close keeps it; an older close's window that loses
+	// its tabs that way goes too.
+	const seen = new Set<number>();
+	const steps = [...all.steps].reverse().map((s) => {
+		const tabs = s.tabs.filter((t) => !openTabs.has(t.id) && !seen.has(t.id));
+		for (const t of s.tabs) seen.add(t.id);
+		return { ...s, tabs, windows: s.windows.filter((w) => tabs.some((t) => t.windowId === w.id)) };
+	}).reverse();
+	const record = { steps: steps.filter((s) => s.tabs.length > 0) };
+	const result : UndoResult = { total: record.steps.reduce((n, s) => n + s.tabs.length, 0), failed: 0 };
+	const stillOpen = all.steps.flatMap((s) => s.tabs).filter((t) => openTabs.has(t.id));
+	if (stillOpen.length) result.stillOpen = stillOpen;
+	const open = new Set(before.map((w) => w.id));
+	const remap = new Map<number, number>();
+	const into = (windowId : number) => remap.get(windowId) ?? (open.has(windowId) ? windowId : undefined);
+	// in each window that got tabs back, the tab to make active at the end:
+	// the one closed while active (the oldest close wins), else as before
+	const activate = new Map<number, number | undefined>();
+	const touch = (windowId : number, t : ClosedTab, tabId? : number) => {
+		if (t.active && typeof tabId === "number") activate.set(windowId, tabId);
+		else if (!activate.has(windowId)) activate.set(windowId, before.find((w) => w.id === windowId)?.activeTabId);
+	};
+	let picks = new Map<ClosedTab | ClosedWindow, string>();
+	if (useList && api.recentlyClosed && api.restore) {
+		try {
+			picks = matchRecent(record, await api.recentlyClosed());
+		} catch (e) {
+			log(e);
+		}
+	}
+	const data = (t : ClosedTab) : OpenData => ({
+		url: t.url && (!api.firefox || firefoxCanOpen(t.url)) ? t.url : undefined, pinned: t.pinned,
+		...(t.cookieStoreId ? { cookieStoreId: t.cookieStoreId } : {}), ...(t.groupId !== undefined ? { groupId: t.groupId } : {}),
+	});
+	// a tab that came back without its address (refused, or a Firefox about:
+	// page it will not open) counts as not opened again
+	const lost = (t : ClosedTab, made : { lost : boolean } | null) => !made || made.lost || (!!t.url && !data(t).url);
+	const reopenWindow = async (w : ClosedWindow, tabs : ClosedTab[]) => {
+		const [first, ...others] = tabs;
+		const base = { ...data(first), incognito: w.incognito, ...(w.type ? { type: w.type } : {}) };
+		// where it was; a place off the screens by now is refused: then anywhere
+		let made = await openTab(api.createWindow, { ...base, left: w.left, top: w.top, width: w.width, height: w.height }, log);
+		if (!made && w.left !== undefined) made = await openTab(api.createWindow, base, log);
+		const win = made && made.made;
+		if (!win || typeof win.id !== "number") {
+			result.failed += tabs.length;
+			return;
+		}
+		if (lost(first, made)) result.failed++;
+		remap.set(w.id, win.id);
+		let active = first.active ? win.tabId : undefined;
+		for (let i = 0; i < others.length; i++) {
+			const tab = await openTab(api.createTab, { ...data(others[i]), windowId: win.id, index: i + 1 }, log);
+			if (lost(others[i], tab)) result.failed++;
+			if (tab && tab.made && others[i].active) active = tab.made.id;
+		}
+		if (typeof active === "number" && active !== win.tabId) await api.activate(active).catch(log);
+		if (w.state && w.state !== "normal") await api.placeWindow(win.id, { state: w.state }).catch(log);
+	};
+
+	for (const step of [...record.steps].reverse()) {
+		// the windows it closed that are not open (nor opened again by this
+		// Undo for a newer close: their tabs go back into that one)
+		const closed = step.windows.filter((w) => into(w.id) === undefined);
+		for (const w of closed) {
+			const id = picks.get(w);
+			if (id) {
+				try {
+					const made = await api.restore!(id);
+					const windowId = made ? (made.window ? made.window.id : made.tab && made.tab.windowId) : undefined;
+					if (typeof windowId === "number") {
+						remap.set(w.id, windowId);
+						// a window of one tab listed as a tab: in a new window
+						// (one this Undo made), wherever the browser put it
+						if (made && !made.window && !open.has(windowId)) {
+							await api.placeWindow(windowId, { left: w.left, top: w.top, width: w.width, height: w.height }).catch(log);
+							if (w.state && w.state !== "normal") await api.placeWindow(windowId, { state: w.state }).catch(log);
+						}
+					}
+					continue;
+				} catch (e) {
+					log(e);
+				}
+			}
+			await reopenWindow(w, step.tabs.filter((t) => t.windowId === w.id).sort((a, b) => a.index - b.index));
+		}
+		// the other tabs: through the list where their own window is still
+		// open (newest close first, each lands where it was), the rest by
+		// address, from left to right at their old places
+		const loose = step.tabs.filter((t) => !closed.some((w) => w.id === t.windowId));
+		const byAddress : ClosedTab[] = [];
+		for (const t of [...loose].reverse()) {
+			const id = picks.get(t);
+			if (!id || !open.has(t.windowId) || remap.has(t.windowId)) {
+				byAddress.push(t);
+				continue;
+			}
+			try {
+				const made = await api.restore!(id);
+				touch(t.windowId, t, made && made.tab ? made.tab.id : undefined);
+			} catch (e) {
+				log(e);
+				byAddress.push(t);
+			}
+		}
+		for (const t of byAddress.sort((a, b) => a.windowId - b.windowId || a.index - b.index)) {
+			const windowId = into(t.windowId);
+			if (windowId === undefined) {
+				// its window is gone (closed since by other means): a new one
+				await reopenWindow({ id: t.windowId, incognito: t.incognito }, [t]);
+				continue;
+			}
+			const made = await openTab(api.createTab, { ...data(t), windowId, index: t.index }, log);
+			if (lost(t, made)) result.failed++;
+			touch(windowId, t, made && made.made ? made.made.id : undefined);
+		}
+	}
+	for (const tabId of activate.values()) if (typeof tabId === "number") await api.activate(tabId).catch(log);
+	return result;
+}
