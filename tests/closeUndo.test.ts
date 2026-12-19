@@ -92,11 +92,11 @@ describe("closing (the worker)", () => {
 		api.tabIds = async (id : number) => id === 2 ? [20, 21, 99] : [];
 		await closeAndNote([20, 21], undefined, api, NOW, async () => {});
 		assert.deepEqual(calls, [["removeTab", 20], ["removeTab", 21]]);
-		// the close button means the whole window, new tab and all
+		// the close button too: the tab that came in is not in the Undo, so it stays
 		const button = closer();
 		button.api.tabIds = async () => [20, 21, 99];
 		await closeAndNote([], 2, button.api, NOW, async () => {});
-		assert.deepEqual(button.calls, [["removeWindow", 2]]);
+		assert.deepEqual(button.calls, [["removeTab", 20], ["removeTab", 21]]);
 	});
 
 	test("a window's close button: the window with all its tabs", async () => {
@@ -451,11 +451,29 @@ describe("the Undo", () => {
 	// R1, B2
 	test("a tab whose page said Stay (still open at Undo) is left alone and not counted; nothing at all: nothing to do", async () => {
 		const { api, calls } = fake({ open: [{ id: 1, activeTabId: 14, tabIds: [10, 11, 12, 14] }] });
-		assert.deepEqual(await undoClose(record(step([11, 13])), api, false), { total: 1, failed: 0 });
+		const r1 = await undoClose(record(step([11, 13])), api, false);
+		assert.deepEqual([r1.total, r1.failed], [1, 0]);
 		assert.deepEqual(calls.filter((c) => c[0] === "createTab").map(urlOf), ["https://d.test/"]);
 		const none = fake({ open: [{ id: 1, tabIds: [10, 11, 12, 13, 14] }, { id: 2, tabIds: [20, 21] }] });
-		assert.deepEqual(await undoClose(record(step([11, 13]), step([20, 21])), none.api, false), { total: 0, failed: 0 });
+		const r2 = await undoClose(record(step([11, 13]), step([20, 21])), none.api, false);
+		assert.deepEqual([r2.total, r2.failed, r2.stillOpen!.length], [0, 0, 4]);
 		assert.deepEqual(none.calls, []);
+	});
+
+	test("the tabs left alone because they are still open are named (their page may still ask Leave site?)", async () => {
+		const { api } = fake({ open: [{ id: 1, tabIds: [10, 11, 12, 14] }] });
+		const result = await undoClose(record(step([11, 13])), api, false);
+		assert.deepEqual(result.stillOpen!.map((t) => t.id), [11]);
+	});
+
+	test("a window an older close noted, opened again for a newer close: the older close's tabs go into it, one window", async () => {
+		const tab = (id : number, url : string, index : number) => ({ id, url: "https://" + url + ".test/", windowId: 9, index });
+		const older = closeStep([tab(1, "a", 0), tab(2, "b", 1)], [{ id: 9, tabs: [tab(1, "a", 0), tab(2, "b", 1)] }], NOW)!;
+		const newer = closeStep([tab(3, "c", 0)], [{ id: 9, tabs: [tab(3, "c", 0)] }], NOW + 1000)!;
+		const { api, calls } = fake({ open: [] });
+		await undoClose(record(older, newer), api, false);
+		assert.equal(calls.filter((c) => c[0] === "createWindow").length, 1);
+		assert.deepEqual(calls.filter((c) => c[0] === "createTab").map((c) => (c[1] as { windowId : number }).windowId), [50, 50]);
 	});
 
 	test("a tab closed twice (Stay the first time) comes back once", async () => {

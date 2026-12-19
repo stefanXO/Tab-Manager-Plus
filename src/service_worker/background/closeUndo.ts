@@ -10,7 +10,7 @@ import * as browser from 'webextension-polyfill';
 import {holdWindow, releaseWindow} from "@background/limitHold";
 import {setLocalStorage} from "@helpers/storage";
 import {CloseRecords, Queue, closeAndNote, closedText, startUndo, undoClose} from "@helpers/closeUndo";
-import type {CloseRecord, UndoBrowser, UndoResult, OpenData, Recent} from "@helpers/closeUndo";
+import type {ClosedTab, CloseRecord, UndoBrowser, UndoResult, OpenData, Recent} from "@helpers/closeUndo";
 
 const jobs = new Queue();
 const records = new CloseRecords({
@@ -22,8 +22,30 @@ const records = new CloseRecords({
 // newest one (its name apart from service_worker.ts's cleanup alarms).
 const PRUNE_ALARM = "close_undo_prune";
 // the alarm at the oldest record's ten minutes (none left: no alarm)
-function armPrune(when : number | undefined) : Promise<unknown> {
-	return (when === undefined ? browser.alarms.clear(PRUNE_ALARM) : browser.alarms.create(PRUNE_ALARM, { when: Math.max(when, Date.now()) + 1000 })).catch((e) => console.error(e));
+// (Chrome 104 to 110 answer alarms.create with nothing, not a promise)
+async function armPrune(when : number | undefined) : Promise<void> {
+	try {
+		if (when === undefined) await browser.alarms.clear(PRUNE_ALARM);
+		else await browser.alarms.create(PRUNE_ALARM, { when: Math.max(when, Date.now()) + 1000 });
+	} catch (e) {
+		console.error(e);
+	}
+}
+
+// Tabs whose remove has not settled (a page asking "Leave site?"), and those
+// of them an Undo found still open: if such a tab closes after all (Leave),
+// it gets a record of its own, which the next page offers.
+const removing = new Set<number>();
+const watched = new Map<number, ClosedTab>();
+function removeTab(id : number) : Promise<unknown> {
+	removing.add(id);
+	const done = browser.tabs.remove(id);
+	done.then(() => {
+		const t = watched.get(id);
+		watched.delete(id);
+		if (t) records.add({ at: Date.now(), tabs: [t], windows: [] }).then(() => records.next()).then(armPrune, (e) => console.error(e));
+	}, () => watched.delete(id)).finally(() => removing.delete(id));
+	return done;
 }
 // must stay synchronous (registered at worker start, as the other listeners)
 export function setupCloseUndoListeners() {
@@ -42,7 +64,7 @@ export function closeTabs(ids : number[] = [], windowId? : number, join? : numbe
 			windows: () => browser.windows.getAll({ populate: true }),
 			tabIds: async (id) => (await browser.tabs.query({ windowId: id })).map((t) => t.id!),
 			removeWindow: (id) => browser.windows.remove(id),
-			removeTab: (id) => browser.tabs.remove(id),
+			removeTab,
 		}, Date.now(), async (s) => {
 			// storage full or failing: the close goes on, without an Undo
 			record = await records.add(s, join).catch((e) => { console.error(e); return undefined; });
@@ -114,7 +136,9 @@ export function undoClosedTabs(id : number, byAddress = false) : Promise<UndoRes
 			api.restore = (sessionId) => sessions.restore(sessionId);
 		}
 		try {
-			return await undoClose(record, api, !byAddress);
+			const result = await undoClose(record, api, !byAddress);
+			for (const t of result.stillOpen || []) if (removing.has(t.id)) watched.set(t.id, t);
+			return { total: result.total, failed: result.failed };
 		} finally {
 			for (const id of held) releaseWindow(id);
 		}

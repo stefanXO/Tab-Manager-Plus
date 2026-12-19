@@ -167,12 +167,13 @@ export async function closeAndNote(ids : readonly number[], windowId : number | 
 	const step = closeStep(tabs, windows, at);
 	if (!step) return null;
 	await keep(step).catch(() => {});
-	// A selection that is a whole window closes as a window (one entry in
-	// the recently closed list), unless a tab came into it since: then the
-	// selected tabs one by one, and the new tab stays.
+	// A whole window closes as a window (one entry in the recently closed
+	// list), unless a tab came into it since it was noted (not in the Undo):
+	// then the noted tabs one by one, and the new tab stays. Also for a
+	// window's close button.
 	const whole = new Set<number>();
 	for (const w of step.windows) {
-		if (w.id !== windowId && (await api.tabIds(w.id).catch(() => [] as number[])).some((id) => !want.has(id))) continue;
+		if ((await api.tabIds(w.id).catch(() => [] as number[])).some((id) => !want.has(id))) continue;
 		whole.add(w.id);
 		await settle(api.removeWindow(w.id));
 	}
@@ -368,6 +369,9 @@ export interface UndoBrowser {
 export interface UndoResult {
 	total : number;
 	failed : number;
+	// the noted tabs still open (left alone): their page may still be asking
+	// "Leave site?" (the worker keeps an eye on those)
+	stillOpen? : ClosedTab[];
 }
 
 // Opens with `data`; then without the container (gone since); then without
@@ -408,6 +412,8 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 	}).reverse();
 	const record = { steps: steps.filter((s) => s.tabs.length > 0) };
 	const result : UndoResult = { total: record.steps.reduce((n, s) => n + s.tabs.length, 0), failed: 0 };
+	const stillOpen = all.steps.flatMap((s) => s.tabs).filter((t) => openTabs.has(t.id));
+	if (stillOpen.length) result.stillOpen = stillOpen;
 	const open = new Set(before.map((w) => w.id));
 	const remap = new Map<number, number>();
 	const into = (windowId : number) => remap.get(windowId) ?? (open.has(windowId) ? windowId : undefined);
@@ -457,7 +463,9 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 	};
 
 	for (const step of [...record.steps].reverse()) {
-		const closed = step.windows.filter((w) => !open.has(w.id));
+		// the windows it closed that are not open (nor opened again by this
+		// Undo for a newer close: their tabs go back into that one)
+		const closed = step.windows.filter((w) => into(w.id) === undefined);
 		for (const w of closed) {
 			const id = picks.get(w);
 			if (id) {
