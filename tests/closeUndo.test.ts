@@ -64,6 +64,7 @@ function closer(stay : number[] = []) {
 		calls,
 		api: {
 			windows: async () => ws,
+			tabIds: async (id : number) => (ws.find((w) => w.id === id)?.tabs || []).map((t) => t.id!),
 			removeWindow: async (id : number) => {
 				calls.push(["removeWindow", id]);
 				if ((ws.find((w) => w.id === id)?.tabs || []).some((t) => stay.includes(t.id!))) throw new Error("stayed");
@@ -86,6 +87,18 @@ describe("closing (the worker)", () => {
 		assert.equal(s!.tabs.length, 4);
 	});
 
+	test("a selection that is a whole window, but a tab came into it since: the selected tabs one by one, the new tab stays", async () => {
+		const { api, calls } = closer();
+		api.tabIds = async (id : number) => id === 2 ? [20, 21, 99] : [];
+		await closeAndNote([20, 21], undefined, api, NOW, async () => {});
+		assert.deepEqual(calls, [["removeTab", 20], ["removeTab", 21]]);
+		// the close button means the whole window, new tab and all
+		const button = closer();
+		button.api.tabIds = async () => [20, 21, 99];
+		await closeAndNote([], 2, button.api, NOW, async () => {});
+		assert.deepEqual(button.calls, [["removeWindow", 2]]);
+	});
+
 	test("a window's close button: the window with all its tabs", async () => {
 		const { api, calls } = closer();
 		const s = await closeAndNote([], 2, api, NOW, async () => {});
@@ -103,7 +116,7 @@ describe("closing (the worker)", () => {
 
 	// R2
 	test("a remove that never settles holds the close up only so long", async () => {
-		const api = { windows: async () => windows(), removeWindow: () => new Promise<never>(() => {}), removeTab: () => new Promise<never>(() => {}) };
+		const api = { windows: async () => windows(), tabIds: async () => [], removeWindow: () => new Promise<never>(() => {}), removeTab: () => new Promise<never>(() => {}) };
 		const t0 = Date.now();
 		assert.ok(await closeAndNote([11], undefined, api, NOW, async () => {}));
 		assert.ok(Date.now() - t0 < REMOVE_WAIT_MS + 1000);
@@ -152,12 +165,18 @@ describe("the records", () => {
 		assert.equal((await records.live())[0].shown, false);
 	});
 
-	test("the prune alarm: records older than ten minutes go without another change", async () => {
+	test("the prune alarm: a record goes ten minutes after its first close, also when a close joined it later", async () => {
 		const { records, later, value } = store();
-		await records.add(step([11]));
-		later(PRUNE_MS + 1);
-		await records.prune();
-		assert.deepEqual(value(), []);
+		const r = await records.add(step([11]));
+		assert.equal(await records.next(), NOW + PRUNE_MS);
+		later(9 * 60000);
+		await records.add({ ...step([13]), at: NOW + 9 * 60000 }, r.id);
+		const other = await records.add({ ...step([14]), at: NOW + 9 * 60000 });
+		// the alarm is for the oldest record
+		assert.equal(await records.next(), NOW + PRUNE_MS);
+		later(60000 + 1);
+		assert.equal(await records.prune(), other.steps[0].at + PRUNE_MS);
+		assert.deepEqual((value() as { id : number }[]).map((x) => x.id), [other.id]);
 	});
 
 	// B6

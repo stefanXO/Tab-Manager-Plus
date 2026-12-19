@@ -9,7 +9,7 @@ import * as S from "@strings";
 import * as browser from 'webextension-polyfill';
 import {holdWindow, releaseWindow} from "@background/limitHold";
 import {setLocalStorage} from "@helpers/storage";
-import {CloseRecords, PRUNE_MS, Queue, closeAndNote, closedText, startUndo, undoClose} from "@helpers/closeUndo";
+import {CloseRecords, Queue, closeAndNote, closedText, startUndo, undoClose} from "@helpers/closeUndo";
 import type {CloseRecord, UndoBrowser, UndoResult, OpenData, Recent} from "@helpers/closeUndo";
 
 const jobs = new Queue();
@@ -21,10 +21,14 @@ const records = new CloseRecords({
 // Records leave by age also when nothing else changes: an alarm after the
 // newest one (its name apart from service_worker.ts's cleanup alarms).
 const PRUNE_ALARM = "close_undo_prune";
+// the alarm at the oldest record's ten minutes (none left: no alarm)
+function armPrune(when : number | undefined) : Promise<unknown> {
+	return (when === undefined ? browser.alarms.clear(PRUNE_ALARM) : browser.alarms.create(PRUNE_ALARM, { when: Math.max(when, Date.now()) + 1000 })).catch((e) => console.error(e));
+}
 // must stay synchronous (registered at worker start, as the other listeners)
 export function setupCloseUndoListeners() {
 	browser.alarms.onAlarm.addListener((alarm) => {
-		if (alarm.name === PRUNE_ALARM) records.prune().catch((e) => console.error(e));
+		if (alarm.name === PRUNE_ALARM) records.prune().then(armPrune, (e) => console.error(e));
 	});
 }
 
@@ -36,13 +40,14 @@ export function closeTabs(ids : number[] = [], windowId? : number, join? : numbe
 		let record : CloseRecord | undefined;
 		await closeAndNote(ids, windowId, {
 			windows: () => browser.windows.getAll({ populate: true }),
+			tabIds: async (id) => (await browser.tabs.query({ windowId: id })).map((t) => t.id!),
 			removeWindow: (id) => browser.windows.remove(id),
 			removeTab: (id) => browser.tabs.remove(id),
 		}, Date.now(), async (s) => {
 			// storage full or failing: the close goes on, without an Undo
 			record = await records.add(s, join).catch((e) => { console.error(e); return undefined; });
 		});
-		if (record) await browser.alarms.create(PRUNE_ALARM, { when: Date.now() + PRUNE_MS + 1000 }).catch((e) => console.error(e));
+		if (record) await armPrune(await records.next());
 		return record && { id: record.id, text: closedText(record) };
 	});
 }

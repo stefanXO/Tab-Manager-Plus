@@ -147,6 +147,8 @@ export function notReopenedText(total : number, failed : number) : string {
 
 export interface CloseBrowser {
 	windows() : Promise<OpenWindow[]>;
+	// the ids of a window's tabs now
+	tabIds(windowId : number) : Promise<number[]>;
 	removeWindow(id : number) : Promise<unknown>;
 	removeTab(id : number) : Promise<unknown>;
 }
@@ -165,8 +167,16 @@ export async function closeAndNote(ids : readonly number[], windowId : number | 
 	const step = closeStep(tabs, windows, at);
 	if (!step) return null;
 	await keep(step).catch(() => {});
-	for (const w of step.windows) await settle(api.removeWindow(w.id));
-	for (const t of tabs) if (!step.windows.some((w) => w.id === t.windowId)) await settle(api.removeTab(t.id!));
+	// A selection that is a whole window closes as a window (one entry in
+	// the recently closed list), unless a tab came into it since: then the
+	// selected tabs one by one, and the new tab stays.
+	const whole = new Set<number>();
+	for (const w of step.windows) {
+		if (w.id !== windowId && (await api.tabIds(w.id).catch(() => [] as number[])).some((id) => !want.has(id))) continue;
+		whole.add(w.id);
+		await settle(api.removeWindow(w.id));
+	}
+	for (const t of tabs) if (!whole.has(t.windowId!)) await settle(api.removeTab(t.id!));
 	return step;
 }
 export const REMOVE_WAIT_MS = 2000;
@@ -223,9 +233,13 @@ export class CloseRecords {
 		});
 	}
 	// the records past PRUNE_MS go (the worker's alarm, so none stays longer
-	// when nothing else changes)
-	prune() : Promise<unknown> {
-		return this.change((list) => [list, undefined]);
+	// when nothing else changes); resolves with when the next one is due
+	prune() : Promise<number | undefined> {
+		return this.change((list) => [list, nextPrune(list)]);
+	}
+	// when the oldest record is due to go (for the alarm), or undefined
+	async next() : Promise<number | undefined> {
+		return nextPrune(validRecords(await this.storage.get()));
 	}
 	// a page shows record `id`'s note: no other page offers it
 	markShown(id : number) : Promise<unknown> {
@@ -242,7 +256,7 @@ export class CloseRecords {
 	}
 	private change<T>(edit : (list : CloseRecord[]) => [CloseRecord[], T]) : Promise<T> {
 		return this.queue.run(async () => {
-			const kept = validRecords(await this.storage.get()).filter((r) => r.until - KEEP_MS > this.now() - PRUNE_MS);
+			const kept = validRecords(await this.storage.get()).filter((r) => r.steps[0].at > this.now() - PRUNE_MS);
 			const [list, out] = edit(kept);
 			await this.storage.set(list.slice(-PRUNE_COUNT));
 			return out;
@@ -250,6 +264,10 @@ export class CloseRecords {
 	}
 }
 
+// a record goes PRUNE_MS after its first close
+function nextPrune(list : CloseRecord[]) : number | undefined {
+	return list.length ? Math.min(...list.map((r) => r.steps[0].at)) + PRUNE_MS : undefined;
+}
 function validRecords(value : unknown) : CloseRecord[] {
 	return (Array.isArray(value) ? value : []).filter((r) : r is CloseRecord =>
 		!!r && typeof r === "object" && typeof r.id === "number" && typeof r.until === "number" && Array.isArray(r.steps) && r.steps.length > 0);
