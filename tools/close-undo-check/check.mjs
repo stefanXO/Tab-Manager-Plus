@@ -255,10 +255,31 @@ async function runMode(mode) {
 			act: (p, c) => middle(p, c.a, 'A01'),
 			text: 'Closed 1 tab', closed: 'A02 A03* A04 A05 A06 | B01* B02 B03', undo: undoButton,
 		})
-		await check('two middle clicks one after the other share one notice', {
-			act: async (p, c) => { await middle(p, c.a, 'A02'); await sleep(500); await middle(p, c.a, 'A05') },
-			text: 'Closed 2 tabs', closed: 'A01 A03* A04 A06 | B01* B02 B03', undo: undoKey,
-		})
+		// Two closes one after the other: a notice each, Ctrl+Z takes back the
+		// last one only, a second Ctrl+Z the one before
+		{
+			const ctx = await fresh()
+			const before = shape(ctx.all)
+			const p = await openPopup()
+			try {
+				await middle(p, ctx.a, 'A02')
+				await sleep(500)
+				await middle(p, ctx.a, 'A05')
+				const said = await waitFor(async () => { const n = await notices(p); return n.length === 2 ? n : null }, 3000)
+				const gone = await waitFor(async () => shape(await state()) === 'A01 A03* A04 A06 | B01* B02 B03', 4000)
+				report(!!said && said.every((t) => t === 'Closed 1 tab') && !!gone, mode + ': two middle clicks one after the other: two Undo notices', 'notices ' + JSON.stringify(await notices(p)) + ', windows ' + shape(await state()))
+				await undoKey(p)
+				const last = await waitFor(async () => shape(await state()) === 'A01 A03* A04 A05 A06 | B01* B02 B03', 6000)
+				report(!!last && (await notices(p)).length === 1, mode + ': two closes: Ctrl+Z brings back the last one only', 'windows ' + shape(await state()) + ', notices ' + JSON.stringify(await notices(p)))
+				await undoKey(p)
+				const both = await waitFor(async () => shape(await state()) === before, 6000)
+				report(!!both && (await notices(p)).length === 0, mode + ': two closes: a second Ctrl+Z the one before', 'windows ' + shape(await state()) + ', wanted ' + before + '; worker errors ' + JSON.stringify(workerErrors.splice(0)))
+			} catch (e) {
+				report(false, mode + ': two closes one after the other', String(e && e.stack || e))
+			} finally {
+				await p.close().catch(() => {})
+			}
+		}
 		let place = null
 		await check("a window's close button, Undo button: the window is back where it was", {
 			act: async (p, c) => {

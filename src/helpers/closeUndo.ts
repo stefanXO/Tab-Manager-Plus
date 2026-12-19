@@ -57,7 +57,8 @@ export interface CloseStep {
 	tabs : ClosedTab[];
 	windows : ClosedWindow[];
 }
-// what one Undo takes back: one close, or several that joined (oldest first)
+// what one Undo takes back: one close (undoClose also takes several steps,
+// oldest first)
 export interface CloseRecord {
 	id : number;
 	steps : CloseStep[];
@@ -166,14 +167,20 @@ export async function closeAndNote(ids : readonly number[], windowId : number | 
 	const tabs = windows.flatMap((w) => w.tabs || []).filter((t) => want.has(t.id));
 	const step = closeStep(tabs, windows, at);
 	if (!step) return null;
-	await keep(step).catch(() => {});
 	// A whole window closes as a window (one entry in the recently closed
-	// list), unless a tab came into it since it was noted (not in the Undo):
+	// list), unless a tab came into it since it was read (not in the Undo):
 	// then the noted tabs one by one, and the new tab stays. Also for a
-	// window's close button.
+	// window's close button. Such a window is not noted as closed (the note
+	// says tabs); one whose new tab comes while the note is kept still closes
+	// tab by tab.
+	const gained = async (id : number) => (await api.tabIds(id).catch(() => [] as number[])).some((t) => !want.has(t));
+	const stays = new Set<number>();
+	for (const w of step.windows) if (await gained(w.id)) stays.add(w.id);
+	if (stays.size) step.windows = step.windows.filter((w) => !stays.has(w.id));
+	await keep(step).catch(() => {});
 	const whole = new Set<number>();
 	for (const w of step.windows) {
-		if ((await api.tabIds(w.id).catch(() => [] as number[])).some((id) => !want.has(id))) continue;
+		if (await gained(w.id)) continue;
 		whole.add(w.id);
 		await settle(api.removeWindow(w.id));
 	}
@@ -197,21 +204,25 @@ export class Queue {
 	}
 }
 
-// The records, kept in storage.session, changed one after the other.
+// The records, kept in storage.session, changed one after the other. Next
+// to them, for each record an Undo took, its id and when (no addresses), so
+// a second Undo of it is told apart also after the worker restarted.
 export interface RecordStorage {
 	get() : Promise<unknown>;
-	set(records : CloseRecord[]) : Promise<unknown>;
+	set(records : (CloseRecord | TakenRecord)[]) : Promise<unknown>;
 }
-// Records leave by Undo, or by age: older than PRUNE_MS, or more than
-// PRUNE_COUNT of them (the oldest go).
+export interface TakenRecord {
+	id : number;
+	taken : number;
+}
+// Records leave by Undo, or by age: PRUNE_MS after their last close, or more
+// than PRUNE_COUNT of them (the oldest go).
 export const PRUNE_MS = 10 * 60000;
 const PRUNE_COUNT = 10;
 export class CloseRecords {
 	private readonly queue = new Queue();
 	private readonly storage : RecordStorage;
 	private readonly now : () => number;
-	// the ids taken for Undo since the worker started (a second Undo of one)
-	private readonly taken = new Set<number>();
 	// the last id given: ids never repeat
 	private last = 0;
 	constructor(storage : RecordStorage, now : () => number) {
@@ -222,15 +233,12 @@ export class CloseRecords {
 	async live() : Promise<CloseRecord[]> {
 		return liveRecords(await this.storage.get(), this.now());
 	}
-	// `step` as a new record, or joined to record `join`
-	add(step : CloseStep, join? : number) : Promise<CloseRecord> {
-		return this.change((list) => {
-			const old = list.find((r) => r.id === join);
-			const until = this.now() + KEEP_MS;
-			if (!old) this.last = Math.max(this.now(), this.last + 1, ...list.map((r) => r.id + 1));
-			// joined: a new note, which the page that shows it marks again
-			const record : CloseRecord = old ? { ...old, steps: [...old.steps, step], until, shown: false } : { id: this.last, steps: [step], until };
-			return [[...list.filter((r) => r !== old), record], record];
+	// `step` as a new record: each close has its own, and its own Undo
+	add(step : CloseStep) : Promise<CloseRecord> {
+		return this.change((list, taken) => {
+			this.last = Math.max(this.now(), this.last + 1, ...list.map((r) => r.id + 1), ...taken.map((r) => r.id + 1));
+			const record : CloseRecord = { id: this.last, steps: [step], until: this.now() + KEEP_MS };
+			return [[...list, record], record];
 		});
 	}
 	// the records past PRUNE_MS go (the worker's alarm, so none stays longer
@@ -249,25 +257,36 @@ export class CloseRecords {
 	// Record `id` for Undo, whatever its age (a note held past the 30
 	// seconds); "taken" when an Undo had it already, undefined when it is gone.
 	take(id : number) : Promise<CloseRecord | "taken" | undefined> {
-		return this.change((list) => {
+		return this.change((list, taken) => {
 			const record = list.find((r) => r.id === id);
-			if (record) this.taken.add(id);
-			return [list.filter((r) => r !== record), record || (this.taken.has(id) ? "taken" : undefined)];
+			if (record) taken.push({ id, taken: this.now() });
+			return [list.filter((r) => r !== record), record || (taken.some((r) => r.id === id) ? "taken" : undefined)];
 		});
 	}
-	private change<T>(edit : (list : CloseRecord[]) => [CloseRecord[], T]) : Promise<T> {
+	private change<T>(edit : (list : CloseRecord[], taken : TakenRecord[]) => [CloseRecord[], T]) : Promise<T> {
 		return this.queue.run(async () => {
-			const kept = validRecords(await this.storage.get()).filter((r) => r.steps[0].at > this.now() - PRUNE_MS);
-			const [list, out] = edit(kept);
-			await this.storage.set(list.slice(-PRUNE_COUNT));
+			const value = await this.storage.get();
+			const since = this.now() - PRUNE_MS;
+			const kept = validRecords(value).filter((r) => lastClose(r) > since);
+			const taken = takenRecords(value).filter((r) => r.taken > since);
+			const [list, out] = edit(kept, taken);
+			await this.storage.set([...taken.slice(-PRUNE_COUNT), ...list.slice(-PRUNE_COUNT)]);
 			return out;
 		});
 	}
 }
 
-// a record goes PRUNE_MS after its first close
+// when the record's last close was
+function lastClose(r : CloseRecord) : number {
+	return r.steps[r.steps.length - 1].at;
+}
+// a record goes PRUNE_MS after its last close
 function nextPrune(list : CloseRecord[]) : number | undefined {
-	return list.length ? Math.min(...list.map((r) => r.steps[0].at)) + PRUNE_MS : undefined;
+	return list.length ? Math.min(...list.map(lastClose)) + PRUNE_MS : undefined;
+}
+function takenRecords(value : unknown) : TakenRecord[] {
+	return (Array.isArray(value) ? value : []).filter((r) : r is TakenRecord =>
+		!!r && typeof r === "object" && typeof r.id === "number" && typeof r.taken === "number" && !("steps" in r));
 }
 function validRecords(value : unknown) : CloseRecord[] {
 	return (Array.isArray(value) ? value : []).filter((r) : r is CloseRecord =>
@@ -291,6 +310,9 @@ export async function startUndo(records : CloseRecords, id : number, byAddress :
 export interface RecentTab {
 	sessionId? : string;
 	url? : string;
+	// its place when it closed; its window (Chrome says 0)
+	index? : number;
+	windowId? : number;
 }
 export interface Recent {
 	// seconds in Chrome, ms in Firefox
@@ -302,10 +324,13 @@ export interface Recent {
 // Which entry of `recent` (newest first) stands for which closed window or
 // tab: the first unused one with the same address (a window: the same
 // addresses in order; a window of one tab may be listed as that tab), not
-// older than its close. The tabs closed last are matched first (the list is
-// newest first, the worker closes tabs in their order), so tabs with the same
-// address each get their own; loose tabs before windows (closed first), so a
-// one-tab window cannot take a loose tab's entry. Private ones are not listed.
+// older than its close. Among a tab's entries, one at the place the tab had
+// when it closed and in its window (where the browser says) comes first, so
+// a tab with the same address closed by other means since is not taken for
+// it. The tabs closed last are matched first (the list is newest first, the
+// worker closes tabs in their order), so tabs with the same address each get
+// their own; loose tabs before windows (closed first), so a one-tab window
+// cannot take a loose tab's entry. Private ones are not listed.
 export function matchRecent(record : { steps : CloseStep[] }, recent : readonly Recent[]) : Map<ClosedTab | ClosedWindow, string> {
 	const out = new Map<ClosedTab | ClosedWindow, string>();
 	const used = new Set<number>();
@@ -322,9 +347,21 @@ export function matchRecent(record : { steps : CloseStep[] }, recent : readonly 
 			const m = typeof e.lastModified === "number" && e.lastModified > 0 ? (e.lastModified < 1e11 ? e.lastModified * 1000 : e.lastModified) : undefined;
 			return m === undefined || m >= step.at - CLOSED_SLACK_MS;
 		};
+		// a tab's place when it closed: the tabs of its window closed before
+		// it (to its left, closed left to right) moved it along
+		const placeAtClose = (t : ClosedTab) => t.index - step.tabs.filter((o) => o.windowId === t.windowId && o.index < t.index).length;
+		const score = (e : RecentTab, t : ClosedTab) =>
+			(typeof e.index === "number" ? (e.index === placeAtClose(t) ? 1 : -1) : 0) +
+			(typeof e.windowId === "number" && e.windowId > 0 ? (e.windowId === t.windowId ? 2 : -2) : 0);
 		for (const t of [...step.tabs].reverse()) {
 			if (t.incognito || step.windows.some((w) => w.id === t.windowId)) continue;
-			take(recent.findIndex((e, i) => fits(e, i) && !e.window && !!e.tab && e.tab.url === t.url), t);
+			let best = -1, bestScore = -Infinity;
+			recent.forEach((e, i) => {
+				if (!fits(e, i) || e.window || !e.tab || e.tab.url !== t.url) return;
+				const s = score(e.tab, t);
+				if (s > bestScore) [best, bestScore] = [i, s];
+			});
+			take(best, t);
 		}
 		// windows close in their order too: the last first
 		for (const w of [...step.windows].reverse()) {

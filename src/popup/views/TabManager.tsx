@@ -143,8 +143,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		onChange: () => { if (!this.unmounted) this.forceUpdate(); }
 	});
 	// open tabs and windows closed from here, offered to be brought back for
-	// a while (an Undo notice each; closes that follow each other share one;
-	// @helpers/closeUndo.ts). The close itself is not held back.
+	// a while (an Undo notice each, also for closes that follow each other:
+	// Ctrl+Z takes back the last one; @helpers/closeUndo.ts). The close
+	// itself is not held back.
 	private readonly closeOffers = new UndoOffers<{ id : number, text : string }>({
 		delay: UNDO_MS,
 		onChange: () => { if (!this.unmounted) this.forceUpdate(); },
@@ -2262,10 +2263,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		await this.sendClose([], windowId);
 	}
 	// Every close goes through the worker (background/closeUndo.ts): it notes
-	// what really closed and answers with the record for the Undo notice. A
-	// close right after another joins its notice: one Undo for both.
-	// One close after the other from here: a close sent while the one before
-	// is still under way waits for its answer, so it joins that note.
+	// what really closed and answers with the record for the Undo notice,
+	// one notice per close. One close after the other from here: a close sent
+	// while the one before is still under way waits for its answer, so the
+	// notices come up in the order of the closes.
 	private closing : Promise<unknown> = Promise.resolve();
 	private sendClose(ids : number[], windowId? : number) : Promise<void> {
 		const run = this.closing.then(() => this.sendClose_(ids, windowId));
@@ -2273,17 +2274,15 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		return run;
 	}
 	private async sendClose_(ids : number[], windowId? : number) {
-		const newest = this.undoNotices().pop();
-		const joined = newest && newest.source === "close" ? this.closeOffers.items.find((o) => o.key === newest.key) : undefined;
 		try {
 			const [answer] = await Promise.all([
-				browser.runtime.sendMessage<ICommand>({command: S.close_tabs, tab_ids: ids, window_id: windowId, join: joined?.value.id}),
+				browser.runtime.sendMessage<ICommand>({command: S.close_tabs, tab_ids: ids, window_id: windowId}),
 				this.readSessionsPermission(),
 			]);
 			const made = answer as { id : number, text : string } | undefined;
 			if (!made || this.unmounted) return;
-			// a note for this record already (joined, or a close answered
-			// before this one): this one takes its place
+			// a note for this record already (the page opened while the close
+			// was under way and showed it as kept): this one takes its place
 			const shown = this.closeOffers.items.find((o) => o.value.id === made.id);
 			if (shown) this.closeOffers.take(shown.key);
 			this.offerClose(made.id, made.text);

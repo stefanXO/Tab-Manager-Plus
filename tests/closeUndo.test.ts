@@ -87,16 +87,24 @@ describe("closing (the worker)", () => {
 		assert.equal(s!.tabs.length, 4);
 	});
 
-	test("a selection that is a whole window, but a tab came into it since: the selected tabs one by one, the new tab stays", async () => {
+	test("a selection that is a whole window, but a tab came into it since: the selected tabs one by one, the new tab stays, the note says tabs", async () => {
 		const { api, calls } = closer();
 		api.tabIds = async (id : number) => id === 2 ? [20, 21, 99] : [];
-		await closeAndNote([20, 21], undefined, api, NOW, async () => {});
+		let kept : CloseStep | undefined;
+		await closeAndNote([20, 21], undefined, api, NOW, async (s) => { kept = s; });
 		assert.deepEqual(calls, [["removeTab", 20], ["removeTab", 21]]);
+		assert.equal(closedText({ steps: [kept!] }), "Closed 2 tabs");
 		// the close button too: the tab that came in is not in the Undo, so it stays
 		const button = closer();
 		button.api.tabIds = async () => [20, 21, 99];
 		await closeAndNote([], 2, button.api, NOW, async () => {});
 		assert.deepEqual(button.calls, [["removeTab", 20], ["removeTab", 21]]);
+		// a tab that comes while the note is kept: still tab by tab
+		const late = closer();
+		let kept2 = false;
+		late.api.tabIds = async () => kept2 ? [20, 21, 99] : [20, 21];
+		await closeAndNote([], 2, late.api, NOW, async () => { kept2 = true; });
+		assert.deepEqual(late.calls, [["removeTab", 20], ["removeTab", 21]]);
 	});
 
 	test("a window's close button: the window with all its tabs", async () => {
@@ -144,39 +152,54 @@ describe("the records", () => {
 		return { records, later: (ms : number) => { now += ms; }, value: () => value };
 	};
 
-	test("a close is a record; one that joins it adds a step; taken once, it is gone", async () => {
+	test("each close is a record of its own (two closes one after the other: two Undos, the last one first); taken once, it is gone", async () => {
 		const { records } = store();
 		const r = await records.add(step([11]));
-		const joined = await records.add(step([13]), r.id);
-		assert.equal(joined.id, r.id);
-		assert.equal(joined.steps.length, 2);
-		assert.equal((await records.take(r.id))!.steps.length, 2);
+		const next = await records.add(step([13]));
+		assert.notEqual(next.id, r.id);
+		assert.deepEqual((await records.take(next.id) as { steps : CloseStep[] }).steps[0].tabs.map((t) => t.id), [13]);
+		assert.deepEqual((await records.live()).map((x) => x.id), [r.id]);
 		// B5: offered again by no page; a second Undo of it is told apart
-		assert.equal(await records.take(r.id), "taken");
-		assert.deepEqual(await records.live(), []);
+		assert.equal(await records.take(next.id), "taken");
 	});
 
-	test("a record whose note a page showed is marked so; a close that joins it makes a new note, not shown yet", async () => {
+	test("a second Undo of a record is told apart also after the worker started again; what is kept of it has no address", async () => {
+		let value : unknown;
+		const storage = { get: async () => value, set: async (v : unknown) => { value = v; } };
+		const r = await new CloseRecords(storage, () => NOW).add(step([11]));
+		await new CloseRecords(storage, () => NOW).take(r.id);
+		assert.equal(await new CloseRecords(storage, () => NOW + 1000).take(r.id), "taken");
+		assert.equal(JSON.stringify(value).includes("test/"), false);
+		// a new worker's ids do not repeat a taken one
+		assert.ok((await new CloseRecords(storage, () => NOW - 5000).add(step([12]))).id > r.id);
+		// the taken mark goes after ten minutes too
+		assert.equal(await new CloseRecords(storage, () => NOW + PRUNE_MS + 1).take(r.id), undefined);
+	});
+
+	test("a record whose note a page showed is marked so", async () => {
 		const { records } = store();
 		const r = await records.add(step([11]));
 		await records.markShown(r.id);
 		assert.equal((await records.live())[0].shown, true);
-		await records.add(step([20, 21]), r.id);
-		assert.equal((await records.live())[0].shown, false);
 	});
 
-	test("the prune alarm: a record goes ten minutes after its first close, also when a close joined it later", async () => {
+	test("the prune alarm: a record goes ten minutes after its close; the alarm is for the oldest", async () => {
 		const { records, later, value } = store();
-		const r = await records.add(step([11]));
+		await records.add(step([11]));
 		assert.equal(await records.next(), NOW + PRUNE_MS);
 		later(9 * 60000);
-		await records.add({ ...step([13]), at: NOW + 9 * 60000 }, r.id);
 		const other = await records.add({ ...step([14]), at: NOW + 9 * 60000 });
-		// the alarm is for the oldest record
 		assert.equal(await records.next(), NOW + PRUNE_MS);
 		later(60000 + 1);
 		assert.equal(await records.prune(), other.steps[0].at + PRUNE_MS);
 		assert.deepEqual((value() as { id : number }[]).map((x) => x.id), [other.id]);
+	});
+
+	test("a record of several steps goes ten minutes after its last one, not its first", async () => {
+		let value : unknown = [{ id: 1, until: NOW + KEEP_MS, steps: [step([11], NOW - 9 * 60000), step([13], NOW)] }];
+		const records = new CloseRecords({ get: async () => value, set: async (v) => { value = v; } }, () => NOW + 2 * 60000);
+		assert.equal(await records.prune(), NOW + PRUNE_MS);
+		assert.equal(((await records.take(1)) as { id : number }).id, 1);
 	});
 
 	// B6
@@ -280,6 +303,26 @@ describe("the browser's recently closed list", () => {
 			{ tab: { sessionId: "p", url: "https://p.test/" } },
 		]);
 		assert.deepEqual([...m.values()], ["w"]);
+	});
+
+	test("a tab with the same address closed by other means since (newer in the list): the entry at the tab's place is taken", () => {
+		// b (index 1) and d (index 3) of window 1 closed left to right: d was at 2 when it closed
+		const s = step([11, 13]);
+		const m = matchRecent({ steps: [s] }, [
+			{ tab: { sessionId: "other-d", url: "https://d.test/", index: 0, windowId: 0 } },
+			{ tab: { sessionId: "other-b", url: "https://b.test/", index: 5, windowId: 0 } },
+			{ tab: { sessionId: "d", url: "https://d.test/", index: 2, windowId: 0 } },
+			{ tab: { sessionId: "b", url: "https://b.test/", index: 1, windowId: 0 } },
+		]);
+		assert.deepEqual(s.tabs.map((t) => m.get(t)), ["b", "d"]);
+		// where the browser names the window: an entry of another window is not taken first
+		const w = matchRecent({ steps: [step([11])] }, [
+			{ tab: { sessionId: "w9", url: "https://b.test/", index: 1, windowId: 9 } },
+			{ tab: { sessionId: "w1", url: "https://b.test/", index: 4, windowId: 1 } },
+		]);
+		assert.deepEqual([...w.values()], ["w1"]);
+		// only an entry elsewhere: still taken
+		assert.deepEqual([...matchRecent({ steps: [step([11])] }, [{ tab: { sessionId: "x", url: "https://b.test/", index: 7 } }]).values()], ["x"]);
 	});
 
 	// B3
@@ -428,7 +471,7 @@ describe("the Undo", () => {
 	});
 
 	// B7
-	test("closes that joined come back at their places, the newest first", async () => {
+	test("a record of several closes: they come back at their places, the newest first", async () => {
 		// a b c d e: b closed, then d (at 2 by then)
 		const r = record(step([11]), step([13], NOW + 1000, without(11)));
 		const { api, calls } = fake();

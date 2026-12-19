@@ -18,11 +18,11 @@ const records = new CloseRecords({
 	set: (list) => browser.storage.session.set({ [S.closeUndoRecords]: list }),
 }, () => Date.now());
 
-// Records leave by age also when nothing else changes: an alarm after the
-// newest one (its name apart from service_worker.ts's cleanup alarms).
+// Records leave by age also when nothing else changes: an alarm at the
+// oldest record's ten minutes, none when none is left (its name apart from
+// service_worker.ts's cleanup alarms). Chrome 104 to 110 answer
+// alarms.create with nothing, not a promise.
 const PRUNE_ALARM = "close_undo_prune";
-// the alarm at the oldest record's ten minutes (none left: no alarm)
-// (Chrome 104 to 110 answer alarms.create with nothing, not a promise)
 async function armPrune(when : number | undefined) : Promise<void> {
 	try {
 		if (when === undefined) await browser.alarms.clear(PRUNE_ALARM);
@@ -54,10 +54,10 @@ export function setupCloseUndoListeners() {
 	});
 }
 
-// Closes the tabs `ids` (or the window `windowId`); `join`: the record of the
-// close notice showing now, which this close joins. Answers the record's id
-// and its notice's text, or nothing when nothing closed.
-export function closeTabs(ids : number[] = [], windowId? : number, join? : number) : Promise<{ id : number, text : string } | undefined> {
+// Closes the tabs `ids` (or the window `windowId`). Answers the record's id
+// and its notice's text, or nothing when nothing closed. Each close is a
+// record of its own, with its own Undo.
+export function closeTabs(ids : number[] = [], windowId? : number) : Promise<{ id : number, text : string } | undefined> {
 	return jobs.run(async () => {
 		let record : CloseRecord | undefined;
 		await closeAndNote(ids, windowId, {
@@ -67,7 +67,7 @@ export function closeTabs(ids : number[] = [], windowId? : number, join? : numbe
 			removeTab,
 		}, Date.now(), async (s) => {
 			// storage full or failing: the close goes on, without an Undo
-			record = await records.add(s, join).catch((e) => { console.error(e); return undefined; });
+			record = await records.add(s).catch((e) => { console.error(e); return undefined; });
 		});
 		if (record) await armPrune(await records.next());
 		return record && { id: record.id, text: closedText(record) };
