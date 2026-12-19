@@ -2264,7 +2264,15 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// Every close goes through the worker (background/closeUndo.ts): it notes
 	// what really closed and answers with the record for the Undo notice. A
 	// close right after another joins its notice: one Undo for both.
-	private async sendClose(ids : number[], windowId? : number) {
+	// One close after the other from here: a close sent while the one before
+	// is still under way waits for its answer, so it joins that note.
+	private closing : Promise<unknown> = Promise.resolve();
+	private sendClose(ids : number[], windowId? : number) : Promise<void> {
+		const run = this.closing.then(() => this.sendClose_(ids, windowId));
+		this.closing = run.catch(() => {});
+		return run;
+	}
+	private async sendClose_(ids : number[], windowId? : number) {
 		const newest = this.undoNotices().pop();
 		const joined = newest && newest.source === "close" ? this.closeOffers.items.find((o) => o.key === newest.key) : undefined;
 		try {
