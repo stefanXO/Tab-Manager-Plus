@@ -130,6 +130,17 @@ describe("the Firefox manifest", () => {
 		assert.equal(realBase.permissions.includes("sessions"), false);
 	});
 
+	// Firefox opens a tab or window in a container (cookieStoreId: Undo of a
+	// close brings a tab back into its container) only with "cookies":
+	// without it tabs.create and windows.create throw "No permission for
+	// cookieStoreId" (Firefox 162, 2026-12-20). Firefox has no permission
+	// message for it (ExtensionData.formatPermissionStrings, as for alarms),
+	// so no question at install or update. Chrome has no containers.
+	test("has cookies in Firefox only, for containers", () => {
+		assert.ok(firefox.permissions.includes("cookies"));
+		assert.equal(realBase.permissions.includes("cookies"), false);
+	});
+
 	test("has no system.display: Firefox has no such API", () => {
 		assert.equal(firefox.permissions.includes("system.display"), false);
 	});

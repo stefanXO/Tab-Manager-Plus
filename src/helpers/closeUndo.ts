@@ -36,7 +36,7 @@ export interface ClosedTab {
 	pinned : boolean;
 	active : boolean;
 	incognito : boolean;
-	// Firefox container; Chrome tab group
+	// Firefox container; tab group
 	cookieStoreId? : string;
 	groupId? : number;
 }
@@ -212,19 +212,45 @@ export class Queue {
 
 // The records, kept in storage.session, changed one after the other. Next
 // to them, for each record an Undo took, its id and when (no addresses), so
-// a second Undo of it is told apart also after the worker restarted.
+// a second Undo of it is told apart also after the worker restarted; and
+// the tabs an Undo found still open (WatchedTab).
 export interface RecordStorage {
 	get() : Promise<unknown>;
-	set(records : (CloseRecord | TakenRecord)[]) : Promise<unknown>;
+	set(records : (CloseRecord | TakenRecord | WatchedTab)[]) : Promise<unknown>;
 }
 export interface TakenRecord {
 	id : number;
 	taken : number;
 }
+// A noted tab an Undo found still open: its page may be asking "Leave
+// site?" (Chrome keeps tabs.remove pending until the answer, and resolves
+// windows.remove at once while the whole window waits for it). If it closes
+// after all (Leave) within its close's PRUNE_MS, it gets a record of its own,
+// which the next page offers; the tabs of a window the close noted, closing
+// with that window, get one record with it. In storage, so a worker that
+// stopped meanwhile still knows them.
+export interface WatchedTab {
+	watch : ClosedTab;
+	// when its close was
+	at : number;
+	// the window its close noted as closed, and that close's tab orders
+	window? : ClosedWindow;
+	orders? : number[][];
+	// the window it is closing with (tabs.onRemoved said so)
+	closingIn? : number;
+}
+interface RecordState {
+	list : CloseRecord[];
+	taken : TakenRecord[];
+	watched : WatchedTab[];
+	// nothing to write
+	unchanged? : boolean;
+}
 // Records leave by Undo, or by age: PRUNE_MS after their last close, or more
 // than PRUNE_COUNT of them (the oldest go).
 export const PRUNE_MS = 10 * 60000;
 const PRUNE_COUNT = 10;
+const WATCH_COUNT = 100;
 export class CloseRecords {
 	private readonly queue = new Queue();
 	private readonly storage : RecordStorage;
@@ -241,42 +267,102 @@ export class CloseRecords {
 	}
 	// `step` as a new record: each close has its own, and its own Undo
 	add(step : CloseStep) : Promise<CloseRecord> {
-		return this.change((list, taken) => {
-			this.last = Math.max(this.now(), this.last + 1, ...list.map((r) => r.id + 1), ...taken.map((r) => r.id + 1));
-			const record : CloseRecord = { id: this.last, steps: [step], until: this.now() + KEEP_MS };
-			return [[...list, record], record];
+		return this.change((s) => {
+			// closed again from here: this close's record stands for them
+			s.watched = s.watched.filter((w) => !step.tabs.some((t) => t.id === w.watch.id));
+			return this.newRecord(s, step);
 		});
+	}
+	private newRecord(s : RecordState, step : CloseStep) : CloseRecord {
+		this.last = Math.max(this.now(), this.last + 1, ...s.list.map((r) => r.id + 1), ...s.taken.map((r) => r.id + 1));
+		const record : CloseRecord = { id: this.last, steps: [step], until: this.now() + KEEP_MS };
+		s.list.push(record);
+		return record;
 	}
 	// the records past PRUNE_MS go (the worker's alarm, so none stays longer
 	// when nothing else changes); resolves with when the next one is due
 	prune() : Promise<number | undefined> {
-		return this.change((list) => [list, nextPrune(list)]);
+		return this.change((s) => nextPrune(s));
 	}
-	// when the oldest record is due to go (for the alarm), or undefined
+	// when the oldest record or watched tab is due to go (for the alarm), or
+	// undefined
 	async next() : Promise<number | undefined> {
-		return nextPrune(validRecords(await this.storage.get()));
+		const value = await this.storage.get();
+		return nextPrune({ list: validRecords(value), taken: [], watched: watchedTabs(value) });
 	}
 	// a page shows record `id`'s note: no other page offers it
 	markShown(id : number) : Promise<unknown> {
-		return this.change((list) => [list.map((r) => r.id === id ? { ...r, shown: true } : r), undefined]);
+		return this.change((s) => {
+			s.list = s.list.map((r) => r.id === id ? { ...r, shown: true } : r);
+		});
 	}
 	// Record `id` for Undo, whatever its age (a note held past the 30
 	// seconds); "taken" when an Undo had it already, undefined when it is gone.
 	take(id : number) : Promise<CloseRecord | "taken" | undefined> {
-		return this.change((list, taken) => {
-			const record = list.find((r) => r.id === id);
-			if (record) taken.push({ id, taken: this.now() });
-			return [list.filter((r) => r !== record), record || (taken.some((r) => r.id === id) ? "taken" : undefined)];
+		return this.change((s) => {
+			const record = s.list.find((r) => r.id === id);
+			if (record) s.taken.push({ id, taken: this.now() });
+			s.list = s.list.filter((r) => r !== record);
+			return record || (s.taken.some((r) => r.id === id) ? "taken" : undefined);
 		});
 	}
-	private change<T>(edit : (list : CloseRecord[], taken : TakenRecord[]) => [CloseRecord[], T]) : Promise<T> {
+	// the tabs of `record` an Undo found still open (UndoResult.stillOpen)
+	watch(record : { steps : CloseStep[] }, stillOpen : readonly ClosedTab[]) : Promise<unknown> {
+		return this.change((s) => {
+			for (const t of stillOpen) {
+				const step = record.steps.find((x) => x.tabs.some((o) => o.id === t.id));
+				if (!step) continue;
+				const window = step.windows.find((w) => w.id === t.windowId);
+				s.watched = s.watched.filter((w) => w.watch.id !== t.id);
+				s.watched.push({ watch: t, at: step.at, ...(window ? { window } : {}), ...(step.orders ? { orders: step.orders } : {}) });
+			}
+		});
+	}
+	// tabs.onRemoved: a watched tab that closed on its own gets a record; one
+	// closing with its window waits for windowClosed
+	tabClosed(tabId : number, windowId : number, windowClosing : boolean) : Promise<CloseRecord | undefined> {
+		return this.change((s) => {
+			const w = s.watched.find((x) => x.watch.id === tabId);
+			if (!w) {
+				s.unchanged = true;
+				return undefined;
+			}
+			if (windowClosing) {
+				w.closingIn = windowId;
+				return undefined;
+			}
+			s.watched = s.watched.filter((x) => x !== w);
+			return this.newRecord(s, { at: this.now(), tabs: [w.watch], windows: [], ...(w.orders ? { orders: w.orders } : {}) });
+		});
+	}
+	// windows.onRemoved: the watched tabs that closed with window `windowId`
+	// get one record, with the window when their close noted it
+	windowClosed(windowId : number) : Promise<CloseRecord | undefined> {
+		return this.change((s) => {
+			const gone = s.watched.filter((w) => w.closingIn === windowId || (w.closingIn === undefined && w.watch.windowId === windowId));
+			if (gone.length === 0) {
+				s.unchanged = true;
+				return undefined;
+			}
+			s.watched = s.watched.filter((w) => !gone.includes(w));
+			const tabs = gone.map((w) => w.watch).sort((a, b) => a.index - b.index);
+			const window = gone.find((w) => w.window)?.window;
+			const windows = window && tabs.every((t) => t.windowId === window.id) ? [window] : [];
+			const orders = [...new Map(gone.flatMap((w) => w.orders || []).map((o) => [o.join(), o])).values()];
+			return this.newRecord(s, { at: this.now(), tabs, windows, ...(orders.length ? { orders } : {}) });
+		});
+	}
+	private change<T>(edit : (s : RecordState) => T) : Promise<T> {
 		return this.queue.run(async () => {
 			const value = await this.storage.get();
 			const since = this.now() - PRUNE_MS;
-			const kept = validRecords(value).filter((r) => lastClose(r) > since);
-			const taken = takenRecords(value).filter((r) => r.taken > since);
-			const [list, out] = edit(kept, taken);
-			await this.storage.set([...taken.slice(-PRUNE_COUNT), ...list.slice(-PRUNE_COUNT)]);
+			const s : RecordState = {
+				list: validRecords(value).filter((r) => lastClose(r) > since),
+				taken: takenRecords(value).filter((r) => r.taken > since),
+				watched: watchedTabs(value).filter((w) => w.at > since),
+			};
+			const out = edit(s);
+			if (!s.unchanged) await this.storage.set([...s.taken.slice(-PRUNE_COUNT), ...s.watched.slice(-WATCH_COUNT), ...s.list.slice(-PRUNE_COUNT)]);
 			return out;
 		});
 	}
@@ -286,13 +372,18 @@ export class CloseRecords {
 function lastClose(r : CloseRecord) : number {
 	return r.steps[r.steps.length - 1].at;
 }
-// a record goes PRUNE_MS after its last close
-function nextPrune(list : CloseRecord[]) : number | undefined {
-	return list.length ? Math.min(...list.map(lastClose)) + PRUNE_MS : undefined;
+// a record (a watched tab) goes PRUNE_MS after its (last) close
+function nextPrune(s : RecordState) : number | undefined {
+	const all = [...s.list.map(lastClose), ...s.watched.map((w) => w.at)];
+	return all.length ? Math.min(...all) + PRUNE_MS : undefined;
 }
 function takenRecords(value : unknown) : TakenRecord[] {
 	return (Array.isArray(value) ? value : []).filter((r) : r is TakenRecord =>
 		!!r && typeof r === "object" && typeof r.id === "number" && typeof r.taken === "number" && !("steps" in r));
+}
+function watchedTabs(value : unknown) : WatchedTab[] {
+	return (Array.isArray(value) ? value : []).filter((r) : r is WatchedTab =>
+		!!r && typeof r === "object" && typeof r.at === "number" && !!r.watch && typeof r.watch === "object" && typeof r.watch.id === "number");
 }
 function validRecords(value : unknown) : CloseRecord[] {
 	return (Array.isArray(value) ? value : []).filter((r) : r is CloseRecord =>
@@ -455,7 +546,7 @@ export interface UndoResult {
 	total : number;
 	failed : number;
 	// the noted tabs still open (left alone): their page may still be asking
-	// "Leave site?" (the worker keeps an eye on those)
+	// "Leave site?" (the worker watches them, CloseRecords.watch)
 	stillOpen? : ClosedTab[];
 }
 

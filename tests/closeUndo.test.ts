@@ -257,6 +257,74 @@ describe("the records", () => {
 		assert.equal((await records.live()).length, 2);
 	});
 
+	// Chrome resolves windows.remove at once and keeps the whole window open
+	// while a page asks "Leave site?"; Leave closes it seconds later
+	// (tabs.onRemoved with isWindowClosing, then windows.onRemoved; probe,
+	// Chrome for Testing 154, 2026-12-20)
+	test("a window an Undo found still open (Leave site?) that closes after all: one record with the window, also for a new worker", async () => {
+		let value : unknown;
+		const storage = { get: async () => value, set: async (v : unknown) => { value = v; } };
+		const records = new CloseRecords(storage, () => NOW + 1000);
+		const r = await records.add(step([20, 21]));
+		const taken = await records.take(r.id) as { steps : CloseStep[] };
+		await records.watch(taken, taken.steps[0].tabs);
+		const later = new CloseRecords(storage, () => NOW + 5000);
+		assert.equal(await later.tabClosed(21, 2, true), undefined);
+		assert.equal(await later.tabClosed(20, 2, true), undefined);
+		const made = (await later.windowClosed(2))!;
+		assert.deepEqual(made.steps[0].tabs.map((t) => t.id), [20, 21]);
+		assert.deepEqual(made.steps[0].windows.map((w) => w.id), [2]);
+		assert.equal(closedText(made), "Closed a window with 2 tabs");
+		assert.deepEqual(made.steps[0].orders, [[20, 21]]);
+		assert.deepEqual((await later.live()).map((x) => x.id), [made.id]);
+		assert.equal(await later.windowClosed(2), undefined);
+	});
+
+	test("a watched window whose close is reported before its tabs' still makes one record", async () => {
+		const { records } = store();
+		const r = await records.add(step([20, 21]));
+		await records.watch(r, r.steps[0].tabs);
+		assert.equal((await records.windowClosed(2))!.steps[0].tabs.length, 2);
+		assert.equal(await records.tabClosed(20, 2, true), undefined);
+		assert.equal((await records.live()).length, 2);
+	});
+
+	test("a tab an Undo found still open that closes after all gets a record of its own; other closes write nothing", async () => {
+		let sets = 0, value : unknown;
+		const records = new CloseRecords({ get: async () => value, set: async (v) => { sets++; value = v; } }, () => NOW);
+		const r = await records.add(step([11]));
+		await records.take(r.id);
+		await records.watch(r, r.steps[0].tabs);
+		const before = sets;
+		assert.equal(await records.tabClosed(99, 1, false), undefined);
+		assert.equal(await records.windowClosed(7), undefined);
+		assert.equal(sets, before);
+		const made = (await records.tabClosed(11, 1, false))!;
+		assert.deepEqual(made.steps[0].tabs.map((t) => t.id), [11]);
+		assert.deepEqual(made.steps[0].windows, []);
+		assert.equal(await records.tabClosed(11, 1, false), undefined);
+	});
+
+	test("a watched tab closed again from here: that close's record stands for it", async () => {
+		const { records } = store();
+		const r = await records.add(step([11]));
+		await records.watch(r, r.steps[0].tabs);
+		await records.add(step([11]));
+		assert.equal(await records.tabClosed(11, 1, false), undefined);
+	});
+
+	test("a watched tab goes ten minutes after its close (the prune alarm counts it)", async () => {
+		const { records, later, value } = store();
+		const r = await records.add(step([11]));
+		await records.take(r.id);
+		await records.watch(r, r.steps[0].tabs);
+		assert.equal(await records.next(), NOW + PRUNE_MS);
+		later(PRUNE_MS + 1);
+		assert.equal(await records.prune(), undefined);
+		assert.equal(JSON.stringify(value()).includes("test/"), false);
+		assert.equal(await records.tabClosed(11, 1, false), undefined);
+	});
+
 	test("what storage holds that is no record is left out", () => {
 		assert.deepEqual(liveRecords(undefined, NOW), []);
 		assert.deepEqual(liveRecords([null, { id: 1, until: NOW + 5, steps: [] }, { id: 2, until: NOW + 5, steps: [step([11])] }], NOW).map((r) => r.id), [2]);
