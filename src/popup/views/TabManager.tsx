@@ -2262,18 +2262,11 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	async closeWindow(windowId : number) {
 		await this.sendClose([], windowId);
 	}
-	// Every close goes through the worker (background/closeUndo.ts): it notes
-	// what really closed and answers with the record for the Undo notice,
-	// one notice per close. One close after the other from here: a close sent
-	// while the one before is still under way waits for its answer, so the
-	// notices come up in the order of the closes.
-	private closing : Promise<unknown> = Promise.resolve();
-	private sendClose(ids : number[], windowId? : number) : Promise<void> {
-		const run = this.closing.then(() => this.sendClose_(ids, windowId));
-		this.closing = run.catch(() => {});
-		return run;
-	}
-	private async sendClose_(ids : number[], windowId? : number) {
+	// Every close goes through the worker (background/closeUndo.ts) at once:
+	// it closes one after the other, notes what really closed and answers
+	// with the record for the Undo notice, one notice per close. A page that
+	// goes meanwhile loses no close (the next page offers its Undo).
+	private async sendClose(ids : number[], windowId? : number) {
 		try {
 			const [answer] = await Promise.all([
 				browser.runtime.sendMessage<ICommand>({command: S.close_tabs, tab_ids: ids, window_id: windowId}),

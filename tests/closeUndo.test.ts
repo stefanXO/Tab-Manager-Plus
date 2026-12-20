@@ -7,7 +7,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { closeStep, closedText, notReopenedText, closeAndNote, Queue, CloseRecords, liveRecords, matchRecent, undoClose, startUndo, KEEP_MS, REMOVE_WAIT_MS, PRUNE_MS } from "../src/helpers/closeUndo.ts";
+import { closeStep, closedText, notReopenedText, closeAndNote, Queue, CloseRecords, liveRecords, matchRecent, undoClose, startUndo, newReopened, KEEP_MS, REMOVE_WAIT_MS, PRUNE_MS } from "../src/helpers/closeUndo.ts";
 import type { CloseStep, OpenWindow, Recent, UndoBrowser } from "../src/helpers/closeUndo.ts";
 
 const NOW = 1_900_000_000_000;
@@ -550,5 +550,182 @@ describe("the Undo", () => {
 			["placeWindow", 61, { state: "maximized" }],
 			["restore", "loose"],
 		]);
+	});
+});
+
+// A fake browser that keeps its windows and tab places, for closes and Undos
+// one after the other (each close its own record, Undone in any order).
+function browserState(rows : string[][]) {
+	let nextTab = 1, nextWindow = 1;
+	const windows = new Map<number, number[]>();
+	const urls = new Map<number, string>();
+	const add = (row : string[]) => {
+		const id = nextWindow++;
+		windows.set(id, row.map((u) => { const t = nextTab++; urls.set(t, u); return t; }));
+		return id;
+	};
+	rows.forEach(add);
+	const where = (tabId : number) => [...windows].find(([, ids]) => ids.includes(tabId));
+	const insert = (windowId : number, tabId : number, index : number) => {
+		const ids = windows.get(windowId)!;
+		ids.splice(Math.max(0, Math.min(index, ids.length)), 0, tabId);
+	};
+	const pull = (tabId : number) => {
+		const w = where(tabId);
+		if (!w) return;
+		w[1].splice(w[1].indexOf(tabId), 1);
+		if (w[1].length === 0) windows.delete(w[0]);
+	};
+	const close = {
+		windows: async () : Promise<OpenWindow[]> => [...windows].map(([id, ids]) => ({ id, tabs: ids.map((t, index) => ({ id: t, url: urls.get(t), windowId: id, index })) })),
+		tabIds: async (id : number) => [...(windows.get(id) || [])],
+		removeWindow: async (id : number) => { windows.delete(id); },
+		removeTab: async (id : number) => { pull(id); },
+	};
+	const undo : UndoBrowser = {
+		firefox: false,
+		openWindows: async () => [...windows].map(([id, ids]) => ({ id, tabIds: [...ids] })),
+		createTab: async (d) => { const t = nextTab++; urls.set(t, d.url || ""); insert(d.windowId, t, d.index); return { id: t, windowId: d.windowId }; },
+		createWindow: async (d) => { const id = add([d.url || ""]); return { id, tabId: windows.get(id)![0] }; },
+		activate: async () => {},
+		placeWindow: async () => {},
+		windowTabIds: async (windowId) => [...(windows.get(windowId) || [])],
+		moveTab: async (tabId, index) => { const w = where(tabId)!; pull(tabId); insert(w[0], tabId, index); },
+	};
+	const id = (u : string) => [...urls].filter(([t]) => where(t)).find(([, v]) => v === u)![0];
+	const shape = () => [...windows.values()].map((ids) => ids.map((t) => urls.get(t)).join(" ")).join(" | ");
+	// each close a second after the one before
+	let clock = NOW;
+	const closeTabs = async (names : string[]) => ({ steps: [(await closeAndNote(names.map(id), undefined, close, clock += 1000, async () => {}))!] });
+	const closeWindowOf = async (name : string) => ({ steps: [(await closeAndNote([], where(id(name))![0], close, clock += 1000, async () => {}))!] });
+	return { undo, shape, closeTabs, closeWindowOf, windows };
+}
+
+describe("Undos one after the other (each close its own record)", () => {
+	test("A B C D E: B closed, then D; Undo B first, then D (and the other way round): A B C D E", async () => {
+		for (const order of [[0, 1], [1, 0]]) {
+			const b = browserState([["A", "B", "C", "D", "E"]]);
+			const reopened = newReopened();
+			const records = [await b.closeTabs(["B"]), await b.closeTabs(["D"])];
+			assert.equal(b.shape(), "A C E");
+			for (const i of order) await undoClose(records[i], b.undo, false, reopened);
+			assert.equal(b.shape(), "A B C D E", "order " + order);
+		}
+	});
+
+	test("D closed, then B; Undo D first, then B: A B C D E", async () => {
+		const b = browserState([["A", "B", "C", "D", "E"]]);
+		const reopened = newReopened();
+		const d = await b.closeTabs(["D"]), bb = await b.closeTabs(["B"]);
+		await undoClose(d, b.undo, false, reopened);
+		await undoClose(bb, b.undo, false, reopened);
+		assert.equal(b.shape(), "A B C D E");
+	});
+
+	test("B and C closed together, then D: Undo in either order: A B C D E", async () => {
+		for (const order of [[0, 1], [1, 0]]) {
+			const b = browserState([["A", "B", "C", "D", "E"]]);
+			const reopened = newReopened();
+			const records = [await b.closeTabs(["B", "C"]), await b.closeTabs(["D"])];
+			for (const i of order) await undoClose(records[i], b.undo, false, reopened);
+			assert.equal(b.shape(), "A B C D E", "order " + order);
+		}
+	});
+
+	test("A B C: B closed, then the window (A C); both Undos in either order: one window, A B C", async () => {
+		for (const order of [[0, 1], [1, 0]]) {
+			const b = browserState([["A", "B", "C"], ["X"]]);
+			const reopened = newReopened();
+			const records = [await b.closeTabs(["B"]), await b.closeWindowOf("A")];
+			assert.equal(b.shape(), "X");
+			for (const i of order) await undoClose(records[i], b.undo, false, reopened);
+			assert.equal(b.shape(), "X | A B C", "order " + order);
+		}
+	});
+
+	test("through the list: the browser puts a tab back at its old place, it is moved next to its neighbours", async () => {
+		const b = browserState([["A", "B", "C", "D", "E"]]);
+		const reopened = newReopened();
+		const bb = await b.closeTabs(["B"]), d = await b.closeTabs(["D"]);
+		await undoClose(bb, b.undo, false, reopened);
+		// D noted at 2: the list's restore puts it there, as a browser does
+		b.undo.recentlyClosed = async () => [{ tab: { sessionId: "d", url: "D" } }];
+		b.undo.restore = async () => { const t = (await b.undo.createTab({ url: "D", pinned: false, windowId: 1, index: 2 }))!; return { tab: t }; };
+		await undoClose(d, b.undo, true, reopened);
+		assert.equal(b.shape(), "A B C D E");
+	});
+});
+
+describe("Undos one after the other, at random", () => {
+	test("random closes of one window's tabs (up to the whole window), Undone in random order: the window as it was", async () => {
+		let seed = 7;
+		const rnd = (n : number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+		const fails : string[] = [];
+		for (let run = 0; run < 400; run++) {
+			const names = "ABCDEFGH".slice(0, 3 + rnd(6)).split("");
+			const b = browserState([names, ["X"]]);
+			const reopened = newReopened();
+			const records : { steps : CloseStep[] }[] = [];
+			let left = [...names];
+			while (left.length && records.length < 4) {
+				const pick = left.filter(() => rnd(3) === 0);
+				if (!pick.length) pick.push(left[rnd(left.length)]);
+				records.push(await b.closeTabs(pick));
+				left = left.filter((n) => !pick.includes(n));
+			}
+			const order = records.map((_, i) => i).sort(() => rnd(3) - 1);
+			for (const i of order) await undoClose(records[i], b.undo, false, reopened);
+			const got = b.shape();
+			if (got !== "X | " + names.join(" ") && got !== names.join(" ") + " | X") fails.push(records.map((r) => r.steps[0].tabs.map((t) => t.url).join("")).join(",") + " undo " + order.join("") + " -> " + got);
+		}
+		assert.deepEqual(fails.slice(0, 8), []);
+	});
+});
+
+describe("Undos one after the other, at random, two windows, by address or through the list", () => {
+	test("random closes across two windows, Undone in random order: both windows as they were", async () => {
+		let seed = 11;
+		const rnd = (n : number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+		const fails : string[] = [];
+		for (let run = 0; run < 400; run++) {
+			const a = "ABCDEF".slice(0, 2 + rnd(5)).split(""), z = "UVWXYZ".slice(0, 1 + rnd(5)).split("");
+			const b = browserState([a, z]);
+			const list = rnd(2) === 0;
+			if (list) {
+				// a browser's list: restores at the old place in the old window
+				// when that is open, else in a new window
+				let closed : { sid : string, url : string, windowId : number, index : number }[] = [];
+				let sids = 0;
+				const close = b.closeTabs;
+				(b as { closeTabs : typeof close }).closeTabs = async (names) => {
+					const r = await close(names);
+					for (const t of r.steps[0].tabs) if (!r.steps[0].windows.length) closed.unshift({ sid: "s" + sids++, url: t.url, windowId: t.windowId, index: t.index });
+					return r;
+				};
+				b.undo.recentlyClosed = async () => closed.map((c) => ({ tab: { sessionId: c.sid, url: c.url } }));
+				b.undo.restore = async (sessionId) => {
+					const c = closed.find((x) => x.sid === sessionId)!;
+					closed = closed.filter((x) => x !== c);
+					if (b.windows.has(c.windowId)) return { tab: (await b.undo.createTab({ url: c.url, pinned: false, windowId: c.windowId, index: c.index }))! };
+					throw new Error("window gone");
+				};
+			}
+			const reopened = newReopened();
+			const records : { steps : CloseStep[] }[] = [];
+			let left = [...a, ...z];
+			while (left.length > 1 && records.length < 4) {
+				const pick = left.filter(() => rnd(3) === 0);
+				if (!pick.length) pick.push(left[rnd(left.length)]);
+				if (pick.length === left.length) pick.pop();
+				records.push(await b.closeTabs(pick));
+				left = left.filter((n) => !pick.includes(n));
+			}
+			const order = records.map((_, i) => i).sort(() => rnd(3) - 1);
+			for (const i of order) await undoClose(records[i], b.undo, list, reopened);
+			const got = b.shape().split(" | ").sort().join(" | ");
+			const want = [a.join(" "), z.join(" ")].sort().join(" | ");
+			if (got !== want) fails.push((list ? "list " : "") + records.map((r) => r.steps[0].tabs.map((t) => t.url).join("")).join(",") + " undo " + order.join("") + " -> " + got);
+		}
+		assert.deepEqual(fails.slice(0, 8), []);
 	});
 });

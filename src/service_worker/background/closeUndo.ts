@@ -9,10 +9,12 @@ import * as S from "@strings";
 import * as browser from 'webextension-polyfill';
 import {holdWindow, releaseWindow} from "@background/limitHold";
 import {setLocalStorage} from "@helpers/storage";
-import {CloseRecords, Queue, closeAndNote, closedText, startUndo, undoClose} from "@helpers/closeUndo";
-import type {ClosedTab, CloseRecord, UndoBrowser, UndoResult, OpenData, Recent} from "@helpers/closeUndo";
+import {CloseRecords, Queue, closeAndNote, closedText, startUndo, undoClose, newReopened} from "@helpers/closeUndo";
+import type {ClosedTab, CloseRecord, UndoBrowser, UndoResult, OpenData, Recent, Reopened} from "@helpers/closeUndo";
 
 const jobs = new Queue();
+// what Undos opened again, for the Undos after them (helpers/closeUndo.ts)
+const reopened : Reopened = newReopened();
 const records = new CloseRecords({
 	get: async () => (await browser.storage.session.get(S.closeUndoRecords))[S.closeUndoRecords],
 	set: (list) => browser.storage.session.set({ [S.closeUndoRecords]: list }),
@@ -130,13 +132,15 @@ export function undoClosedTabs(id : number, byAddress = false) : Promise<UndoRes
 			},
 			activate: (tabId) => browser.tabs.update(tabId, { active: true }),
 			placeWindow: (windowId, place) => browser.windows.update(windowId, place as browser.Windows.UpdateUpdateInfoType),
+			windowTabIds: async (windowId) => (await browser.tabs.query({ windowId })).sort((a, b) => a.index - b.index).map((t) => t.id!),
+			moveTab: (tabId, index) => browser.tabs.move(tabId, { index }),
 		};
 		if (sessions) {
 			api.recentlyClosed = () => sessions.getRecentlyClosed({}) as Promise<Recent[]>;
 			api.restore = (sessionId) => sessions.restore(sessionId);
 		}
 		try {
-			const result = await undoClose(record, api, !byAddress);
+			const result = await undoClose(record, api, !byAddress, reopened);
 			for (const t of result.stillOpen || []) if (removing.has(t.id)) watched.set(t.id, t);
 			return { total: result.total, failed: result.failed };
 		} finally {

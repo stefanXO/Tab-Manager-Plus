@@ -56,6 +56,9 @@ export interface CloseStep {
 	at : number;
 	tabs : ClosedTab[];
 	windows : ClosedWindow[];
+	// the tab ids of each window it closed tabs of, in their order: where
+	// each tab goes back, also when other closes came back before it
+	orders? : number[][];
 }
 // what one Undo takes back: one close (undoClose also takes several steps,
 // oldest first)
@@ -112,6 +115,9 @@ export function closeStep(tabs : readonly OpenTab[], windows : readonly OpenWind
 		});
 	}
 	if (closed.length === 0) return null;
+	const orders = [...new Set(closed.map((t) => t.windowId))].map((id) =>
+		[...(windows.find((w) => w.id === id)?.tabs || [])].sort((a, b) => a.index - b.index).map((t) => t.id).filter((x) : x is number => typeof x === "number"))
+		.filter((o) => o.length > 0);
 	const windowsClosed = windows
 		.filter((w) => typeof w.id === "number" && (w.tabs || []).length > 0 && (w.tabs || []).every((t) => ids.has(t.id)))
 		.map((w) => {
@@ -121,7 +127,7 @@ export function closeStep(tabs : readonly OpenTab[], windows : readonly OpenWind
 			if (w.type && w.type !== "normal") out.type = w.type;
 			return out;
 		});
-	return { at, tabs: closed, windows: windowsClosed };
+	return { at, tabs: closed, windows: windowsClosed, ...(orders.length ? { orders } : {}) };
 }
 
 // the notice's text
@@ -399,8 +405,36 @@ export interface UndoBrowser {
 	activate(tabId : number) : Promise<unknown>;
 	// place, size or state of a window
 	placeWindow(windowId : number, place : { left? : number, top? : number, width? : number, height? : number, state? : string }) : Promise<unknown>;
+	// the ids of a window's tabs in their order; moves a tab in its window
+	windowTabIds?(windowId : number) : Promise<number[]>;
+	moveTab?(tabId : number, index : number) : Promise<unknown>;
 	firefox : boolean;
 	log?(...args : unknown[]) : void;
+}
+
+// What earlier Undos opened again, kept by the worker across Undos: the new
+// id of a window or tab for its old one, and the tab orders those closes
+// noted, so a later Undo of another close of the same window puts its tabs
+// into that window and in their old order with those tabs.
+export interface Reopened {
+	windows : Map<number, number>;
+	tabs : Map<number, number>;
+	orders : { at : number, ids : number[] }[];
+}
+export function newReopened() : Reopened {
+	return { windows: new Map(), tabs: new Map(), orders: [] };
+}
+// a map's newest id for `id` (an id opened again, maybe more than once)
+function newest(map : Map<number, number>, id : number) : number {
+	for (let i = 0; i < 20 && map.has(id); i++) id = map.get(id)!;
+	return id;
+}
+const REOPENED_KEEP = 200;
+const ORDERS_KEEP = 50;
+function remember<V>(map : Map<number, V>, from : number, to : V) {
+	map.delete(from);
+	map.set(from, to);
+	while (map.size > REOPENED_KEEP) map.delete(map.keys().next().value!);
 }
 
 export interface UndoResult {
@@ -433,7 +467,7 @@ async function openTab<D extends OpenData, R>(open : (data : D) => Promise<R>, d
 // a window that closed and for a tab whose window is still open; by address
 // otherwise, and where the list fails. A window a later close shut and the
 // Undo opened again is where the earlier closes' tabs go back.
-export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser, useList : boolean) : Promise<UndoResult> {
+export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser, useList : boolean, reopened : Reopened = newReopened()) : Promise<UndoResult> {
 	const log = api.log || (() => {});
 	const before = await api.openWindows();
 	// a tab still open did not close (its page said "Stay"): left alone
@@ -453,7 +487,49 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 	if (stillOpen.length) result.stillOpen = stillOpen;
 	const open = new Set(before.map((w) => w.id));
 	const remap = new Map<number, number>();
+	// windows an earlier Undo opened again for a window of this record
+	for (const step of record.steps) for (const id of new Set(step.tabs.map((t) => t.windowId))) {
+		const now = newest(reopened.windows, id);
+		if (now !== id && open.has(now)) remap.set(id, now);
+	}
 	const into = (windowId : number) => remap.get(windowId) ?? (open.has(windowId) ? windowId : undefined);
+	const reopen = (t : ClosedTab, to : number | undefined) => { if (typeof to === "number") remember(reopened.tabs, t.id, to); };
+	// the tab orders known: those of closes Undone before, and this one's
+	// (the oldest first)
+	const orders = [...reopened.orders, ...all.steps.flatMap((s) => (s.orders || []).map((ids) => ({ at: s.at, ids })))].sort((a, b) => a.at - b.at);
+	// a tab's ids: the one it has, and those it had before it was opened again
+	const idsOf = (id : number) => {
+		const out = new Set([id]);
+		for (const from of reopened.tabs.keys()) if (newest(reopened.tabs, from) === id) out.add(from);
+		return out;
+	};
+	// Whether tab a was left of tab b, by the oldest order that holds both
+	// (made with the most tabs still there); undefined when none does
+	const leftOf = (a : Set<number>, b : Set<number>) : boolean | undefined => {
+		for (const o of orders) {
+			const i = o.ids.findIndex((x) => a.has(x)), j = o.ids.findIndex((x) => b.has(x));
+			if (i >= 0 && j >= 0) return i < j;
+		}
+		return undefined;
+	};
+	// Where tab `t` goes back in window `windowId` (`self`: its own id when
+	// it is in the window already): right of the last tab there that was
+	// left of it, else left of the first that was right of it; else its old
+	// place.
+	const placeOf = async (t : ClosedTab, windowId : number, self? : number) : Promise<number> => {
+		if (!api.windowTabIds) return t.index;
+		const row = (await api.windowTabIds(windowId).catch(() => [] as number[])).filter((id) => id !== self);
+		const me = idsOf(t.id);
+		let last = -1, first = -1;
+		row.forEach((id, i) => {
+			const left = leftOf(idsOf(id), me);
+			if (left === true) last = i;
+			else if (left === false && first < 0) first = i;
+		});
+		if (last >= 0) return last + 1;
+		if (first >= 0) return first;
+		return t.index;
+	};
 	// in each window that got tabs back, the tab to make active at the end:
 	// the one closed while active (the oldest close wins), else as before
 	const activate = new Map<number, number | undefined>();
@@ -489,10 +565,12 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 		}
 		if (lost(first, made)) result.failed++;
 		remap.set(w.id, win.id);
+		reopen(first, win.tabId);
 		let active = first.active ? win.tabId : undefined;
 		for (let i = 0; i < others.length; i++) {
 			const tab = await openTab(api.createTab, { ...data(others[i]), windowId: win.id, index: i + 1 }, log);
 			if (lost(others[i], tab)) result.failed++;
+			reopen(others[i], tab && tab.made ? tab.made.id : undefined);
 			if (tab && tab.made && others[i].active) active = tab.made.id;
 		}
 		if (typeof active === "number" && active !== win.tabId) await api.activate(active).catch(log);
@@ -538,7 +616,18 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 			}
 			try {
 				const made = await api.restore!(id);
-				touch(t.windowId, t, made && made.tab ? made.tab.id : undefined);
+				const tabId = made && made.tab ? made.tab.id : undefined;
+				touch(t.windowId, t, tabId);
+				reopen(t, tabId);
+				// the browser puts it at its old place: next to its neighbours
+				// instead, where closes of its window came back since
+				if (typeof tabId === "number" && api.windowTabIds && api.moveTab) {
+					const now = (await api.windowTabIds(t.windowId).catch(() => [] as number[])).indexOf(tabId);
+					if (now >= 0) {
+						const want = await placeOf(t, t.windowId, tabId);
+						if (want !== now) await api.moveTab(tabId, want).catch(log);
+					}
+				}
 			} catch (e) {
 				log(e);
 				byAddress.push(t);
@@ -551,11 +640,15 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 				await reopenWindow({ id: t.windowId, incognito: t.incognito }, [t]);
 				continue;
 			}
-			const made = await openTab(api.createTab, { ...data(t), windowId, index: t.index }, log);
+			const made = await openTab(api.createTab, { ...data(t), windowId, index: await placeOf(t, windowId) }, log);
 			if (lost(t, made)) result.failed++;
+			reopen(t, made && made.made ? made.made.id : undefined);
 			touch(windowId, t, made && made.made ? made.made.id : undefined);
 		}
 	}
 	for (const tabId of activate.values()) if (typeof tabId === "number") await api.activate(tabId).catch(log);
+	for (const [from, to] of remap) if (from !== to) remember(reopened.windows, from, to);
+	for (const s of all.steps) for (const ids of s.orders || []) reopened.orders.push({ at: s.at, ids });
+	reopened.orders.splice(0, Math.max(0, reopened.orders.length - ORDERS_KEEP));
 	return result;
 }

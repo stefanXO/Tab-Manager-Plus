@@ -280,6 +280,43 @@ async function runMode(mode) {
 				await p.close().catch(() => {})
 			}
 		}
+		// Each close its own Undo, taken back in any order: the tabs at their
+		// old places, one window
+		async function twoCloses(name, first, second, undoOrder, wantClosed) {
+			const ctx = await fresh()
+			const before = shape(ctx.all)
+			const p = await openPopup()
+			try {
+				await first(p, ctx)
+				await waitFor(async () => (await notices(p)).length === 1, 3000)
+				await second(p, ctx)
+				const two = await waitFor(async () => (await notices(p)).length === 2 && shape(await state()) === wantClosed, 4000)
+				report(!!two, mode + ': ' + name + ': two Undo notices', 'notices ' + JSON.stringify(await notices(p)) + ', windows ' + shape(await state()) + ', wanted ' + wantClosed)
+				for (const which of undoOrder) {
+					const n = (await notices(p)).length
+					await p.evaluate((i) => document.querySelectorAll('.notice.undo .notice-undo')[i].click(), which === 'older' ? 0 : n - 1)
+					await waitFor(async () => (await notices(p)).length === n - 1, 4000)
+					await sleep(300)
+				}
+				const back = await waitFor(async () => shape(await state()) === before, 6000)
+				report(!!back, mode + ': ' + name + ': both Undos (' + undoOrder.join(', ') + ' first): everything as it was', 'windows ' + shape(await state()) + ', wanted ' + before + '; worker errors ' + JSON.stringify(workerErrors.splice(0)))
+			} catch (e) {
+				report(false, mode + ': ' + name, String(e && e.stack || e))
+			} finally {
+				await p.close().catch(() => {})
+			}
+		}
+		await twoCloses('A02 closed, then A04, the older Undo first',
+			(p, c) => middle(p, c.a, 'A02'), (p, c) => middle(p, c.a, 'A04'), ['older', 'newer'], 'A01 A03* A05 A06 | B01* B02 B03')
+		await twoCloses("B02 closed, then its window, the older Undo first",
+			(p, c) => middle(p, c.b, 'B02'),
+			async (p, c) => { await p.hover('#window-' + c.b.id); await p.click('#window-' + c.b.id + ' .icon.tabaction.close') },
+			['older', 'newer'], 'A01 A02 A03* A04 A05 A06')
+		await twoCloses("B02 closed, then its window, the newer Undo first",
+			(p, c) => middle(p, c.b, 'B02'),
+			async (p, c) => { await p.hover('#window-' + c.b.id); await p.click('#window-' + c.b.id + ' .icon.tabaction.close') },
+			['newer', 'older'], 'A01 A02 A03* A04 A05 A06')
+
 		let place = null
 		await check("a window's close button, Undo button: the window is back where it was", {
 			act: async (p, c) => {
