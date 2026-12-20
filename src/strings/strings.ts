@@ -59,3 +59,5 @@ export const sessions = "sessions";
 export const closeUndoAsked = "closeUndoAsked";
 // storage.session: the closes an Undo can take back (helpers/closeUndo.ts CloseRecord)
 export const closeUndoRecords = "closeUndoRecords";
+// storage.session: the ids of windows and tabs Undos opened again, and tab orders (ids only)
+export const closeUndoReopened = "closeUndoReopened";

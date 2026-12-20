@@ -7,7 +7,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { closeStep, closedText, notReopenedText, closeAndNote, Queue, CloseRecords, liveRecords, matchRecent, undoClose, startUndo, newReopened, KEEP_MS, REMOVE_WAIT_MS, PRUNE_MS } from "../src/helpers/closeUndo.ts";
+import { closeStep, closedText, notReopenedText, closeAndNote, Queue, CloseRecords, liveRecords, matchRecent, undoClose, startUndo, newReopened, reopenedToStore, reopenedFromStore, KEEP_MS, REMOVE_WAIT_MS, PRUNE_MS } from "../src/helpers/closeUndo.ts";
 import type { CloseStep, OpenWindow, Recent, UndoBrowser } from "../src/helpers/closeUndo.ts";
 
 const NOW = 1_900_000_000_000;
@@ -641,6 +641,52 @@ describe("Undos one after the other (each close its own record)", () => {
 			for (const i of order) await undoClose(records[i], b.undo, false, reopened);
 			assert.equal(b.shape(), "X | A B C", "order " + order);
 		}
+	});
+
+	test("a tab moved after it came back: closed and Undone again, it goes back where it was moved to", async () => {
+		const b = browserState([["A", "B", "C"], ["X"]]);
+		const reopened = newReopened();
+		await undoClose(await b.closeTabs(["B"]), b.undo, false, reopened);
+		assert.equal(b.shape(), "A B C | X");
+		const row = b.windows.get(1)!;
+		await b.undo.moveTab!(row[1], 0);
+		assert.equal(b.shape(), "B A C | X");
+		await undoClose(await b.closeTabs(["B"]), b.undo, false, reopened);
+		assert.equal(b.shape(), "B A C | X");
+	});
+
+	test("a window the list brings back: its tabs' new ids count for the Undos of other closes of it", async () => {
+		const b = browserState([["A", "B", "C", "D", "E"], ["X"]]);
+		const reopened = newReopened();
+		const bb = await b.closeTabs(["B"]), d = await b.closeTabs(["D"]), w = await b.closeWindowOf("A");
+		assert.equal(b.shape(), "X");
+		b.undo.recentlyClosed = async () => [{ window: { sessionId: "w", tabs: [{ url: "A" }, { url: "C" }, { url: "E" }] } }];
+		b.undo.restore = async () => {
+			const made = (await b.undo.createWindow({ url: "A", pinned: false, incognito: false }))!;
+			await b.undo.createTab({ url: "C", pinned: false, windowId: made.id!, index: 1 });
+			await b.undo.createTab({ url: "E", pinned: false, windowId: made.id!, index: 2 });
+			return { window: { id: made.id } };
+		};
+		await undoClose(w, b.undo, true, reopened);
+		delete b.undo.recentlyClosed;
+		delete b.undo.restore;
+		await undoClose(bb, b.undo, false, reopened);
+		await undoClose(d, b.undo, false, reopened);
+		assert.equal(b.shape(), "X | A B C D E");
+	});
+
+	test("what Undos opened again outlives the worker (kept in storage): a tab then its window, Undo the window, then the tab: one window", async () => {
+		const b = browserState([["A", "B", "C"], ["X"]]);
+		const bb = await b.closeTabs(["B"]), w = await b.closeWindowOf("A");
+		const first = newReopened();
+		await undoClose(w, b.undo, false, first);
+		const stored = JSON.parse(JSON.stringify(reopenedToStore(first)));
+		assert.equal(JSON.stringify(stored).includes(String.fromCharCode(34) + "A" + String.fromCharCode(34)), false);
+		await undoClose(bb, b.undo, false, reopenedFromStore(stored, NOW));
+		assert.equal(b.shape(), "X | A B C");
+		// orders go twice PRUNE_MS after their close; nonsense is left out
+		assert.equal(reopenedFromStore(stored, NOW + 2 * PRUNE_MS + 10000).orders.length, 0);
+		assert.deepEqual(reopenedFromStore({ windows: [[1, "x"]], tabs: "no", orders: [{ at: NOW, ids: ["a"] }] }, NOW), newReopened());
 	});
 
 	test("through the list: the browser puts a tab back at its old place, it is moved next to its neighbours", async () => {

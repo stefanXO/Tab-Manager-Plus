@@ -424,6 +424,20 @@ export interface Reopened {
 export function newReopened() : Reopened {
 	return { windows: new Map(), tabs: new Map(), orders: [] };
 }
+// As kept in storage.session (the worker may stop between two Undos): ids
+// and tab orders only, no addresses. An order goes once no record can need
+// it any more: twice PRUNE_MS after its close.
+export function reopenedToStore(r : Reopened) : unknown {
+	return { windows: [...r.windows], tabs: [...r.tabs], orders: r.orders };
+}
+export function reopenedFromStore(value : unknown, now : number) : Reopened {
+	const v = (value && typeof value === "object" ? value : {}) as { windows? : unknown, tabs? : unknown, orders? : unknown };
+	const pairs = (x : unknown) => (Array.isArray(x) ? x : []).filter((p) : p is [number, number] =>
+		Array.isArray(p) && p.length === 2 && typeof p[0] === "number" && typeof p[1] === "number");
+	const orders = (Array.isArray(v.orders) ? v.orders : []).filter((o) : o is { at : number, ids : number[] } =>
+		!!o && typeof o.at === "number" && o.at > now - 2 * PRUNE_MS && Array.isArray(o.ids) && o.ids.every((x : unknown) => typeof x === "number"));
+	return { windows: new Map(pairs(v.windows)), tabs: new Map(pairs(v.tabs)), orders };
+}
 // a map's newest id for `id` (an id opened again, maybe more than once)
 function newest(map : Map<number, number>, id : number) : number {
 	for (let i = 0; i < 20 && map.has(id); i++) id = map.get(id)!;
@@ -503,10 +517,11 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 		for (const from of reopened.tabs.keys()) if (newest(reopened.tabs, from) === id) out.add(from);
 		return out;
 	};
-	// Whether tab a was left of tab b, by the oldest order that holds both
-	// (made with the most tabs still there); undefined when none does
+	// Whether tab a was left of tab b, by the newest order that holds both
+	// (a tab moved since an older close is where it was moved to); undefined
+	// when none does
 	const leftOf = (a : Set<number>, b : Set<number>) : boolean | undefined => {
-		for (const o of orders) {
+		for (const o of [...orders].reverse()) {
 			const i = o.ids.findIndex((x) => a.has(x)), j = o.ids.findIndex((x) => b.has(x));
 			if (i >= 0 && j >= 0) return i < j;
 		}
@@ -589,6 +604,14 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 					const windowId = made ? (made.window ? made.window.id : made.tab && made.tab.windowId) : undefined;
 					if (typeof windowId === "number") {
 						remap.set(w.id, windowId);
+						// its tabs' new ids, for the Undos of other closes of
+						// it: the window comes back whole, its tabs in order
+						const olds = step.tabs.filter((t) => t.windowId === w.id).sort((a, b) => a.index - b.index);
+						if (made && !made.window && made.tab) reopen(olds[0], made.tab.id);
+						else if (api.windowTabIds) {
+							const news = await api.windowTabIds(windowId).catch(() => [] as number[]);
+							if (news.length === olds.length) olds.forEach((t, i) => reopen(t, news[i]));
+						}
 						// a window of one tab listed as a tab: in a new window
 						// (one this Undo made), wherever the browser put it
 						if (made && !made.window && !open.has(windowId)) {

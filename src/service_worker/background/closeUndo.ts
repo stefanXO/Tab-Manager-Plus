@@ -9,12 +9,21 @@ import * as S from "@strings";
 import * as browser from 'webextension-polyfill';
 import {holdWindow, releaseWindow} from "@background/limitHold";
 import {setLocalStorage} from "@helpers/storage";
-import {CloseRecords, Queue, closeAndNote, closedText, startUndo, undoClose, newReopened} from "@helpers/closeUndo";
-import type {ClosedTab, CloseRecord, UndoBrowser, UndoResult, OpenData, Recent, Reopened} from "@helpers/closeUndo";
+import {CloseRecords, Queue, closeAndNote, closedText, startUndo, undoClose, reopenedFromStore, reopenedToStore} from "@helpers/closeUndo";
+import type {ClosedTab, CloseRecord, UndoBrowser, UndoResult, OpenData, Recent} from "@helpers/closeUndo";
 
 const jobs = new Queue();
-// what Undos opened again, for the Undos after them (helpers/closeUndo.ts)
-const reopened : Reopened = newReopened();
+// What Undos opened again, for the Undos after them (helpers/closeUndo.ts
+// Reopened): in storage.session, since the worker may stop between two
+// Undos; read and written by the Undo jobs only (one after the other).
+async function readReopened() {
+	try {
+		return reopenedFromStore((await browser.storage.session.get(S.closeUndoReopened))[S.closeUndoReopened], Date.now());
+	} catch (e) {
+		console.error(e);
+		return reopenedFromStore(undefined, Date.now());
+	}
+}
 const records = new CloseRecords({
 	get: async () => (await browser.storage.session.get(S.closeUndoRecords))[S.closeUndoRecords],
 	set: (list) => browser.storage.session.set({ [S.closeUndoRecords]: list }),
@@ -139,12 +148,14 @@ export function undoClosedTabs(id : number, byAddress = false) : Promise<UndoRes
 			api.recentlyClosed = () => sessions.getRecentlyClosed({}) as Promise<Recent[]>;
 			api.restore = (sessionId) => sessions.restore(sessionId);
 		}
+		const reopened = await readReopened();
 		try {
 			const result = await undoClose(record, api, !byAddress, reopened);
 			for (const t of result.stillOpen || []) if (removing.has(t.id)) watched.set(t.id, t);
 			return { total: result.total, failed: result.failed };
 		} finally {
 			for (const id of held) releaseWindow(id);
+			await browser.storage.session.set({ [S.closeUndoReopened]: reopenedToStore(reopened) }).catch((e) => console.error(e));
 		}
 	});
 }
