@@ -118,3 +118,49 @@
 	outline-offset: 0;
 	background-image: linear-gradient(var(--drop-target-tint), var(--drop-target-tint));
 }
+
+/* The drag image of a tab group (dragImage.ts setGroupImage): the label it
+   was dragged from, a bar in the group's colour and the name, with how many
+   tabs go, on a small card */
+.drag-group {
+	position: fixed;
+	top: 0;
+	left: -10000px;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	box-sizing: border-box;
+	max-width: 240px;
+	height: 30px;
+	padding: 0 10px 0 14px;
+	border: 1px solid var(--tile-border);
+	border-radius: 6px;
+	background-color: var(--tile-bg);
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+	color: var(--text);
+	font-size: calc(12px * var(--tmp-font-size));
+	line-height: 1.2;
+	white-space: nowrap;
+	pointer-events: none;
+}
+.drag-group::before {
+	content: "";
+	position: absolute;
+	left: 5px;
+	top: 6px;
+	bottom: 6px;
+	width: 3px;
+	border-radius: 2px;
+	background: var(--group-color);
+}
+.drag-group-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-weight: 700;
+}
+.drag-group-count {
+	flex: none;
+	color: var(--text-muted);
+	font-size: calc(11px * var(--tmp-font-size));
+}

@@ -163,7 +163,7 @@ currently on disk — there is no stale copy to forget about.
   container, so the layout underneath makes no difference — `blocks` only ×
   2 × 3 = 6 each. At `@z200` only the first switch (Dark mode) fits: on in
   dark, off in light
-- `options-window`: the wrench screen scrolled to "Window settings" (Minimize inactive windows + its Firefox note; Chrome: "Show all monitors" on), `blocks` × 2 × 3, dpr 1 only. Chrome build only (`--chrome`): `options-window-monitors-off` (setting `showMonitors: "off"`: switch off although granted) and `options-window-denied` (fake permission not granted: `window.__fakeGranted = false`, read by `permissions.contains/request` in `fake-browser.js`)
+- `options-window`: the wrench screen scrolled to "Window settings" (Minimize inactive windows + its Firefox note; Chrome: "Show all monitors" on), `blocks` × 2 × 3, dpr 1 only. Chrome build only (`--chrome`): `options-window-monitors-off` (setting `showMonitors: "off"`: switch off although granted) and `options-window-denied` (fake permission not granted: `window.__fakeGranted = false`, read by `permissions.contains/request` in `fake-browser.js`); `options-window-groups` and `options-window-groups-off` (`optionalGroups: true`: the fake manifest lists tabGroups as an optional permission, `window.__fakeOptionalGroups`, so the "Show tab groups" switch shows, on when granted, off with `granted: false`; scrolled to the row after it)
 - `recent`: "Highlight recently active tabs" clicked (the fixture's `lastAccessed`: 23 tabs, target 5, the 6 used within the hour), `blocks` + `vertical` × 2 themes × `800x600` + `380x900`, dpr 1 only
 - `options-icon` / `options-icon-window`: the wrench screen scrolled to "Popup icon" (Count Tabs, The icon counts, The icon opens; `-window` with `badgeCount: "window"`, #258), `blocks` × 2 × 3, dpr 1 only
 - `options-sessions` / `options-debug`: the wrench screen scrolled to "Session Management" (the export note for the fixture's two saved sessions) / "Export tabs for debugging" (its button row and the window/tab note), `blocks` × 2 × 3, dpr 1 only
@@ -200,6 +200,33 @@ currently on disk — there is no stale copy to forget about.
   light only, 800x600. The titles and the open windows' names come in before load through the state's
   `fake` (`window.__fakeTitles`, read by `fake-browser.js`, and `window.__fakeSeed`); the saved names
   through `apply.rtl`
+- `tab-groups` (+ `-collapsed`): the browser's tab groups (`GROUPS` in `shoot.mjs`). The name labels are a
+  bar in the group's colour and the name in bold, 1 or 2 tiles wide: in Work "Bugs" (orange, 2 cells, one
+  line) on the pinned tab and "Tab Manager work" (purple, 2 cells, two lines at the smaller size) on the
+  other eight, so the band wraps at 380 wide and at 800; "X" (cyan, 1 cell, a capital) and "Reddit" (red, 2
+  cells, one line at the larger size) in Life; an unnamed grey group (1 cell with a dot) in Research. The saved
+  window "Conference reading" keeps two tabs in a saved group "Wiki" (green): its band and a label that does
+  nothing. Check: every tile on the columns it has without groups (in Blocks and Big Blocks the card's grid:
+  tiles stretched to their column as in a card without groups, the label spanning 1 or 2 columns and as tall as the
+  stretched tiles, the cells left empty where a label and its first tile moved to the next row together), the
+  band joined across the line break and
+  rounded at the run's ends, no box or fill on a label, its bar in the full colour (3px, 4.5px in Big Blocks),
+  the label as tall as a tile and 1 or 2 tiles wide, two lines cut with an ellipsis only after the second, the
+  List view's header line (chevron on the favicons, name on the titles, ⋯ hidden) with nothing outside the rows.
+  Every layout, light and dark, 800x600 and 380x900. `-collapsed` (`GROUPS_COLLAPSED`): Reddit collapsed in the
+  browser: its label alone with the count and › at the bottom right, no band, its tiles gone; in the List its
+  header line alone with "3 tabs".
+  Only these states have groups: the state's `fake.groups` comes in before load as `window.__fakeGroups`, and
+  `fake-browser.js` then gives every tab a `groupId` and adds `chrome.tabGroups`; without it there is no tab groups
+  API, as in a browser without the permission, so every other shot is as before
+- `tab-groups-selected`: the groups of `tab-groups` with Gmail (`#tab-10`, in no group) and a Reddit tab (`#tab-14`)
+  selected by a Ctrl+click, so Life's "Group selected" button shows; every layout, light only, 800x600 and 380x900
+- `tab-groups-menu`: Reddit's options open (a click on its `.group-more`), with Gmail selected so "Add selected
+  tabs" shows its count: the name field, the nine swatches (red ringed), "Ungroup". Check that the menu sits
+  under the label (in the List right-aligned under the ⋯) and inside the popup at 380 wide, and that the
+  open label's ⋯ sits on its top right corner without shortening the name. Every layout, light and dark, 800x600 and 380x900
+- `tab-stats-group`: the `tab-stats` card on a grouped tab (`#tab-2`, in "Tab Manager work" of `GROUPS`), so its
+  "in group Tab Manager work" line shows; `blocks` + `vertical`, light and dark, 800x600 and 380x900
 - `saved-tabs-delete` (+ `-key`, `-all`, `-two`, `-undo`): deleting selected saved tabs
   (`src/popup/savedDelete.ts`): Ctrl+click tabs of a saved window, then the trash button
   (`-key`: Ctrl+Delete, via a `{key: 46, ctrl: true}` entry in `apply.clicks`); `-all` selects every
@@ -414,7 +441,7 @@ branch — commit `tools/css-baseline/` first, then start the refactor.)
 | `pngdiff.mjs` | PNG read / diff / pad helpers shared by `compare.mjs` and `report.mjs` |
 | `build-app.mjs` | bundles `src/popup` + the stylesheet from current `css/` + the html into `app/` |
 | `serve.mjs` | static file server rooted at `app/` |
-| `fake-browser.js` | the `webextension-polyfill` stand-in: demo windows, tabs, sessions, settings, frozen clock |
+| `fake-browser.js` | the `webextension-polyfill` stand-in: demo windows, tabs, sessions, settings, frozen clock; tab groups for the states that ask for them |
 | `fetch-favicons.mjs` | downloads the favicons the fake tabs point at into `fav/` on first use (called by `build-app.mjs`); a failed download gets a colored placeholder for that run, so compare only runs made under the same conditions |
 | `fav/` | downloaded favicon cache, gitignored (third-party logos, never committed) |
 | `app/` | generated, gitignored |

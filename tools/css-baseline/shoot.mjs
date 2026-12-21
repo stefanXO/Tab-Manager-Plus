@@ -120,6 +120,25 @@ const RTL = {
 	seed: {windowNames: {101: 'نافذة العمل مع اسم طويل جدا لا يتسع في عنوان النافذة أبدا مهما كانت عريضة، ونهايته هنا', 102: 'חלון', 103: 'Research'}},
 }
 
+// what the tab group states load with (newPage `fake`, fake-browser.js reads
+// window.__fakeGroups). Labels are 1 or 2 cells (labelCells), the name on one
+// line or two (labelLines): in Work "Bugs" (orange, 2 cells, one line) on the
+// pinned tab and "Tab Manager work" (purple, 2 cells, two lines) on the other
+// eight, so the band wraps at 380 wide and at 800; "X" (cyan, 1 cell, a
+// capital) and "Reddit" (red, 2 cells, one line) in Life; an unnamed group
+// (the dot) in Research. GROUPS_COLLAPSED: the same with Reddit collapsed in
+// the browser, as the browser's own collapse reaches the popup.
+const GROUPS = {
+	groups: [
+		{id: 505, title: 'Bugs', color: 'orange', collapsed: false, tabs: [1]},
+		{id: 501, title: 'Tab Manager work', color: 'purple', collapsed: false, tabs: [2, 3, 4, 5, 6, 7, 8, 9]},
+		{id: 502, title: 'X', color: 'cyan', collapsed: false, tabs: [12]},
+		{id: 503, title: 'Reddit', color: 'red', collapsed: false, tabs: [13, 14, 15]},
+		{id: 504, title: '', color: 'grey', collapsed: false, tabs: [20, 21]},
+	],
+}
+const GROUPS_COLLAPSED = {groups: GROUPS.groups.map((g) => g.id === 503 ? {...g, collapsed: true} : g)}
+
 const STATES = [
 	// the short popup (SHORT): the frame, the search box, the options screen and the list scrolled to its end
 	{name: 'short', short: true, layouts: LAYOUTS, scaleLayouts: LAYOUTS, apply: {}},
@@ -160,6 +179,11 @@ const STATES = [
 	{name: 'options-window', layouts: ['blocks'], scaleLayouts: [], apply: {overlay: 'options', scrollTo: 'Window settings'}},
 	{name: 'options-window-monitors-off', chromeOnly: true, layouts: ['blocks'], scaleLayouts: [], apply: {overlay: 'options', scrollTo: 'Window settings', store: {showMonitors: 'off'}}},
 	{name: 'options-window-denied', chromeOnly: true, layouts: ['blocks'], scaleLayouts: [], apply: {overlay: 'options', scrollTo: 'Window settings', store: {showMonitors: 'unset'}, granted: false}},
+	// "Show tab groups" (Chrome, Edge: tabGroups is an optional permission):
+	// granted, the switch on; not granted, the switch off. Scrolled to the
+	// switch after it, so the row and its text are in the shot
+	{name: 'options-window-groups', chromeOnly: true, layouts: ['blocks'], scaleLayouts: [], apply: {overlay: 'options', optionalGroups: true, scrollInto: '[for="hide_own_window"]'}},
+	{name: 'options-window-groups-off', chromeOnly: true, layouts: ['blocks'], scaleLayouts: [], apply: {overlay: 'options', optionalGroups: true, granted: false, scrollInto: '[for="hide_own_window"]'}},
 	// the same screen scrolled to the "Session Management" box (export/import
 	// with the fixture's two saved sessions) and to the "Export tabs for
 	// debugging" box (its two buttons and the window/tab count). dpr 1 only
@@ -246,6 +270,23 @@ const STATES = [
 	{name: 'rtl-saved', layouts: ['blocks', 'vertical'], scaleLayouts: [], widths: ['800x600'], themes: ['light'], fake: RTL, apply: {rtl: true, scrollInto: '#session-s1'}},
 	{name: 'rtl-hover', layouts: ['vertical'], scaleLayouts: [], widths: ['800x600'], themes: ['light'], fake: RTL, apply: {rtl: true}, stats: '#tab-2'},
 	{name: 'rtl-opts', layouts: ['vertical'], scaleLayouts: [], widths: ['800x600'], themes: ['light'], fake: RTL, apply: {rtl: true, overlay: 'session-title'}},
+	// the browser's tab groups (GROUPS): the bands, the name labels (1 and 2
+	// cells, one and two lines, a band that wraps) and the List view's header lines. Only these
+	// states have a tabGroups API. Every layout, light and dark, 800x600 and 380x900
+	{name: 'tab-groups', layouts: LAYOUTS, scaleLayouts: [], widths: ['800x600', '380x900'], fake: GROUPS, apply: {}},
+	// Reddit collapsed in the browser (GROUPS_COLLAPSED): its label alone with
+	// the › and the count badge, its header line alone in the list
+	{name: 'tab-groups-collapsed', layouts: LAYOUTS, scaleLayouts: [], widths: ['800x600', '380x900'], fake: GROUPS_COLLAPSED, apply: {}},
+	// two tabs selected (Ctrl+click): Gmail, in no group, so Life's "Group
+	// selected" button shows, and a tab of Reddit. Every layout, light, 800x600 and 380x900
+	{name: 'tab-groups-selected', layouts: LAYOUTS, scaleLayouts: [], widths: ['800x600', '380x900'], themes: ['light'], fake: GROUPS,
+		apply: {clicks: [{sel: '#tab-10:not(.selected)', ctrl: true, optional: true}, {sel: '#tab-14:not(.selected)', ctrl: true, optional: true}]}},
+	// Reddit's options open (its ⋯ clicked) with Gmail selected, so "Add
+	// selected tabs 1" shows. The layouts share one page: a menu still open
+	// from the layout before is not clicked shut
+	{name: 'tab-groups-menu', layouts: LAYOUTS, scaleLayouts: [], widths: ['800x600', '380x900'], fake: GROUPS,
+		apply: {clicks: [{sel: '#tab-10:not(.selected)', ctrl: true, optional: true},
+			{sel: '#window-102 :is(.tab-group-label, .tab-group-header):not(.open):not(.static) > .group-more', optional: true}]}},
 	// the "Window style" box with the real mouse on it: over the Compact mode
 	// switch (which shows its help text in the header), then onto that option's
 	// description text. The only state that moves the mouse, so :hover applies.
@@ -256,6 +297,8 @@ const STATES = [
 	// window card opens anywhere on a window that is not a tab, under the
 	// pointer) until the card is open. dpr 1, 800x600 and 380x900 only
 	{name: 'tab-stats', layouts: ['blocks', 'vertical'], scaleLayouts: [], widths: ['800x600', '380x900'], apply: {}, stats: '#tab-15'},
+	// the same card for a tab in a group: the "in group Tab Manager work" line (GROUPS)
+	{name: 'tab-stats-group', layouts: ['blocks', 'vertical'], scaleLayouts: [], widths: ['800x600', '380x900'], fake: GROUPS, apply: {}, stats: '#tab-2'},
 	// the same card for a tab of a saved window (src/popup/stats.ts savedTabStats):
 	// the pinned Hacker News tab of "Conference reading" (open twice in Research),
 	// its Wikipedia tab (open once), the unopened react tab, and an open tab that
@@ -756,7 +799,7 @@ async function settle(page) {
 }
 
 /** Applies a popup state absolutely: the result never depends on what came before. */
-async function apply(page, {layout, dark, search = '', dup = false, recent = 0, overlay = null, scrollTo = null, store = {}, granted = true, savedFocused = null, clicks = [], scrollInto = null, importFile = null, importInput = '#session_import', freezeClock = false, scrollEnd = false, typeName = null, pickColor = null, savedInfo = null, freshSessions = false, savedAuto = null, savedLong = false, rtl = false, afterWait = 0, quota = false, keepNotices = false, barAt = 0, noticeHover = false, savedUpdated = null, incognito = [], savedPrivate = null, themeSetting = null, escape = false}) {
+async function apply(page, {layout, dark, search = '', dup = false, recent = 0, overlay = null, scrollTo = null, store = {}, granted = true, optionalGroups = false, savedFocused = null, clicks = [], scrollInto = null, importFile = null, importInput = '#session_import', freezeClock = false, scrollEnd = false, typeName = null, pickColor = null, savedInfo = null, freshSessions = false, savedAuto = null, savedLong = false, rtl = false, afterWait = 0, quota = false, keepNotices = false, barAt = 0, noticeHover = false, savedUpdated = null, incognito = [], savedPrivate = null, themeSetting = null, escape = false}) {
 	await page.evaluate(async (s) => {
 		const q = (sel) => document.querySelector(sel)
 		const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
@@ -778,6 +821,7 @@ async function apply(page, {layout, dark, search = '', dup = false, recent = 0, 
 		// 2. layout + theme (+ a state's own settings) through the same storage
 		// the app reads; the fake system.display permission
 		window.__fakeGranted = s.granted
+		window.__fakeOptionalGroups = s.optionalGroups
 		await window.__fake.storage.local.set({...s.store, layout: s.layout, dark: s.dark, theme: s.themeSetting || (s.dark ? 'dark' : 'light'), animations: false})
 		await frame()
 
@@ -1038,7 +1082,7 @@ async function apply(page, {layout, dark, search = '', dup = false, recent = 0, 
 		if (s.afterWait) await new Promise((r) => setTimeout(r, s.afterWait))
 		// the list scrolled to its very end: the padding the notice makes room with shows
 		if (s.scrollEnd) { const c = q('.window-container'); if (c) c.scrollTop = c.scrollHeight }
-	}, {layout, dark, search, dup, recent, overlay, store, granted, savedFocused, clicks, scrollInto, importFile, importInput, freezeClock, scrollEnd, typeName, pickColor, savedInfo, freshSessions, savedAuto, savedLong, rtl, afterWait, quota, keepNotices, barAt, noticeHover, savedUpdated, incognito, savedPrivate, themeSetting, escape})
+	}, {layout, dark, search, dup, recent, overlay, store, granted, optionalGroups, savedFocused, clicks, scrollInto, importFile, importInput, freezeClock, scrollEnd, typeName, pickColor, savedInfo, freshSessions, savedAuto, savedLong, rtl, afterWait, quota, keepNotices, barAt, noticeHover, savedUpdated, incognito, savedPrivate, themeSetting, escape})
 	await settle(page)
 	// 7. scroll the options box headed `scrollTo` to the top of its scroller
 	if (scrollTo) {
@@ -1206,6 +1250,7 @@ async function newPage(size, scale = DPR1, seed = null, staleWorker = false, mac
 	// a state's own tab titles and stored values, read by fake-browser.js on load
 	if (fake) await page.evaluateOnNewDocument((f) => {
 		window.__fakeTitles = f.titles || null
+		window.__fakeGroups = f.groups || null
 		window.__fakeSeed = {...(window.__fakeSeed || {}), ...(f.seed || {})}
 	}, fake)
 	if (seed) await page.evaluateOnNewDocument((s) => {

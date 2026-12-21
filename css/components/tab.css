@@ -371,3 +371,563 @@
 .incognito .tab-pinned, .incognito .tab-highlighted, .incognito .tab-selected, .incognito .tab-audible, .incognito .tab-discarded {
 	color: var(--chip-incognito-text);
 }
+
+/* Tab groups (src/popup/views/groupBand.tsx, TabGroupHeader.tsx,
+   GroupMenu.tsx). A group's tabs sit on a band, a soft wash of the group's
+   colour; its name comes first. The colours come in as --group-color,
+   --group-wash, --group-fill and --group-text (groupVars; per colour and
+   theme in base/tokens.css and themes/dark.css).
+
+   Tile views: every tile of a group is in a cell of its own, exactly the
+   tile with its margins (in Blocks and Big Blocks the grid cell, below), so
+   each tile keeps the place it has without groups. The cell paints the wash over its whole width and all but 1px at
+   the top and the bottom: neighbouring cells join into one band, along a
+   line and across a line break, and two lines of a band keep a 2px gap.
+   The run's first cell (.lead) holds the name label and the first shown
+   tile, side by side; it never breaks, so the label never ends a line on
+   its own. The band is rounded where the run starts and ends. */
+.tab-group-cell {
+	--group-round: 7px;
+	display: flex;
+	flex: none;
+	align-items: center;
+	background: linear-gradient(var(--group-wash), var(--group-wash)) center / 100% calc(100% - 2px) no-repeat;
+}
+.window.blocks-big .tab-group-cell {
+	--group-round: 9px;
+}
+.tab-group-cell.lead {
+	border-radius: var(--group-round) 0 0 var(--group-round);
+}
+.tab-group-cell.end {
+	border-top-right-radius: var(--group-round);
+	border-bottom-right-radius: var(--group-round);
+}
+/* collapsed (or every tile hidden): the label alone, no band */
+.tab-group-cell.alone {
+	background: none;
+}
+.tab-group-cell > .tab {
+	flex: none;
+}
+/* a tile on a band: its edge (stronger in the dark theme); :where keeps this
+   under the tile's state rules (the active tab's edge and the others) */
+:where(.tab-group-cell) > .tab {
+	border-color: var(--group-tile-edge);
+}
+
+/* Blocks and Big Blocks lay the tiles on a grid of equal columns, each tile
+   stretched to its cell (layout/view-blocks.css). There a cell is the grid
+   item instead of its tile: a one-cell grid of its own, so the tile inside
+   stretches and stays square exactly as it does on the card's grid, and the
+   cell's wash covers the whole grid cell, margins included, so neighbours
+   touch. The lead cell spans the label's columns and one more for the first
+   shown tile (--span, groupBand.tsx), with that many equal columns inside:
+   the label and its first tile stay on one row and on the card's columns.
+   When they do not fit the rest of a row, the grid moves them to the next
+   one together and leaves the cells before them empty. */
+.window.block .tab-group-cell {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: center;
+	justify-self: stretch;
+	align-self: stretch;
+	min-width: 0;
+}
+/* a saved tile the search hides: its cell goes with it */
+.tab-group-cell.hidden,
+.window.block .tab-group-cell.hidden {
+	display: none;
+}
+.window.block .tab-group-cell.lead {
+	grid-column: span var(--span, 1);
+	grid-template-columns: repeat(var(--span, 1), minmax(0, 1fr));
+}
+
+/* The name label ("side tab"): no box, no fill, no border. A thin rounded
+   bar in the group's colour at its left, then the name in bold in the
+   normal text colour, on the band. 1 or 2 tile cells wide with their gap
+   (labelCells), as tall as a tile. A 2-cell name that does not fit one line
+   (labelLines, per layout: .two in Blocks and Rows, .two-big in Big Blocks)
+   wraps onto two lines in a smaller size, words broken if they must, an
+   ellipsis only after the second line. A 1-cell label shows a capital, a
+   short name, or for an unnamed group a dot. The sizes follow the text size
+   setting; the two-line size stops where two lines still fit the tile, and
+   the label clips whatever does not fit its cells. */
+.tab-group-label {
+	--cell: 1.4rem;
+	--cells: 1;
+	--bar: 3px;
+	--bar-inset: 2px;
+	/* from the label's left edge to the name: one line, and a 1-cell label */
+	--pad: 7px;
+	--pad-one: 5px;
+	--name-one: calc(10px * var(--tmp-font-size));
+	--name-two: min(calc(8px * var(--tmp-font-size)), 9.5px);
+	--name-initial: calc(12px * var(--tmp-font-size));
+	position: relative;
+	flex: none;
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	width: calc(var(--cells) * var(--cell) + (var(--cells) - 1) * 0.5rem);
+	height: var(--cell);
+	margin: 0.25rem;
+	padding: 0 2px 0 var(--pad);
+	border-radius: 3px;
+	color: var(--text);
+	font-size: var(--name-one);
+	font-weight: 700;
+	line-height: 1.1;
+	white-space: nowrap;
+	cursor: pointer;
+	user-select: none;
+}
+.tab-group-label::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	top: var(--bar-inset);
+	bottom: var(--bar-inset);
+	width: var(--bar);
+	border-radius: 2px;
+	background: var(--group-color);
+}
+.tab-group-label.cells-2 { --cells: 2; }
+/* on the block layouts' grid: as many columns as its cells, as tall as the
+   row (the tiles there are stretched squares) */
+.window.block .tab-group-label {
+	grid-column: span var(--cells);
+	justify-self: stretch;
+	align-self: stretch;
+	width: auto;
+	height: auto;
+	min-width: 0;
+}
+/* compact mode: the tiles' margins are 0.1rem */
+.compact .tab-group-label {
+	margin: 0.1rem;
+}
+.window.blocks-big .tab-group-label {
+	--cell: 2.5rem;
+	--bar: 4.5px;
+	--bar-inset: 4px;
+	--pad: 11px;
+	--pad-one: 7px;
+	--name-one: calc(14px * var(--tmp-font-size));
+	--name-two: min(calc(11px * var(--tmp-font-size)), 15px);
+	--name-initial: calc(18px * var(--tmp-font-size));
+	border-radius: 5px;
+}
+.tab-group-label .group-name {
+	min-width: 0;
+	max-height: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+/* two lines: in Blocks and Rows (.two), in Big Blocks (.two-big) */
+.window:not(.blocks-big) .tab-group-label.two .group-name,
+.window.blocks-big .tab-group-label.two-big .group-name {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	font-size: var(--name-two);
+}
+.tab-group-label.cells-1 {
+	justify-content: center;
+	padding: 0 1px 0 var(--pad-one);
+}
+.tab-group-label.initial .group-name {
+	font-size: var(--name-initial);
+	text-transform: uppercase;
+}
+/* an unnamed group: a neutral dot */
+.tab-group-label .group-name.unnamed::before {
+	content: "";
+	display: block;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--text-muted);
+}
+.tab-group-label:hover,
+.tab-group-label.open {
+	background: var(--group-wash);
+}
+.tab-group-label:is(:hover, .open)::before {
+	width: calc(var(--bar) + 0.5px);
+}
+.tab-group-label:focus-visible {
+	outline: 2px solid var(--focus-ring);
+	outline-offset: 2px;
+}
+.tab-group-label.static {
+	cursor: default;
+}
+.tab-group-label.static:hover {
+	background: none;
+}
+.tab-group-label.static:hover::before {
+	width: var(--bar);
+}
+
+/* another group dragged onto this one would go before it (its first half)
+   or after it (its second half): the tiles' drop marker at its left or
+   right (the List's header line: at its top or bottom, below) */
+.tab-group-label.drop-after::after {
+	content: "";
+	position: absolute;
+	right: -5px;
+	top: -3px;
+	bottom: -3px;
+	width: 3px;
+	border-radius: 2px;
+	background-color: var(--drop-marker);
+}
+.tab-group-label.drop-before::after {
+	content: "";
+	position: absolute;
+	left: -5px;
+	top: -3px;
+	bottom: -3px;
+	width: 3px;
+	border-radius: 2px;
+	background-color: var(--drop-marker);
+}
+
+/* the corner badges, like a tile's state badge: ⋯ on the top right (hover,
+   keyboard focus, menu open), and while collapsed the count with a › on the
+   bottom right, so the two never share a corner */
+.tab-group-label > .group-count {
+	--badge-h: 9px;
+	position: absolute;
+	right: -3px;
+	bottom: -3px;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	gap: 1px;
+	box-sizing: border-box;
+	height: var(--badge-h);
+	padding: 0 2px 0 3px;
+	border-radius: 2.5px;
+	background: var(--group-color);
+	color: var(--group-on);
+	box-shadow: var(--badge-ring);
+	font-size: 0.4375rem;
+	font-weight: 700;
+	line-height: 1;
+}
+.window.blocks-big .tab-group-label > .group-count {
+	--badge-h: 13px;
+	right: -4px;
+	bottom: -4px;
+	padding: 0 3px 0 4px;
+	border-radius: 3.5px;
+	font-size: 0.5625rem;
+}
+.tab-group-label .group-chevron {
+	flex: none;
+	width: 3px;
+	height: 3px;
+	margin-right: 1px;
+	border-right: 1.2px solid currentColor;
+	border-bottom: 1.2px solid currentColor;
+	transform: rotate(-45deg);
+}
+.window.blocks-big .tab-group-label .group-chevron {
+	width: 4px;
+	height: 4px;
+}
+
+/* The options button: shown on hover, on keyboard focus and while its menu
+   is open. On the label's top right corner (above), at the end of the List
+   view's header line (below). */
+.tab-group-label > .group-more,
+.tab-group-header > .group-more {
+	flex: none;
+	display: none;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	cursor: pointer;
+}
+.group-more > svg {
+	display: block;
+	fill: currentColor;
+}
+:is(.tab-group-label, .tab-group-header):is(:hover, :focus-within, .open) > .group-more {
+	display: flex;
+}
+.tab-group-label > .group-more {
+	position: absolute;
+	right: -3px;
+	top: -3px;
+	z-index: 3;
+	width: 13px;
+	height: 9px;
+	border-radius: 2.5px;
+	background: var(--group-color);
+	color: var(--group-on);
+	box-shadow: var(--badge-ring);
+}
+.tab-group-label > .group-more > svg {
+	width: 8px;
+	height: 3px;
+}
+/* a bigger target than the badge it looks like */
+.tab-group-label > .group-more::before {
+	content: "";
+	position: absolute;
+	inset: -4px;
+}
+.window.blocks-big .tab-group-label > .group-more {
+	right: -4px;
+	top: -4px;
+	width: 19px;
+	height: 13px;
+	border-radius: 3.5px;
+}
+.window.blocks-big .tab-group-label > .group-more > svg {
+	width: 12px;
+	height: 4px;
+}
+.group-more:hover {
+	filter: brightness(0.94);
+}
+.group-more:focus-visible {
+	outline: 2px solid var(--focus-ring);
+	outline-offset: 1px;
+}
+
+/* List: the band is one block with the group's header line and its rows;
+   its edges are the rows' edges. The header line is built like a row: the
+   chevron in a box as wide as the favicon box, so it is centred on the
+   favicons, the name on the title column, then "8 tabs", and ⋯ at the right
+   ending where the rows' badges end (before the freshness bars,
+   layout/view-list.css). The rows keep their own state edges and chips;
+   nothing of the group sits outside them. */
+.tab-group-band {
+	margin: 3px 0;
+	padding: 0 0 4px;
+	border-radius: 6px;
+	background: var(--group-wash);
+}
+.tab-group-band.empty {
+	padding-bottom: 0;
+}
+.tab-group-header {
+	/* the freshness bars and their gap (view-list.css .tab-fresh) */
+	--fresh-col: calc(15px + 1px + 0.5rem);
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-width: 0;
+	min-height: 1.5rem;
+	box-sizing: border-box;
+	padding: 0 0.4rem;
+	border-left: 3px solid transparent;
+	border-radius: 6px 6px 0 0;
+	/* a narrow card: the name, then the count, give way; nothing spills */
+	overflow: hidden;
+	font-size: calc(12px * var(--tmp-font-size));
+	line-height: 1.2;
+	white-space: nowrap;
+	color: var(--text);
+	cursor: pointer;
+	user-select: none;
+}
+.compact .tab-group-header {
+	--fresh-col: calc(11px + 1px + 0.5rem);
+}
+.tab-group-band.empty > .tab-group-header {
+	border-radius: 6px;
+}
+.tab-group-header:hover,
+.tab-group-header.open {
+	background: var(--group-fill);
+}
+.tab-group-header.drop-before {
+	box-shadow: inset 0 3px 0 var(--drop-marker);
+}
+.tab-group-header.drop-after {
+	box-shadow: inset 0 -3px 0 var(--drop-marker);
+}
+.tab-group-header.static {
+	cursor: default;
+}
+.tab-group-header.static:hover {
+	background: none;
+}
+.tab-group-header:focus-visible {
+	outline: 2px solid var(--focus-ring);
+	outline-offset: -2px;
+}
+.tab-group-header > .group-chevron {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.1rem;
+	height: 1.1rem;
+}
+.tab-group-header > .group-chevron::before {
+	content: "";
+	width: 4px;
+	height: 4px;
+	border-right: 1.6px solid var(--group-text);
+	border-bottom: 1.6px solid var(--group-text);
+	transform: translateY(-1px) rotate(45deg);
+}
+.tab-group-header.collapsed > .group-chevron::before {
+	transform: translateX(-1px) rotate(-45deg);
+}
+/* a saved window's group: no collapse, no chevron (the name stays on the title column) */
+.tab-group-header.static > .group-chevron::before {
+	content: none;
+}
+.tab-group-header > .group-name {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-weight: 700;
+	color: var(--group-text);
+}
+.tab-group-header > .group-name.unnamed {
+	font-weight: 600;
+	font-style: italic;
+}
+.tab-group-header > .group-count {
+	flex: 0 10 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--text-muted);
+	font-size: calc(11px * var(--tmp-font-size));
+}
+.tab-group-header > .group-more {
+	width: 22px;
+	height: 18px;
+	margin: 0 var(--fresh-col) 0 auto;
+	border-radius: 4px;
+	background: var(--surface);
+	color: var(--text);
+}
+.tab-group-header > .group-more > svg {
+	width: 12px;
+	height: 4px;
+}
+
+/* The group's options (GroupMenu.tsx): in the page's body at a fixed place
+   under the label (tile views) or right-aligned under the header line's ⋯
+   (list), kept inside the popup by the component */
+.group-menu {
+	position: fixed;
+	z-index: 100000;
+	/* as wide as its longest line at a large text size, 196px at least */
+	width: max-content;
+	min-width: 196px;
+	max-width: calc(100vw - 12px);
+	box-sizing: border-box;
+	padding: 8px;
+	border: 1px solid var(--popover-border);
+	border-radius: 8px;
+	background: var(--surface);
+	box-shadow: var(--shadow-popover);
+	color: var(--popover-text);
+	font-size: calc(12px * var(--tmp-font-size));
+	line-height: 1.2;
+	text-align: left;
+}
+.group-menu .group-name-input {
+	display: block;
+	width: 100%;
+	height: calc(24px * max(1, var(--tmp-font-size)));
+	box-sizing: border-box;
+	margin: 0;
+	padding: 0 7px;
+	border: 1px solid var(--focus-ring);
+	border-radius: 4px;
+	background: var(--tile-bg);
+	color: var(--text);
+	font: inherit;
+	font-weight: 600;
+}
+.group-menu .group-swatches {
+	display: flex;
+	justify-content: space-between;
+	margin: 9px 1px 8px;
+}
+.group-menu .group-swatch {
+	flex: none;
+	width: 14px;
+	height: 14px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: var(--swatch);
+	cursor: pointer;
+}
+.group-menu .group-swatch.current {
+	box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--text);
+}
+.group-menu .group-swatch:focus-visible {
+	outline: 2px solid var(--focus-ring);
+	outline-offset: 3px;
+}
+.group-menu .group-menu-line {
+	height: 1px;
+	margin: 0 -8px 4px;
+	background: var(--divider);
+}
+.group-menu .group-menu-item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	min-height: 26px;
+	margin: 0;
+	padding: 0 6px;
+	border: 0;
+	border-radius: 4px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.group-menu .group-menu-item:hover,
+.group-menu .group-menu-item:focus-visible {
+	background: var(--row-hover);
+	outline: none;
+}
+.group-menu .group-menu-icon.icon {
+	flex: none;
+	float: none;
+	width: 16px;
+	height: 16px;
+	margin: 0;
+	border: 0;
+	border-radius: 0;
+	background-color: transparent;
+	background-size: 16px 16px;
+}
+.group-menu .group-menu-count {
+	margin-left: auto;
+	min-width: 16px;
+	box-sizing: border-box;
+	padding: 0 4px;
+	border: 1px solid var(--chip-border);
+	border-radius: 8px;
+	background: var(--chip-bg);
+	color: var(--text-muted);
+	font-size: calc(10px * var(--tmp-font-size));
+	line-height: calc(14px * var(--tmp-font-size));
+	text-align: center;
+}

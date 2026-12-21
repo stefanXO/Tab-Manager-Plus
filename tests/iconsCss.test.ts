@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { familyCss, ICON_CLASSES, STATS_CLASSES } from "../src/icons/css.ts";
+import { familyCss, ICON_CLASSES, STATS_CLASSES, GROUP_CLASSES } from "../src/icons/css.ts";
 import { ICON_NAMES, type IconFamily } from "../src/icons/types.ts";
 import { family } from "../src/icons/families/muted.ts";
 
@@ -100,13 +100,13 @@ test("no favicon icon: the tab.css fallback stays", () => {
 	assert.ok(!familyCss({ id: "muted", label: "F", icons: { save: def } } as IconFamily).includes("--fav"));
 });
 
-test("the stats card's line icons: position, opener and copies use the family's list, add and duplicates icons", () => {
+test("the stats card's line icons: position, opener, copies and group use the family's list, add and duplicates icons", () => {
 	const css = familyCss(fam);
 	for (const [cls, name] of Object.entries(STATS_CLASSES)) {
-		assert.ok(ICON_CLASSES[name as keyof typeof ICON_CLASSES], name + " is a toolbar icon");
+		assert.ok(ICON_NAMES.includes(name), name + " is a toolbar icon");
 		assert.ok(rule(css, "." + cls), cls);
 	}
-	assert.deepEqual(STATS_CLASSES, { "stats-icon-position": "view-vertical", "stats-icon-opener": "add", "stats-icon-copies": "duplicates" });
+	assert.deepEqual(STATS_CLASSES, { "stats-icon-position": "view-vertical", "stats-icon-opener": "add", "stats-icon-copies": "duplicates", "stats-icon-group": "group" });
 	// the same image as the toolbar button it stands for
 	assert.equal(value(rule(css, ".stats-icon-opener")), value(rule(css, ".icon.add")));
 	assert.equal(value(rule(css, ".stats-icon-copies")), value(rule(css, ".icon.duplicates")));
@@ -151,4 +151,15 @@ test("the real family draws a sun and a moon for the header's Light and Dark", (
 	const at = (c : string) => value(rule(css, '.icon.theme[data-choice="' + c + '"]'));
 	assert.ok(at("system") && at("light") && at("dark"));
 	assert.equal(new Set([at("system"), at("light"), at("dark")]).size, 3);
+});
+
+test("a tab group header's buttons: classes of their own, the window's color and add drawings", () => {
+	const css = familyCss(family);
+	for (const cls of Object.keys(GROUP_CLASSES)) assert.ok(rule(css, ".icon." + cls), cls);
+	assert.equal(value(rule(css, ".icon.group-recolor")), value(rule(css, ".icon.colors")));
+	assert.equal(value(rule(css, ".icon.group-add")), value(rule(css, ".icon.add")));
+	// rename, ungroup and the window's group are drawings of their own
+	assert.equal(new Set(Object.keys(GROUP_CLASSES).map((cls) => value(rule(css, ".icon." + cls)))).size, 5);
+	// none of them is a window or toolbar class
+	for (const cls of Object.keys(GROUP_CLASSES)) assert.ok(!Object.values(ICON_CLASSES).includes(cls), cls);
 });

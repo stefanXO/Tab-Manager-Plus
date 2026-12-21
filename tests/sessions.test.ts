@@ -20,6 +20,27 @@ describe("newSessionId", () => {
 	});
 });
 
+describe("buildSavedWindow: tab groups", () => {
+	const grp = (id : number, title : string) => ({ id, windowId: 1, title, color: "blue" as const, collapsed: false });
+	const base = { id: "x", now: 1, windowsInfo: { id: 1 }, name: "", incognito: false, firefox: false };
+	test("keeps only the groups its tabs use", () => {
+		const tabs = [tab(1, 0, "https://a.com", { groupId: 5 }), tab(1, 1, "https://b.com", { groupId: -1 })];
+		const s = buildSavedWindow({ ...base, tabs, groups: new Map([[5, grp(5, "Work")], [6, grp(6, "Other")]]) });
+		assert.deepEqual(s.tabGroups, [{ id: 5, title: "Work", color: "blue", collapsed: false }]);
+		assert.equal(s.tabs[0].groupId, 5);
+	});
+	test("carries a collapsed group through", () => {
+		const tabs = [tab(1, 0, "https://a.com", { groupId: 5 })];
+		const s = buildSavedWindow({ ...base, tabs, groups: new Map([[5, { ...grp(5, "Work"), collapsed: true }]]) });
+		assert.equal(s.tabGroups?.[0].collapsed, true);
+	});
+	test("has no tabGroups key when no tab is in a group", () => {
+		const tabs = [tab(1, 0, "https://a.com")];
+		assert.equal("tabGroups" in buildSavedWindow({ ...base, tabs, groups: new Map([[5, grp(5, "Work")]]) }), false);
+		assert.equal("tabGroups" in buildSavedWindow({ ...base, tabs }), false);
+	});
+});
+
 describe("buildSavedWindow", () => {
 	const tabs = [tab(1, 0, "https://github.com/a/b"), tab(1, 1, "https://github.com/c/d")];
 	const base = { id: "x", now: 1234, tabs, windowsInfo: { id: 1 }, name: "", incognito: false, firefox: false };

@@ -13,6 +13,7 @@ import * as browser from 'webextension-polyfill';
 import {getSetting} from "@helpers/settings";
 import {openTabsAt, ISavedTabOpen} from "@helpers/openTabs";
 import {tabLimiter} from "@helpers/tabLimit";
+import {regroupMoved} from "@helpers/tabGroups";
 import {holdWindow, releaseWindow, isHeld} from "@background/limitHold";
 
 // must stay synchronous: it runs during the service worker's first event loop
@@ -99,6 +100,7 @@ export async function openSavedTabs(windowId : number, index : number | undefine
 	holdWindow(windowId);
 	try {
 		const opened = await openTabsAt((data) => browser.tabs.create(data), windowId, index, tabs, IS_FIREFOX);
+		await regroupMoved(windowId, new Set(opened));
 		return opened.length;
 	} finally {
 		releaseWindow(windowId);

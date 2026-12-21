@@ -21,8 +21,15 @@ export interface ITabManagerActions {
 	// does the same for a modifier or right-click), so Space can select it
 	cursorTo(id : number) : void;
 	deleteTab(id : number) : void;
+	// collapse or expand a tab group in the browser (the popup shows it as the browser has it)
+	toggleBrowserCollapse(groupId : number) : void;
 	// a tab drag starts: its drag data, the tabs it takes (./dragPayload.ts)
 	drag(e : React.DragEvent<HTMLDivElement>, id : number) : string;
+	// a tab group's drag starts (its label or header line): the drag data
+	// (../dragPayload.ts GROUP_DRAG); `name` and `color` for the drag image
+	dragGroup(e : React.DragEvent<HTMLDivElement>, group : { groupId : number, windowId : number, tabIds : number[] }, name : string, color : string) : string;
+	// the group's options menu: "Move to new window"
+	groupToNewWindow(groupId : number) : void;
 	// dropped on an open tab / on an open window with no tab next to it;
 	// `dragged`: what the drop event carries (null: none of this popup's tab
 	// drags, or nothing readable)

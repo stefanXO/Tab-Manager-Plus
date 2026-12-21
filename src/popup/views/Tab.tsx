@@ -13,11 +13,12 @@ import {sendAndWait} from "../messaging";
 import {isSavedWindowDrag} from "../sessionOrder";
 import {SAVED_TAB_DRAG, isSavedTabDrag} from "../savedDrag";
 import {OPEN_TAB_DRAG, isOpenTabDrag} from "../savedAdd";
-import {readTabDrag, isTabDrag} from "../dragPayload";
+import {readTabDrag, isTabDrag, isGroupDrag} from "../dragPayload";
 import {tabDropBefore} from "../tabDropSide";
 import {batchedTimeout} from "../batchedTimer";
 import {privateIcon} from "../privateIcon";
 import {cssUrl} from "../cssUrl";
+import {groupCss} from "@helpers/tabGroups";
 
 export class Tab extends React.Component<ITab, ITabState> {
 	static contextType = ManagerContext;
@@ -142,11 +143,14 @@ export class Tab extends React.Component<ITab, ITabState> {
 				" tab-" +
 				this.props.tab.id +
 				" " +
-				(this.props.layout === LAYOUT.list ? "vertical " : "blocks "),
+				(this.props.layout === LAYOUT.list ? "vertical " : "blocks ") +
+				// in a tab group (css/components/tab.css)
+				(this.props.group ? "grouped " : ""),
 			style: {
 				...(this.props.layout === LAYOUT.list ? {} : this.favIconStyle()),
 				// position in the window, staggers the entrance animation
-				"--i": this.props.tab.index
+				"--i": this.props.tab.index,
+				...(this.props.group ? { "--group-color": groupCss(this.props.group.color) } : {})
 			} as React.CSSProperties,
 			id: this.props.id,
 			onClick: this.click,
@@ -303,7 +307,7 @@ export class Tab extends React.Component<ITab, ITabState> {
 		// dragged saved tabs are gone) or change nothing (the tab on its own
 		// place): no marker. The window around says the not-allowed cursor
 		// (Window.dragOver, which asks the same).
-		if ((isSavedTabDrag(e.dataTransfer?.types) || isOpenTabDrag(e.dataTransfer?.types)) && !this.context.openDropOver(this.props.window.id, this.props.tab.id, first)) {
+		if ((isSavedTabDrag(e.dataTransfer?.types) || isOpenTabDrag(e.dataTransfer?.types) || isGroupDrag(e.dataTransfer?.types)) && !this.context.openDropOver(this.props.window.id, this.props.tab.id, first)) {
 			if (before || this.state.dragFavIcon) {
 				this.setState({ draggingOver: "", dragFavIcon: "" });
 				this.forceUpdate();
