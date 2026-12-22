@@ -614,6 +614,13 @@ describe("the Undo", () => {
 	});
 
 	// R7
+	test("Firefox: a new tab that comes back as a new tab is not counted as lost", async () => {
+		const { api } = fake();
+		api.firefox = true;
+		const ws : OpenWindow[] = [{ id: 1, tabs: [{ id: 91, url: "about:newtab", windowId: 1, index: 0 }, { id: 92, url: "https://k.test/", windowId: 1, index: 1 }] }];
+		assert.deepEqual(await undoClose(record(closeStep([ws[0].tabs![0]], ws, NOW)!), api, false), { total: 1, failed: 0 });
+	});
+
 	test("Firefox: an about: page that comes back empty is counted", async () => {
 		const ws : OpenWindow[] = [{ id: 1, tabs: [{ id: 1, url: "about:config", windowId: 1, index: 0 }, { id: 2, url: "https://ok.test/", windowId: 1, index: 1 }] }];
 		const { api } = fake();
@@ -740,6 +747,24 @@ describe("Undos one after the other (each close its own record)", () => {
 		assert.equal(b.shape(), "B A C | X");
 		await undoClose(await b.closeTabs(["B"]), b.undo, false, reopened);
 		assert.equal(b.shape(), "B A C | X");
+	});
+
+	test("another tab moved far away meanwhile does not take the tab along", async () => {
+		const b = browserState([["A", "B", "C", "D", "E", "F"]]);
+		const c = await b.closeTabs(["C"]);
+		await b.undo.moveTab!(b.windows.get(1)![0], 4);
+		assert.equal(b.shape(), "B D E F A");
+		await undoClose(c, b.undo, false);
+		assert.equal(b.shape(), "B C D E F A");
+	});
+
+	test("a window of 300 tabs: one closed, then the window; the window Undone, then the tab: the old order", async () => {
+		const b = browserState([Array.from({ length: 300 }, (_, i) => "t" + i)]);
+		const reopened = newReopened(), before = b.shape();
+		const one = await b.closeTabs(["t50"]), w = await b.closeWindowOf("t0");
+		await undoClose(w, b.undo, false, reopened);
+		await undoClose(one, b.undo, false, reopened);
+		assert.equal(b.shape(), before);
 	});
 
 	test("a window the list brings back: its tabs' new ids count for the Undos of other closes of it", async () => {

@@ -55,7 +55,7 @@ export const windowAge = "windowAge";
 // the pop-out window's place and size of last time (helpers/popout.ts)
 export const popoutBounds = "popoutBounds";
 export const sessions = "sessions";
-// true once the Undo of a close asked for the "sessions" permission and got an answer
+// true once the Undo of a close asked for the "sessions" permission
 export const closeUndoAsked = "closeUndoAsked";
 // storage.session: the closes an Undo can take back (helpers/closeUndo.ts CloseRecord)
 export const closeUndoRecords = "closeUndoRecords";

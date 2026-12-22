@@ -9,7 +9,7 @@ import * as S from "@strings";
 import * as browser from 'webextension-polyfill';
 import {holdWindow, releaseWindow} from "@background/limitHold";
 import {setLocalStorage} from "@helpers/storage";
-import {CloseRecords, Queue, closeAndNote, closedText, startUndo, undoClose, reopenedFromStore, reopenedToStore} from "@helpers/closeUndo";
+import {REMOVE_WAIT_MS, CloseRecords, Queue, closeAndNote, closedText, startUndo, undoClose, reopenedFromStore, reopenedToStore} from "@helpers/closeUndo";
 import type {CloseRecord, UndoBrowser, UndoResult, OpenData, Recent} from "@helpers/closeUndo";
 
 const jobs = new Queue();
@@ -60,6 +60,22 @@ export function setupCloseUndoListeners() {
 	browser.windows.onRemoved.addListener((windowId) => watchedClosed(records.windowClosed(windowId)));
 }
 
+// Chrome answers windows.remove before the window is gone (its pages may be
+// slow to leave, or ask): done when it is, or after REMOVE_WAIT_MS
+function removeWindow(id : number) : Promise<void> {
+	return new Promise((done) => {
+		const end = () => {
+			clearTimeout(timer);
+			browser.windows.onRemoved.removeListener(gone);
+			done();
+		};
+		const gone = (windowId : number) => { if (windowId === id) end(); };
+		const timer = setTimeout(end, REMOVE_WAIT_MS);
+		browser.windows.onRemoved.addListener(gone);
+		browser.windows.remove(id).catch(end);
+	});
+}
+
 // Closes the tabs `ids` (or the window `windowId`). Answers the record's id
 // and its notice's text, or nothing when nothing closed. Each close is a
 // record of its own, with its own Undo.
@@ -69,7 +85,7 @@ export function closeTabs(ids : number[] = [], windowId? : number) : Promise<{ i
 		await closeAndNote(ids, windowId, {
 			windows: () => browser.windows.getAll({ populate: true }),
 			tabIds: async (id) => (await browser.tabs.query({ windowId: id })).map((t) => t.id!),
-			removeWindow: (id) => browser.windows.remove(id),
+			removeWindow,
 			removeTab: (id) => browser.tabs.remove(id),
 		}, Date.now(), async (s) => {
 			// storage full or failing: the close goes on, without an Undo
@@ -126,7 +142,9 @@ export function undoClosedTabs(id : number, byAddress = false) : Promise<UndoRes
 			},
 			createWindow: async (d) => {
 				const data : browser.Windows.CreateCreateDataType = { incognito: d.incognito, ...extra(d) };
-				if (d.type) data.type = d.type as browser.Windows.CreateType;
+				// an installed app's window ("app") cannot be made: a popup
+				// window is the closest
+				if (d.type) data.type = "popup";
 				for (const key of ["left", "top", "width", "height"] as const) if (typeof d[key] === "number") data[key] = d[key];
 				const w = await browser.windows.create(data);
 				hold(w.id);

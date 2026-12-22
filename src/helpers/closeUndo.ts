@@ -16,7 +16,7 @@
 // No browser calls in here: the worker passes them in, the tests a fake.
 // Unit tested in tests/closeUndo.test.ts.
 
-import { firefoxCanOpen } from "./aboutPages.ts";
+import { firefoxCanOpen, firefoxNewTab } from "./aboutPages.ts";
 
 export const SESSIONS_PERMISSION = { permissions: ["sessions" as const] };
 // a recently closed entry older than the close by more than this is not ours
@@ -554,7 +554,7 @@ function newest(map : Map<number, number>, id : number) : number {
 	for (let i = 0; i < 20 && map.has(id); i++) id = map.get(id)!;
 	return id;
 }
-const REOPENED_KEEP = 200;
+const REOPENED_KEEP = 5000;
 const ORDERS_KEEP = 50;
 function remember<V>(map : Map<number, V>, from : number, to : V) {
 	map.delete(from);
@@ -615,16 +615,21 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 		if (now !== id && open.has(now)) remap.set(id, now);
 	}
 	const into = (windowId : number) => remap.get(windowId) ?? (open.has(windowId) ? windowId : undefined);
-	const reopen = (t : ClosedTab, to : number | undefined) => { if (typeof to === "number") remember(reopened.tabs, t.id, to); };
+	// a tab's ids: the one it has, and those it had before it was opened again
+	const olds = new Map<number, number[]>();
+	for (const from of reopened.tabs.keys()) {
+		const id = newest(reopened.tabs, from);
+		olds.set(id, [...(olds.get(id) || []), from]);
+	}
+	const idsOf = (id : number) => new Set([id, ...(olds.get(id) || [])]);
+	const reopen = (t : ClosedTab, to : number | undefined) => {
+		if (typeof to !== "number") return;
+		olds.set(to, [...idsOf(t.id)]);
+		remember(reopened.tabs, t.id, to);
+	};
 	// the tab orders known: those of closes Undone before, and this one's
 	// (the oldest first)
 	const orders = [...reopened.orders, ...all.steps.flatMap((s) => (s.orders || []).map((ids) => ({ at: s.at, ids })))].sort((a, b) => a.at - b.at);
-	// a tab's ids: the one it has, and those it had before it was opened again
-	const idsOf = (id : number) => {
-		const out = new Set([id]);
-		for (const from of reopened.tabs.keys()) if (newest(reopened.tabs, from) === id) out.add(from);
-		return out;
-	};
 	// Whether tab a was left of tab b, by the newest order that holds both
 	// (a tab moved since an older close is where it was moved to); undefined
 	// when none does
@@ -636,22 +641,27 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 		return undefined;
 	};
 	// Where tab `t` goes back in window `windowId` (`self`: its own id when
-	// it is in the window already): right of the last tab there that was
-	// left of it, else left of the first that was right of it; else its old
-	// place.
+	// it is in the window already): the place with the fewest tabs there on
+	// the wrong side of it (one tab moved since does not take it along), next
+	// to the tab that was left of it, else to the one that was right of it;
+	// its old place when no order tells.
 	const placeOf = async (t : ClosedTab, windowId : number, self? : number) : Promise<number> => {
 		if (!api.windowTabIds) return t.index;
-		const row = (await api.windowTabIds(windowId).catch(() => [] as number[])).filter((id) => id !== self);
 		const me = idsOf(t.id);
-		let last = -1, first = -1;
-		row.forEach((id, i) => {
-			const left = leftOf(idsOf(id), me);
-			if (left === true) last = i;
-			else if (left === false && first < 0) first = i;
+		const row = (await api.windowTabIds(windowId).catch(() => [] as number[])).filter((id) => id !== self).map((id) => leftOf(idsOf(id), me));
+		if (row.every((left) => left === undefined)) return t.index;
+		let wrong = row.filter((left) => left === true).length;
+		let best = 0, least = wrong, nextToLeft = false;
+		row.forEach((left, i) => {
+			if (left === true) wrong--;
+			else if (left === false) wrong++;
+			if (wrong < least || (wrong === least && !nextToLeft)) {
+				best = i + 1;
+				least = wrong;
+				nextToLeft = left === true;
+			}
 		});
-		if (last >= 0) return last + 1;
-		if (first >= 0) return first;
-		return t.index;
+		return best;
 	};
 	// in each window that got tabs back, the tab to make active at the end:
 	// the one closed while active (the oldest close wins), else as before
@@ -674,7 +684,7 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 	});
 	// a tab that came back without its address (refused, or a Firefox about:
 	// page it will not open) counts as not opened again
-	const lost = (t : ClosedTab, made : { lost : boolean } | null) => !made || made.lost || (!!t.url && !data(t).url);
+	const lost = (t : ClosedTab, made : { lost : boolean } | null) => !made || made.lost || (!!t.url && !data(t).url && !firefoxNewTab(t.url));
 	const reopenWindow = async (w : ClosedWindow, tabs : ClosedTab[]) => {
 		const [first, ...others] = tabs;
 		const base = { ...data(first), incognito: w.incognito, ...(w.type ? { type: w.type } : {}) };
