@@ -58,7 +58,7 @@ import {splitByKind, planMove, planAdd, whyUnsavable, dropErrorText, openMoveVer
 import {SavedWrites, SavedChange} from "../savedWrites";
 import {stampUpdated} from "../savedUpdated";
 import {moveUndoRecord, undoMove, emptiedText, undoneText, UndoOffers, MoveUndo} from "../moveUndo";
-import {SESSIONS_PERMISSION, closedText, notReopenedText, liveRecords} from "@helpers/closeUndo";
+import {SESSIONS_PERMISSION, STILL_OPEN_TEXT, closedText, notReopenedText, liveRecords} from "@helpers/closeUndo";
 import type {UndoResult} from "@helpers/closeUndo";
 import type {SavedTabRef} from "../sessionKeys";
 import {stackTiles, stackKind, encodeSaved, encodeIds, TabDrag, isOwnDrag, isTextField} from "../dragPayload";
@@ -2340,7 +2340,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			const result = answer as UndoResult | { taken : true } | undefined;
 			// gone (or failed): say so; taken by an Undo before: nothing to say
 			const text = !result ? "Could not open the tabs again" : "taken" in result ? "" : notReopenedText(result.total, result.failed);
-			if (text && !this.unmounted) this.board.error(text);
+			if (this.unmounted) return;
+			if (text) this.board.error(text);
+			else if (result && "total" in result && result.total === 0) this.board.info(STILL_OPEN_TEXT);
 		}, (e) => {
 			console.error(e);
 			if (!this.unmounted) this.board.error("Could not open the tabs again");

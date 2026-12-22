@@ -143,6 +143,10 @@ export function closedText(record : { steps : CloseStep[] }) : string {
 	return "Closed " + tabWord;
 }
 
+// what an Undo says that found all its tabs still open (their page asks
+// "Leave site?", or the answer was Stay)
+export const STILL_OPEN_TEXT = "Nothing to bring back: still open";
+
 // the error after an Undo that could not bring every tab back; "" when all came
 export function notReopenedText(total : number, failed : number) : string {
 	if (failed <= 0) return "";
@@ -223,20 +227,21 @@ export interface TakenRecord {
 	taken : number;
 }
 // A noted tab an Undo found still open: its page may be asking "Leave
-// site?" (Chrome keeps tabs.remove pending until the answer, and resolves
-// windows.remove at once while the whole window waits for it). If it closes
-// after all (Leave) within its close's PRUNE_MS, it gets a record of its own,
-// which the next page offers; the tabs of a window the close noted, closing
-// with that window, get one record with it. In storage, so a worker that
-// stopped meanwhile still knows them.
+// site?" (its window, closed whole, waits for the answer with all its tabs;
+// measured in Chrome 154 and Firefox 162). If it closes
+// within WATCH_MS of the Undo (Leave), it gets a record of its own, which the
+// next page offers; the tabs of a window the close noted get one record, with
+// the window. The browser does not say when the answer was Stay: hence the
+// short time, and a tab of such a window closing without it ends the watch.
+// In storage, so a worker that stopped meanwhile still knows them.
 export interface WatchedTab {
 	watch : ClosedTab;
-	// when its close was
-	at : number;
+	until : number;
 	// the window its close noted as closed, and that close's tab orders
 	window? : ClosedWindow;
 	orders? : number[][];
-	// the window it is closing with (tabs.onRemoved said so)
+	// the window it is closing with (tabs.onRemoved comes before
+	// windows.onRemoved)
 	closingIn? : number;
 }
 interface RecordState {
@@ -250,13 +255,17 @@ interface RecordState {
 // than PRUNE_COUNT of them (the oldest go).
 export const PRUNE_MS = 10 * 60000;
 const PRUNE_COUNT = 10;
-const WATCH_COUNT = 100;
+export const WATCH_MS = 60000;
 export class CloseRecords {
 	private readonly queue = new Queue();
 	private readonly storage : RecordStorage;
 	private readonly now : () => number;
 	// the last id given: ids never repeat
 	private last = 0;
+	// whether tabs may be watched (true until the storage was read once), so
+	// that not every tab closed in the browser reads it
+	private watching = true;
+	private adding = 0;
 	constructor(storage : RecordStorage, now : () => number) {
 		this.storage = storage;
 		this.now = now;
@@ -306,50 +315,57 @@ export class CloseRecords {
 			return record || (s.taken.some((r) => r.id === id) ? "taken" : undefined);
 		});
 	}
-	// the tabs of `record` an Undo found still open (UndoResult.stillOpen)
+	// the tabs of `record` an Undo found still open (UndoBrowser.stillOpen)
 	watch(record : { steps : CloseStep[] }, stillOpen : readonly ClosedTab[]) : Promise<unknown> {
+		this.watching = true;
+		this.adding++;
 		return this.change((s) => {
+			this.adding--;
 			for (const t of stillOpen) {
-				const step = record.steps.find((x) => x.tabs.some((o) => o.id === t.id));
+				const step = record.steps.find((x) => x.tabs.includes(t));
 				if (!step) continue;
 				const window = step.windows.find((w) => w.id === t.windowId);
 				s.watched = s.watched.filter((w) => w.watch.id !== t.id);
-				s.watched.push({ watch: t, at: step.at, ...(window ? { window } : {}), ...(step.orders ? { orders: step.orders } : {}) });
+				s.watched.push({ watch: t, until: this.now() + WATCH_MS, ...(window ? { window } : {}), ...(step.orders ? { orders: step.orders } : {}) });
 			}
 		});
 	}
-	// tabs.onRemoved: a watched tab that closed on its own gets a record; one
-	// closing with its window waits for windowClosed
+	// tabs.onRemoved: a watched tab gets a record; one closing with its window
+	// waits for windowClosed
 	tabClosed(tabId : number, windowId : number, windowClosing : boolean) : Promise<CloseRecord | undefined> {
-		return this.change((s) => {
+		return this.changeWatched((s) => {
 			const w = s.watched.find((x) => x.watch.id === tabId);
-			if (!w) {
-				s.unchanged = true;
-				return undefined;
-			}
+			if (!w) return false;
 			if (windowClosing) {
 				w.closingIn = windowId;
 				return undefined;
 			}
-			s.watched = s.watched.filter((x) => x !== w);
-			return this.newRecord(s, { at: this.now(), tabs: [w.watch], windows: [], ...(w.orders ? { orders: w.orders } : {}) });
+			// the window closes whole or, after Stay, not at all: this one
+			// the user closed
+			s.watched = s.watched.filter((x) => x !== w && !(w.window && x.window?.id === w.window.id));
+			return w.window ? undefined : this.newRecord(s, { at: this.now(), tabs: [w.watch], windows: [], ...(w.orders ? { orders: w.orders } : {}) });
 		});
 	}
 	// windows.onRemoved: the watched tabs that closed with window `windowId`
 	// get one record, with the window when their close noted it
 	windowClosed(windowId : number) : Promise<CloseRecord | undefined> {
-		return this.change((s) => {
-			const gone = s.watched.filter((w) => w.closingIn === windowId || (w.closingIn === undefined && w.watch.windowId === windowId));
-			if (gone.length === 0) {
-				s.unchanged = true;
-				return undefined;
-			}
-			s.watched = s.watched.filter((w) => !gone.includes(w));
-			const tabs = gone.map((w) => w.watch).sort((a, b) => a.index - b.index);
-			const window = gone.find((w) => w.window)?.window;
-			const windows = window && tabs.every((t) => t.windowId === window.id) ? [window] : [];
+		return this.changeWatched((s) => {
+			const gone = s.watched.filter((w) => w.closingIn === windowId);
+			if (gone.length === 0) return false;
+			s.watched = s.watched.filter((w) => w.closingIn !== windowId);
+			const windows = [...new Map(gone.flatMap((w) => w.window ? [[w.window.id, w.window] as const] : [])).values()];
 			const orders = [...new Map(gone.flatMap((w) => w.orders || []).map((o) => [o.join(), o])).values()];
-			return this.newRecord(s, { at: this.now(), tabs, windows, ...(orders.length ? { orders } : {}) });
+			return this.newRecord(s, { at: this.now(), tabs: gone.map((w) => w.watch), windows, orders });
+		});
+	}
+	// `edit` answers false when it changed nothing
+	private changeWatched(edit : (s : RecordState) => CloseRecord | undefined | false) : Promise<CloseRecord | undefined> {
+		if (!this.watching) return Promise.resolve(undefined);
+		return this.change((s) => {
+			const out = edit(s);
+			if (out !== false) return out;
+			s.unchanged = true;
+			return undefined;
 		});
 	}
 	private change<T>(edit : (s : RecordState) => T) : Promise<T> {
@@ -359,10 +375,11 @@ export class CloseRecords {
 			const s : RecordState = {
 				list: validRecords(value).filter((r) => lastClose(r) > since),
 				taken: takenRecords(value).filter((r) => r.taken > since),
-				watched: watchedTabs(value).filter((w) => w.at > since),
+				watched: watchedTabs(value).filter((w) => w.until > this.now()),
 			};
 			const out = edit(s);
-			if (!s.unchanged) await this.storage.set([...s.taken.slice(-PRUNE_COUNT), ...s.watched.slice(-WATCH_COUNT), ...s.list.slice(-PRUNE_COUNT)]);
+			this.watching = s.watched.length > 0 || this.adding > 0;
+			if (!s.unchanged) await this.storage.set([...s.taken.slice(-PRUNE_COUNT), ...s.watched, ...s.list.slice(-PRUNE_COUNT)]);
 			return out;
 		});
 	}
@@ -372,10 +389,10 @@ export class CloseRecords {
 function lastClose(r : CloseRecord) : number {
 	return r.steps[r.steps.length - 1].at;
 }
-// a record (a watched tab) goes PRUNE_MS after its (last) close
+// a record goes PRUNE_MS after its last close, a watched tab at its time
 function nextPrune(s : RecordState) : number | undefined {
-	const all = [...s.list.map(lastClose), ...s.watched.map((w) => w.at)];
-	return all.length ? Math.min(...all) + PRUNE_MS : undefined;
+	const all = [...s.list.map((r) => lastClose(r) + PRUNE_MS), ...s.watched.map((w) => w.until)];
+	return all.length ? Math.min(...all) : undefined;
 }
 function takenRecords(value : unknown) : TakenRecord[] {
 	return (Array.isArray(value) ? value : []).filter((r) : r is TakenRecord =>
@@ -383,7 +400,7 @@ function takenRecords(value : unknown) : TakenRecord[] {
 }
 function watchedTabs(value : unknown) : WatchedTab[] {
 	return (Array.isArray(value) ? value : []).filter((r) : r is WatchedTab =>
-		!!r && typeof r === "object" && typeof r.at === "number" && !!r.watch && typeof r.watch === "object" && typeof r.watch.id === "number");
+		!!r && typeof r === "object" && typeof r.until === "number" && !!r.watch && typeof r.watch === "object" && typeof r.watch.id === "number");
 }
 function validRecords(value : unknown) : CloseRecord[] {
 	return (Array.isArray(value) ? value : []).filter((r) : r is CloseRecord =>
@@ -499,6 +516,9 @@ export interface UndoBrowser {
 	// the ids of a window's tabs in their order; moves a tab in its window
 	windowTabIds?(windowId : number) : Promise<number[]>;
 	moveTab?(tabId : number, index : number) : Promise<unknown>;
+	// the noted tabs still open, left alone (CloseRecords.watch); told before
+	// anything opens, which takes a while: they may close meanwhile
+	stillOpen?(tabs : ClosedTab[]) : Promise<unknown>;
 	firefox : boolean;
 	log?(...args : unknown[]) : void;
 }
@@ -545,9 +565,6 @@ function remember<V>(map : Map<number, V>, from : number, to : V) {
 export interface UndoResult {
 	total : number;
 	failed : number;
-	// the noted tabs still open (left alone): their page may still be asking
-	// "Leave site?" (the worker watches them, CloseRecords.watch)
-	stillOpen? : ClosedTab[];
 }
 
 // Opens with `data`; then without the container (gone since); then without
@@ -589,7 +606,7 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 	const record = { steps: steps.filter((s) => s.tabs.length > 0) };
 	const result : UndoResult = { total: record.steps.reduce((n, s) => n + s.tabs.length, 0), failed: 0 };
 	const stillOpen = all.steps.flatMap((s) => s.tabs).filter((t) => openTabs.has(t.id));
-	if (stillOpen.length) result.stillOpen = stillOpen;
+	if (stillOpen.length && api.stillOpen) await api.stillOpen(stillOpen).catch(log);
 	const open = new Set(before.map((w) => w.id));
 	const remap = new Map<number, number>();
 	// windows an earlier Undo opened again for a window of this record

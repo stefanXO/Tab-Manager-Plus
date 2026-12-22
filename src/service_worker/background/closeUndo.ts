@@ -140,6 +140,10 @@ export function undoClosedTabs(id : number, byAddress = false) : Promise<UndoRes
 			placeWindow: (windowId, place) => browser.windows.update(windowId, place as browser.Windows.UpdateUpdateInfoType),
 			windowTabIds: async (windowId) => (await browser.tabs.query({ windowId })).sort((a, b) => a.index - b.index).map((t) => t.id!),
 			moveTab: (tabId, index) => browser.tabs.move(tabId, { index }),
+			stillOpen: async (tabs) => {
+				await records.watch(record, tabs);
+				await armPrune(await records.next());
+			},
 		};
 		if (sessions) {
 			api.recentlyClosed = () => sessions.getRecentlyClosed({}) as Promise<Recent[]>;
@@ -147,9 +151,7 @@ export function undoClosedTabs(id : number, byAddress = false) : Promise<UndoRes
 		}
 		const reopened = await readReopened();
 		try {
-			const result = await undoClose(record, api, !byAddress, reopened);
-			if (result.stillOpen) await records.watch(record, result.stillOpen).then(() => records.next()).then(armPrune, (e) => console.error(e));
-			return { total: result.total, failed: result.failed };
+			return await undoClose(record, api, !byAddress, reopened);
 		} finally {
 			for (const id of held) releaseWindow(id);
 			await browser.storage.session.set({ [S.closeUndoReopened]: reopenedToStore(reopened) }).catch((e) => console.error(e));

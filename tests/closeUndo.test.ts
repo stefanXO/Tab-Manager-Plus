@@ -7,7 +7,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { closeStep, closedText, notReopenedText, closeAndNote, Queue, CloseRecords, liveRecords, matchRecent, undoClose, startUndo, newReopened, reopenedToStore, reopenedFromStore, KEEP_MS, REMOVE_WAIT_MS, PRUNE_MS } from "../src/helpers/closeUndo.ts";
+import { closeStep, closedText, notReopenedText, closeAndNote, Queue, CloseRecords, liveRecords, matchRecent, undoClose, startUndo, newReopened, reopenedToStore, reopenedFromStore, KEEP_MS, REMOVE_WAIT_MS, PRUNE_MS, WATCH_MS } from "../src/helpers/closeUndo.ts";
 import type { CloseStep, OpenWindow, Recent, UndoBrowser } from "../src/helpers/closeUndo.ts";
 
 const NOW = 1_900_000_000_000;
@@ -280,13 +280,30 @@ describe("the records", () => {
 		assert.equal(await later.windowClosed(2), undefined);
 	});
 
-	test("a watched window whose close is reported before its tabs' still makes one record", async () => {
+	// the window closes whole on Leave; after Stay the user closed the tab
+	test("a watched window's tab that closes without it: no record, and the window is watched no more", async () => {
 		const { records } = store();
-		const r = await records.add(step([20, 21]));
+		const r = await records.add(step([20, 21, 11]));
+		await records.take(r.id);
 		await records.watch(r, r.steps[0].tabs);
-		assert.equal((await records.windowClosed(2))!.steps[0].tabs.length, 2);
-		assert.equal(await records.tabClosed(20, 2, true), undefined);
-		assert.equal((await records.live()).length, 2);
+		assert.equal(await records.tabClosed(20, 2, false), undefined);
+		assert.equal(await records.tabClosed(21, 2, true), undefined);
+		assert.equal(await records.windowClosed(2), undefined);
+		// a loose tab of the same close is still watched
+		assert.deepEqual((await records.tabClosed(11, 1, false))!.steps[0].tabs.map((t) => t.id), [11]);
+	});
+
+	test("while nothing is watched, tabs that close read no storage (after the first look)", async () => {
+		let gets = 0, value : unknown;
+		const records = new CloseRecords({ get: async () => { gets++; return value; }, set: async (v) => { value = v; } }, () => NOW);
+		for (let i = 0; i < 5; i++) { await records.tabClosed(i, 1, false); await records.windowClosed(i); }
+		assert.equal(gets, 1);
+		// a tab that closes right after the watch began, an older job still queued
+		const r = await records.add(step([11]));
+		const shown = records.markShown(r.id);
+		void records.watch(r, r.steps[0].tabs);
+		await shown;
+		assert.ok(await records.tabClosed(11, 1, false));
 	});
 
 	test("a tab an Undo found still open that closes after all gets a record of its own; other closes write nothing", async () => {
@@ -313,13 +330,13 @@ describe("the records", () => {
 		assert.equal(await records.tabClosed(11, 1, false), undefined);
 	});
 
-	test("a watched tab goes ten minutes after its close (the prune alarm counts it)", async () => {
+	test("a watched tab goes a minute after the Undo (the prune alarm counts it)", async () => {
 		const { records, later, value } = store();
 		const r = await records.add(step([11]));
 		await records.take(r.id);
 		await records.watch(r, r.steps[0].tabs);
-		assert.equal(await records.next(), NOW + PRUNE_MS);
-		later(PRUNE_MS + 1);
+		assert.equal(await records.next(), NOW + WATCH_MS);
+		later(WATCH_MS);
 		assert.equal(await records.prune(), undefined);
 		assert.equal(JSON.stringify(value()).includes("test/"), false);
 		assert.equal(await records.tabClosed(11, 1, false), undefined);
@@ -567,14 +584,16 @@ describe("the Undo", () => {
 		assert.deepEqual(calls.filter((c) => c[0] === "createTab").map(urlOf), ["https://d.test/"]);
 		const none = fake({ open: [{ id: 1, tabIds: [10, 11, 12, 13, 14] }, { id: 2, tabIds: [20, 21] }] });
 		const r2 = await undoClose(record(step([11, 13]), step([20, 21])), none.api, false);
-		assert.deepEqual([r2.total, r2.failed, r2.stillOpen!.length], [0, 0, 4]);
+		assert.deepEqual([r2.total, r2.failed], [0, 0]);
 		assert.deepEqual(none.calls, []);
 	});
 
-	test("the tabs left alone because they are still open are named (their page may still ask Leave site?)", async () => {
-		const { api } = fake({ open: [{ id: 1, tabIds: [10, 11, 12, 14] }] });
-		const result = await undoClose(record(step([11, 13])), api, false);
-		assert.deepEqual(result.stillOpen!.map((t) => t.id), [11]);
+	test("the tabs left alone are told before anything opens (their page may still ask Leave site?)", async () => {
+		const { api, calls } = fake({ open: [{ id: 1, tabIds: [10, 11, 12, 14] }] });
+		let told : number[] = [];
+		api.stillOpen = async (tabs) => { assert.deepEqual(calls, []); told = tabs.map((t) => t.id); throw new Error("full"); };
+		assert.deepEqual(await undoClose(record(step([11, 13])), api, false), { total: 1, failed: 0 });
+		assert.deepEqual(told, [11]);
 	});
 
 	test("a window an older close noted, opened again for a newer close: the older close's tabs go into it, one window", async () => {
