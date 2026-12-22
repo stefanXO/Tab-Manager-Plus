@@ -114,6 +114,27 @@ describe("closing (the worker)", () => {
 		assert.equal(closedText({ steps: [s!] }), "Closed a window with 2 tabs");
 	});
 
+	test("Firefox: all tabs of a window closed one by one (the window stays if the user set it so); its close button closes the window", async () => {
+		const { api, calls } = closer();
+		const s = await closeAndNote([20, 21], undefined, { ...api, firefox: true }, NOW, async () => {});
+		assert.deepEqual(calls, [["removeTab", 20], ["removeTab", 21]]);
+		assert.deepEqual(s!.windows.map((w) => [w.id, w.byTabs]), [[2, true]]);
+		assert.equal(closedText({ steps: [s!] }), "Closed 2 tabs");
+		const button = closer();
+		const b = await closeAndNote([], 2, { ...button.api, firefox: true }, NOW, async () => {});
+		assert.deepEqual(button.calls, [["removeWindow", 2]]);
+		assert.equal(closedText({ steps: [b!] }), "Closed a window with 2 tabs");
+	});
+
+	test("Firefox: the last tab that is not hidden takes the hidden ones along: they are noted, not removed", async () => {
+		const { api, calls } = closer();
+		const ws = windows();
+		ws[1].tabs![0].hidden = true;
+		const s = await closeAndNote([21], undefined, { ...api, firefox: true, windows: async () => ws }, NOW, async () => {});
+		assert.deepEqual(calls, [["removeTab", 21]]);
+		assert.deepEqual([s!.tabs.map((t) => t.id), s!.windows.length], [[20, 21], 1]);
+	});
+
 	// R5
 	test("a close whose note cannot be kept still closes (no Undo for it)", async () => {
 		const { api, calls } = closer();
@@ -134,6 +155,12 @@ describe("closing (the worker)", () => {
 		assert.equal(ended, 0);
 		await closeAndNote([11, 20, 21], undefined, { ...closer().api, closed }, NOW, async () => {});
 		assert.equal(ended, 1);
+	});
+
+	test("the queue: a job that never ends holds the next one up only so long", async () => {
+		const q = new Queue(20);
+		void q.run(() => new Promise<never>(() => {}));
+		assert.equal(await q.run(async () => "next"), "next");
 	});
 
 	test("the queue: an Undo waits for the close under way", async () => {
@@ -626,6 +653,21 @@ describe("the Undo", () => {
 		assert.deepEqual(told, [11]);
 	});
 
+	test("a window that cannot be opened, or a tab of it: counted", async () => {
+		const none = fake({ open: [{ id: 1 }] });
+		none.api.createWindow = async () => { throw new Error("no window"); };
+		assert.deepEqual(await undoClose(record(step([20, 21])), none.api, false), { total: 2, failed: 2 });
+		const { api } = fake({ open: [{ id: 1 }], refuse: ["https://y.test/"] });
+		assert.deepEqual(await undoClose(record(step([20, 21])), api, false), { total: 2, failed: 1 });
+	});
+
+	test("Firefox: a plain address opens with it", async () => {
+		const { api, calls } = fake();
+		api.firefox = true;
+		await undoClose(record(step([11])), api, false);
+		assert.deepEqual(calls.filter((c) => c[0] === "createTab").map(urlOf), ["https://b.test/"]);
+	});
+
 	test("a window an older close noted, opened again for a newer close: the older close's tabs go into it, one window", async () => {
 		const tab = (id : number, url : string, index : number) => ({ id, url: "https://" + url + ".test/", windowId: 9, index });
 		const older = closeStep([tab(1, "a", 0), tab(2, "b", 1)], [{ id: 9, tabs: [tab(1, "a", 0), tab(2, "b", 1)] }], NOW)!;
@@ -837,6 +879,7 @@ describe("Undos one after the other (each close its own record)", () => {
 		assert.equal(JSON.stringify(stored).includes(String.fromCharCode(34) + "A" + String.fromCharCode(34)), false);
 		await undoClose(bb, b.undo, false, reopenedFromStore(stored, NOW));
 		assert.equal(b.shape(), "X | A B C");
+		assert.deepEqual(reopenedFromStore(stored, NOW), first);
 		// orders go twice PRUNE_MS after their close; nonsense is left out
 		assert.equal(reopenedFromStore(stored, NOW + 2 * PRUNE_MS + 10000).orders.length, 0);
 		assert.deepEqual(reopenedFromStore({ windows: [[1, "x"]], tabs: "no", orders: [{ at: NOW, ids: ["a"] }] }, NOW), newReopened());

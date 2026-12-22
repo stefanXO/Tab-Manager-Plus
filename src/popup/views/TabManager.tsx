@@ -2322,7 +2322,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// first thing the click or key does, or Firefox refuses it) and does not
 	// wait: it opens the addresses; with a yes, later Undos bring the tabs
 	// back with their history. The worker notes the question as asked (it
-	// outlives the popup, which Firefox closes to show the question); a
+	// outlives the popup, which Firefox may close to show the question); a
 	// request that failed (not a no) clears that, so the next Undo asks again.
 	undoClose(key? : number) {
 		const offer = this.closeOffers.take(key);

@@ -12,7 +12,7 @@ import {setLocalStorage} from "@helpers/storage";
 import {REMOVE_WAIT_MS, CloseRecords, Queue, closeAndNote, closedText, startUndo, undoClose, reopenedFromStore, reopenedToStore} from "@helpers/closeUndo";
 import type {CloseRecord, UndoBrowser, UndoResult, OpenData, Recent} from "@helpers/closeUndo";
 
-const jobs = new Queue();
+const jobs = new Queue(30000);
 // What Undos opened again, for the Undos after them (helpers/closeUndo.ts
 // Reopened): in storage.session, since the worker may stop between two
 // Undos; read and written by the Undo jobs only (one after the other).
@@ -90,6 +90,7 @@ export function closeTabs(ids : number[] = [], windowId? : number) : Promise<{ i
 	return jobs.run(async () => {
 		let record : CloseRecord | undefined;
 		await closeAndNote(ids, windowId, {
+			firefox: IS_FIREFOX,
 			windows: () => browser.windows.getAll({ populate: true }),
 			tabIds: async (id) => (await browser.tabs.query({ windowId: id })).map((t) => t.id!),
 			removeWindow,
@@ -142,9 +143,10 @@ export function undoClosedTabs(id : number, byAddress = false) : Promise<UndoRes
 				const tab = await browser.tabs.create({ windowId: d.windowId, index: d.index, pinned: d.pinned, active: false, ...extra(d) });
 				// back into its tab group, if that is still there (Firefox too:
 				// checked in 162; a browser without tabs.group skips it)
+				// Firefox looks for the group's window in front unless told
 				const group = (browser.tabs as unknown as { group? : (o : object) => Promise<unknown> }).group;
 				if (typeof group === "function" && typeof d.groupId === "number" && typeof tab.id === "number") {
-					await group.call(browser.tabs, { groupId: d.groupId, tabIds: [tab.id] }).catch(() => {});
+					await group.call(browser.tabs, { groupId: d.groupId, tabIds: [tab.id], ...(IS_FIREFOX ? { createProperties: { windowId: d.windowId } } : {}) }).catch(() => {});
 				}
 				return tab;
 			},

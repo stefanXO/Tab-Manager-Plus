@@ -50,6 +50,9 @@ export interface ClosedWindow {
 	height? : number;
 	state? : string;
 	type? : string;
+	// its tabs were closed, not the window (Firefox): it goes with the last
+	// one, or stays (browser.tabs.closeWindowWithLastTab off)
+	byTabs? : boolean;
 }
 // one close, as it was just before
 export interface CloseStep {
@@ -83,6 +86,8 @@ export interface OpenTab {
 	pinned? : boolean;
 	active? : boolean;
 	incognito? : boolean;
+	// Firefox: hidden by an add-on
+	hidden? : boolean;
 	cookieStoreId? : string;
 	groupId? : number;
 }
@@ -137,10 +142,10 @@ export function closedText(record : { steps : CloseStep[] }) : string {
 	let tabs = 0, windows = 0;
 	for (const s of record.steps) {
 		tabs += s.tabs.length;
-		windows += s.windows.length;
+		windows += s.windows.filter((w) => !w.byTabs).length;
 	}
 	const tabWord = tabs === 1 ? "1 tab" : tabs + " tabs";
-	const onlyWindows = record.steps.every((s) => s.tabs.every((t) => s.windows.some((w) => w.id === t.windowId)));
+	const onlyWindows = record.steps.every((s) => s.tabs.every((t) => s.windows.some((w) => w.id === t.windowId && !w.byTabs)));
 	if (windows > 0 && onlyWindows) return "Closed " + (windows === 1 ? "a window" : windows + " windows") + " with " + tabWord;
 	return "Closed " + tabWord;
 }
@@ -159,6 +164,7 @@ export function notReopenedText(total : number, failed : number) : string {
 // ---- closing (the worker) ----
 
 export interface CloseBrowser {
+	firefox? : boolean;
 	windows() : Promise<OpenWindow[]>;
 	// the ids of a window's tabs now
 	tabIds(windowId : number) : Promise<number[]>;
@@ -179,7 +185,14 @@ export async function closeAndNote(ids : readonly number[], windowId : number | 
 	const target = windows.find((w) => w.id === windowId);
 	const want = new Set(target ? (target.tabs || []).map((t) => t.id) : ids);
 	const tabs = windows.flatMap((w) => w.tabs || []).filter((t) => want.has(t.id));
-	const step = closeStep(tabs, windows, at);
+	// Firefox closes a window with its last tab that is not hidden: the hidden
+	// ones go along, so they are in the Undo
+	if (api.firefox) for (const w of windows) {
+		const shown = (w.tabs || []).filter((t) => !t.hidden);
+		if (shown.length && shown.every((t) => want.has(t.id))) for (const t of w.tabs!) want.add(t.id);
+	}
+	const noted = windows.flatMap((w) => w.tabs || []).filter((t) => want.has(t.id));
+	const step = closeStep(noted, windows, at);
 	if (!step) return null;
 	// A whole window closes as a window (one entry in the recently closed
 	// list), unless a tab came into it since it was read (not in the Undo):
@@ -191,11 +204,14 @@ export async function closeAndNote(ids : readonly number[], windowId : number | 
 	const stays = new Set<number>();
 	for (const w of step.windows) if (await gained(w.id)) stays.add(w.id);
 	if (stays.size) step.windows = step.windows.filter((w) => !stays.has(w.id));
+	// Firefox: whether a window closes with its last tab is the user's setting,
+	// which no extension can read; only the window's own button closes it
+	if (api.firefox && !target) for (const w of step.windows) w.byTabs = true;
 	await keep(step).catch(() => {});
 	const whole = new Set<number>();
 	let back = true;
 	for (const w of step.windows) {
-		if (await gained(w.id)) continue;
+		if (w.byTabs || await gained(w.id)) continue;
 		whole.add(w.id);
 		back = await settle(api.removeWindow(w.id)) && back;
 	}
@@ -211,12 +227,26 @@ function settle(p : Promise<unknown>) : Promise<boolean> {
 }
 
 // One job after the other (closes and Undos: an Undo waits for the close
-// before it).
+// before it). One that takes longer than `limit` (a browser call that never
+// answers) goes on, but the next does not wait for it any more.
 export class Queue {
 	private last : Promise<unknown> = Promise.resolve();
+	private readonly limit : number | undefined;
+	constructor(limit? : number) {
+		this.limit = limit;
+	}
 	run<T>(job : () => Promise<T>) : Promise<T> {
-		const run = this.last.then(job);
-		this.last = run.catch(() => {});
+		const run = this.last.then(() => {
+			const made = job();
+			if (this.limit !== undefined) {
+				const timer = setTimeout(free, this.limit);
+				made.catch(() => {}).finally(() => clearTimeout(timer));
+			}
+			return made;
+		});
+		let free = () => {};
+		const late = new Promise<void>((r) => { free = r; });
+		this.last = Promise.race([run.catch(() => {}), late]);
 		return run;
 	}
 }
@@ -337,7 +367,7 @@ export class CloseRecords {
 			for (const t of stillOpen) {
 				const step = record.steps.find((x) => x.tabs.includes(t));
 				if (!step) continue;
-				const window = step.windows.find((w) => w.id === t.windowId);
+				const window = step.windows.find((w) => w.id === t.windowId && !w.byTabs);
 				s.watched = s.watched.filter((w) => w.watch.id !== t.id);
 				s.watched.push({ watch: t, until: this.now() + WATCH_MS, ...(window ? { window } : {}), ...(step.orders ? { orders: step.orders } : {}) });
 			}
@@ -426,7 +456,7 @@ export function liveRecords(value : unknown, now : number) : CloseRecord[] {
 
 // The start of an Undo in the worker: the first one (`byAddress`) notes that
 // the question for "sessions" was asked; the worker outlives the popup,
-// which Firefox closes to show the question. Then the record.
+// which Firefox may close to show the question. Then the record.
 export async function startUndo(records : CloseRecords, id : number, byAddress : boolean, markAsked : () => Promise<unknown>) : Promise<CloseRecord | "taken" | undefined> {
 	if (byAddress) await markAsked().catch(() => {});
 	return records.take(id);
@@ -482,7 +512,7 @@ export function matchRecent(record : { steps : CloseStep[] }, recent : readonly 
 			(typeof e.index === "number" ? (e.index === placeAtClose(t) ? 1 : -1) : 0) +
 			(typeof e.windowId === "number" && e.windowId > 0 ? (e.windowId === t.windowId ? 2 : -2) : 0);
 		for (const t of [...step.tabs].reverse()) {
-			if (t.incognito || step.windows.some((w) => w.id === t.windowId)) continue;
+			if (t.incognito || step.windows.some((w) => w.id === t.windowId && !w.byTabs)) continue;
 			let best = -1, bestScore = -Infinity;
 			recent.forEach((e, i) => {
 				if (!fits(e, i) || e.window || !e.tab || e.tab.url !== t.url) return;
