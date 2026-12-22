@@ -135,6 +135,20 @@ describe("closing (the worker)", () => {
 		assert.deepEqual([s!.tabs.map((t) => t.id), s!.windows.length], [[20, 21], 1]);
 	});
 
+	test("Firefox View (a hidden tab Firefox makes) is in no note; closed alone, it closes", async () => {
+		const view = { id: 29, url: "about:firefoxview", windowId: 2, index: 2, hidden: true };
+		const withView = () => { const ws = windows(); ws[1].tabs!.push(view); return ws; };
+		for (const [ids, windowId] of [[[20, 21], undefined], [[], 2]] as const) {
+			const { api, calls } = closer();
+			const s = await closeAndNote(ids, windowId, { ...api, firefox: true, windows: async () => withView(), tabIds: async () => [20, 21, 29] }, NOW, async () => {});
+			assert.deepEqual([s!.tabs.map((t) => t.id), s!.windows.length, s!.orders], [[20, 21], 1, [[20, 21]]]);
+			assert.deepEqual(calls, windowId ? [["removeWindow", 2]] : [["removeTab", 20], ["removeTab", 21]]);
+		}
+		const alone = closer();
+		assert.equal(await closeAndNote([29], undefined, { ...alone.api, firefox: true, windows: async () => withView() }, NOW, async () => {}), null);
+		assert.deepEqual(alone.calls, [["removeTab", 29]]);
+	});
+
 	// R5
 	test("a close whose note cannot be kept still closes (no Undo for it)", async () => {
 		const { api, calls } = closer();

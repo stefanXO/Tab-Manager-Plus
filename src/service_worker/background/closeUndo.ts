@@ -12,7 +12,8 @@ import {setLocalStorage} from "@helpers/storage";
 import {REMOVE_WAIT_MS, CloseRecords, Queue, closeAndNote, closedText, startUndo, undoClose, reopenedFromStore, reopenedToStore} from "@helpers/closeUndo";
 import type {CloseRecord, UndoBrowser, UndoResult, OpenData, Recent} from "@helpers/closeUndo";
 
-const jobs = new Queue(30000);
+// (an Undo of 800 tabs took 38 s in Firefox)
+const jobs = new Queue(5 * 60000);
 // What Undos opened again, for the Undos after them (helpers/closeUndo.ts
 // Reopened): in storage.session, since the worker may stop between two
 // Undos; read and written by the Undo jobs only (one after the other).

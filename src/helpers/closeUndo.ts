@@ -181,19 +181,25 @@ export interface CloseBrowser {
 // page asking "Leave?") is waited for REMOVE_WAIT_MS at most, so it holds up
 // no close or Undo after it; whether a tab really closed is seen at Undo.
 export async function closeAndNote(ids : readonly number[], windowId : number | undefined, api : CloseBrowser, at : number, keep : (step : CloseStep) => Promise<unknown>) : Promise<CloseStep | null> {
-	const windows = await api.windows();
-	const target = windows.find((w) => w.id === windowId);
+	const all = await api.windows();
+	// Firefox View is a hidden tab Firefox makes itself: it goes with its
+	// window, but no Undo brings it back, nor is it in the browser's list
+	const windows = !api.firefox ? all : all.map((w) => ({ ...w, tabs: (w.tabs || []).filter((t) => !(t.hidden && t.url?.startsWith("about:firefoxview"))) }));
+	const target = all.find((w) => w.id === windowId);
 	const want = new Set(target ? (target.tabs || []).map((t) => t.id) : ids);
-	const tabs = windows.flatMap((w) => w.tabs || []).filter((t) => want.has(t.id));
+	const tabs = all.flatMap((w) => w.tabs || []).filter((t) => want.has(t.id));
 	// Firefox closes a window with its last tab that is not hidden: the hidden
 	// ones go along, so they are in the Undo
-	if (api.firefox) for (const w of windows) {
+	if (api.firefox) for (const w of all) {
 		const shown = (w.tabs || []).filter((t) => !t.hidden);
 		if (shown.length && shown.every((t) => want.has(t.id))) for (const t of w.tabs!) want.add(t.id);
 	}
 	const noted = windows.flatMap((w) => w.tabs || []).filter((t) => want.has(t.id));
 	const step = closeStep(noted, windows, at);
-	if (!step) return null;
+	if (!step) {
+		for (const t of tabs) await settle(api.removeTab(t.id!));
+		return null;
+	}
 	// A whole window closes as a window (one entry in the recently closed
 	// list), unless a tab came into it since it was read (not in the Undo):
 	// then the noted tabs one by one, and the new tab stays. Also for a
