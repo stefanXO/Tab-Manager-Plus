@@ -126,8 +126,14 @@ describe("closing (the worker)", () => {
 	test("a remove that never settles holds the close up only so long", async () => {
 		const api = { windows: async () => windows(), tabIds: async () => [], removeWindow: () => new Promise<never>(() => {}), removeTab: () => new Promise<never>(() => {}) };
 		const t0 = Date.now();
-		assert.ok(await closeAndNote([11], undefined, api, NOW, async () => {}));
+		let ended = 0;
+		const closed = async () => { ended++; };
+		assert.ok(await closeAndNote([11], undefined, { ...api, closed }, NOW, async () => {}));
 		assert.ok(Date.now() - t0 < REMOVE_WAIT_MS + 1000);
+		// its end is told only when every remove came back
+		assert.equal(ended, 0);
+		await closeAndNote([11, 20, 21], undefined, { ...closer().api, closed }, NOW, async () => {});
+		assert.equal(ended, 1);
 	});
 
 	test("the queue: an Undo waits for the close under way", async () => {
@@ -322,6 +328,13 @@ describe("the records", () => {
 		assert.equal(await records.tabClosed(11, 1, false), undefined);
 	});
 
+	test("when all of a close had closed is noted with it", async () => {
+		const { records } = store();
+		const r = await records.add(step([11]));
+		await records.closed(r.id, NOW + 700);
+		assert.equal((await records.take(r.id) as { steps : CloseStep[] }).steps[0].done, NOW + 700);
+	});
+
 	test("a watched tab closed again from here: that close's record stands for it", async () => {
 		const { records } = store();
 		const r = await records.add(step([11]));
@@ -350,6 +363,23 @@ describe("the records", () => {
 
 describe("the browser's recently closed list", () => {
 	const sec = (ms : number) => Math.floor(ms / 1000);
+
+	test("a later close's tab or window with the same address is not taken for an older one", () => {
+		const mail = { url: "https://x.test/" };
+		const list : Recent[] = [
+			{ lastModified: sec(NOW + 4000), tab: { sessionId: "later", ...mail } },
+			{ lastModified: sec(NOW), tab: { sessionId: "own", ...mail } },
+		];
+		const ws : OpenWindow[] = [{ id: 7, tabs: [{ id: 70, windowId: 7, index: 0, ...mail }, { id: 71, windowId: 7, index: 1, url: "https://y.test/" }] }];
+		const loose = { ...closeStep([ws[0].tabs![0]], ws, NOW)!, done: NOW + 300 };
+		assert.deepEqual([...matchRecent({ steps: [loose] }, list).values()], ["own"]);
+		const one : OpenWindow[] = [{ id: 7, tabs: [ws[0].tabs![0]] }];
+		const whole = { ...closeStep(one[0].tabs!, one, NOW)!, done: NOW + 300 };
+		assert.deepEqual([...matchRecent({ steps: [whole] }, list).values()], ["own"]);
+		// a close whose end is not known: as before, the newest
+		delete whole.done;
+		assert.deepEqual([...matchRecent({ steps: [whole] }, list).values()], ["later"]);
+	});
 
 	test("each tab: the first unused entry with its address, not older than the close", () => {
 		const r = { steps: [step([11, 13])] };

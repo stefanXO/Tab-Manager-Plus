@@ -1,8 +1,8 @@
 "use strict";
 
 // Undo for closing open tabs and windows (Ctrl+Delete, middle click, the
-// trash button, a window's close button). The worker closes them, notes what
-// really closed (a record in storage.session, which only it writes) and
+// trash button, a window's close button). The worker notes what it
+// is about to close (a record in storage.session, which only it writes) and
 // answers with the record's id; the popup shows the Undo notice, and Undo
 // sends the id back. A page that opens shows the records still alive: a close
 // that took its page along (its window, the toolbar popup) keeps its Undo.
@@ -54,6 +54,8 @@ export interface ClosedWindow {
 // one close, as it was just before
 export interface CloseStep {
 	at : number;
+	// when all of it had closed; left out when a remove did not come back
+	done? : number;
 	tabs : ClosedTab[];
 	windows : ClosedWindow[];
 	// the tab ids of each window it closed tabs of, in their order: where
@@ -162,6 +164,8 @@ export interface CloseBrowser {
 	tabIds(windowId : number) : Promise<number[]>;
 	removeWindow(id : number) : Promise<unknown>;
 	removeTab(id : number) : Promise<unknown>;
+	// every remove came back
+	closed?() : Promise<unknown>;
 }
 
 // Closes the tabs `ids` (or the window `windowId` with all its tabs) and
@@ -189,18 +193,21 @@ export async function closeAndNote(ids : readonly number[], windowId : number | 
 	if (stays.size) step.windows = step.windows.filter((w) => !stays.has(w.id));
 	await keep(step).catch(() => {});
 	const whole = new Set<number>();
+	let back = true;
 	for (const w of step.windows) {
 		if (await gained(w.id)) continue;
 		whole.add(w.id);
-		await settle(api.removeWindow(w.id));
+		back = await settle(api.removeWindow(w.id)) && back;
 	}
-	for (const t of tabs) if (!whole.has(t.windowId!)) await settle(api.removeTab(t.id!));
+	for (const t of tabs) if (!whole.has(t.windowId!)) back = await settle(api.removeTab(t.id!)) && back;
+	if (back) await api.closed?.().catch(() => {});
 	return step;
 }
 export const REMOVE_WAIT_MS = 2000;
-function settle(p : Promise<unknown>) : Promise<unknown> {
+// false when `p` took longer
+function settle(p : Promise<unknown>) : Promise<boolean> {
 	let timer : ReturnType<typeof setTimeout> | undefined;
-	return Promise.race([p.catch(() => {}), new Promise((r) => { timer = setTimeout(r, REMOVE_WAIT_MS); })]).finally(() => clearTimeout(timer));
+	return Promise.race([p.then(() => true, () => true), new Promise<boolean>((r) => { timer = setTimeout(() => r(false), REMOVE_WAIT_MS); })]).finally(() => clearTimeout(timer));
 }
 
 // One job after the other (closes and Undos: an Undo waits for the close
@@ -299,6 +306,12 @@ export class CloseRecords {
 		const value = await this.storage.get();
 		return nextPrune({ list: validRecords(value), taken: [], watched: watchedTabs(value) });
 	}
+	// all of the newest close of record `id` had closed at `at`
+	closed(id : number, at : number) : Promise<unknown> {
+		return this.change((s) => {
+			s.list = s.list.map((r) => r.id === id ? { ...r, steps: [...r.steps.slice(0, -1), { ...r.steps[r.steps.length - 1], done: at }] } : r);
+		});
+	}
 	// a page shows record `id`'s note: no other page offers it
 	markShown(id : number) : Promise<unknown> {
 		return this.change((s) => {
@@ -343,7 +356,7 @@ export class CloseRecords {
 			// the window closes whole or, after Stay, not at all: this one
 			// the user closed
 			s.watched = s.watched.filter((x) => x !== w && !(w.window && x.window?.id === w.window.id));
-			return w.window ? undefined : this.newRecord(s, { at: this.now(), tabs: [w.watch], windows: [], ...(w.orders ? { orders: w.orders } : {}) });
+			return w.window ? undefined : this.newRecord(s, { at: this.now(), done: this.now(), tabs: [w.watch], windows: [], ...(w.orders ? { orders: w.orders } : {}) });
 		});
 	}
 	// windows.onRemoved: the watched tabs that closed with window `windowId`
@@ -355,7 +368,7 @@ export class CloseRecords {
 			s.watched = s.watched.filter((w) => w.closingIn !== windowId);
 			const windows = [...new Map(gone.flatMap((w) => w.window ? [[w.window.id, w.window] as const] : [])).values()];
 			const orders = [...new Map(gone.flatMap((w) => w.orders || []).map((o) => [o.join(), o])).values()];
-			return this.newRecord(s, { at: this.now(), tabs: gone.map((w) => w.watch), windows, orders });
+			return this.newRecord(s, { at: this.now(), done: this.now(), tabs: gone.map((w) => w.watch), windows, orders });
 		});
 	}
 	// `edit` answers false when it changed nothing
@@ -438,7 +451,8 @@ export interface Recent {
 // Which entry of `recent` (newest first) stands for which closed window or
 // tab: the first unused one with the same address (a window: the same
 // addresses in order; a window of one tab may be listed as that tab), not
-// older than its close. Among a tab's entries, one at the place the tab had
+// older than its close nor newer than its end (a later close's tab with the
+// same address; Chrome's times are whole seconds). Among a tab's entries, one at the place the tab had
 // when it closed and in its window (where the browser says) comes first, so
 // a tab with the same address closed by other means since is not taken for
 // it. The tabs closed last are matched first (the list is newest first, the
@@ -459,7 +473,7 @@ export function matchRecent(record : { steps : CloseStep[] }, recent : readonly 
 		const fits = (e : Recent, i : number) => {
 			if (used.has(i)) return false;
 			const m = typeof e.lastModified === "number" && e.lastModified > 0 ? (e.lastModified < 1e11 ? e.lastModified * 1000 : e.lastModified) : undefined;
-			return m === undefined || m >= step.at - CLOSED_SLACK_MS;
+			return m === undefined || (m >= step.at - CLOSED_SLACK_MS && m <= (step.done ?? Infinity));
 		};
 		// a tab's place when it closed: the tabs of its window closed before
 		// it (to its left, closed left to right) moved it along

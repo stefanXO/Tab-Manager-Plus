@@ -61,18 +61,25 @@ export function setupCloseUndoListeners() {
 }
 
 // Chrome answers windows.remove before the window is gone (its pages may be
-// slow to leave, or ask): done when it is, or after REMOVE_WAIT_MS
+// slow to leave, or ask): done when it is. closeAndNote waits REMOVE_WAIT_MS
+// at most; the listener goes then too.
 function removeWindow(id : number) : Promise<void> {
 	return new Promise((done) => {
-		const end = () => {
+		const stop = () => {
 			clearTimeout(timer);
 			browser.windows.onRemoved.removeListener(gone);
+		};
+		const gone = (windowId : number) => {
+			if (windowId !== id) return;
+			stop();
 			done();
 		};
-		const gone = (windowId : number) => { if (windowId === id) end(); };
-		const timer = setTimeout(end, REMOVE_WAIT_MS);
+		const timer = setTimeout(stop, REMOVE_WAIT_MS);
 		browser.windows.onRemoved.addListener(gone);
-		browser.windows.remove(id).catch(end);
+		browser.windows.remove(id).catch(() => {
+			stop();
+			done();
+		});
 	});
 }
 
@@ -87,6 +94,7 @@ export function closeTabs(ids : number[] = [], windowId? : number) : Promise<{ i
 			tabIds: async (id) => (await browser.tabs.query({ windowId: id })).map((t) => t.id!),
 			removeWindow,
 			removeTab: (id) => browser.tabs.remove(id),
+			closed: async () => record && records.closed(record.id, Date.now()),
 		}, Date.now(), async (s) => {
 			// storage full or failing: the close goes on, without an Undo
 			record = await records.add(s).catch((e) => { console.error(e); return undefined; });

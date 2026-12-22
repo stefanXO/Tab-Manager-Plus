@@ -2263,7 +2263,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		await this.sendClose([], windowId);
 	}
 	// Every close goes through the worker (background/closeUndo.ts) at once:
-	// it closes one after the other, notes what really closed and answers
+	// it closes one after the other, notes what it closes and answers
 	// with the record for the Undo notice, one notice per close. A page that
 	// goes meanwhile loses no close (the next page offers its Undo).
 	private async sendClose(ids : number[], windowId? : number) {
@@ -2283,12 +2283,16 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			console.error(e);
 		}
 	}
-	// A note shown is marked so no other page offers it again: only a close
-	// whose page went before its note came up is offered by the next page.
+	// A note that stayed up for a second is marked so no other page offers it
+	// again. One whose page went before that (closing the active tab closes
+	// Chrome's toolbar popup a moment after the note came up) is offered by
+	// the next page.
 	private offerClose(id : number, text : string, ms? : number) {
 		const key = this.closeOffers.offer({ id, text }, ms);
 		this.noticeShown({ source: "close", key });
-		browser.runtime.sendMessage<ICommand>({command: S.shown_close, close_id: id}).catch((e) => console.error(e));
+		setTimeout(() => {
+			if (!this.unmounted) browser.runtime.sendMessage<ICommand>({command: S.shown_close, close_id: id}).catch((e) => console.error(e));
+		}, 1000);
 	}
 	// Closes whose notice no page showed to its end (the page went with the
 	// close: its window, the toolbar popup): offered here for the time left.
