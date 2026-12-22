@@ -779,6 +779,17 @@ describe("Undos one after the other (each close its own record)", () => {
 		assert.equal(b.shape(), "B A C | X");
 	});
 
+	test("a tab two closes noted (its page asked Leave site?) comes back once, whichever is Undone first", async () => {
+		for (const order of [[0, 1], [1, 0]]) {
+			const b = browserState([["A", "B", "C"]]);
+			const reopened = newReopened();
+			// noted twice before it closed; it is gone at the end
+			const first = await b.closeTabs(["B"]), again = { steps: [{ ...first.steps[0], at: first.steps[0].at + 500 }] };
+			for (const i of order) await undoClose([first, again][i], b.undo, false, reopened);
+			assert.equal(b.shape(), "A B C", "order " + order);
+		}
+	});
+
 	test("another tab moved far away meanwhile does not take the tab along", async () => {
 		const b = browserState([["A", "B", "C", "D", "E", "F"]]);
 		const c = await b.closeTabs(["C"]);

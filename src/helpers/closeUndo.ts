@@ -606,14 +606,15 @@ async function openTab<D extends OpenData, R>(open : (data : D) => Promise<R>, d
 export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser, useList : boolean, reopened : Reopened = newReopened()) : Promise<UndoResult> {
 	const log = api.log || (() => {});
 	const before = await api.openWindows();
-	// a tab still open did not close (its page said "Stay"): left alone
+	// a tab still open did not close (its page said "Stay"): left alone; so
+	// is one that the Undo of another close of it opened again
 	const openTabs = new Set(before.flatMap((w) => w.tabIds || []));
 	// A tab closed twice (its page said "Stay" the first time) comes back
 	// once: the newest close keeps it; an older close's window that loses
 	// its tabs that way goes too.
 	const seen = new Set<number>();
 	const steps = [...all.steps].reverse().map((s) => {
-		const tabs = s.tabs.filter((t) => !openTabs.has(t.id) && !seen.has(t.id));
+		const tabs = s.tabs.filter((t) => !openTabs.has(newest(reopened.tabs, t.id)) && !openTabs.has(t.id) && !seen.has(t.id));
 		for (const t of s.tabs) seen.add(t.id);
 		return { ...s, tabs, windows: s.windows.filter((w) => tabs.some((t) => t.windowId === w.id)) };
 	}).reverse();
