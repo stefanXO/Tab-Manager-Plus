@@ -20,7 +20,14 @@ const CLEANUP_ALARM = "cleanup_old_windows";
 // turn: an MV3 service worker is woken BY events, and a listener added after
 // an await can miss the very event that woke the worker.
 browser.commands.onCommand.addListener(_a.handleCommands);
-browser.runtime.onMessage.addListener(_a.handleMessages);
+// The answer goes through sendResponse: Chrome takes a promise the listener
+// returns as the answer only since about 148 (before, the sender got nothing).
+browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
+	const answer = _a.handleMessages(message, sender);
+	if (!answer) return;
+	answer.then(sendResponse);
+	return true;
+});
 _t.setupTabListeners();
 _w.setupWindowListeners();
 _c.setupContextMenuListeners();
