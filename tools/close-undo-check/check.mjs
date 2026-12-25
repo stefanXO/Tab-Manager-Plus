@@ -231,6 +231,21 @@ async function runMode(mode) {
 				},
 			})
 			report(again === 0, 'ask: no second question', 'asked ' + again)
+			// granted just now, the worker still the same: the list is used
+			if (granted) {
+				const back = await api(async (first, second) => {
+					const settle = async (id) => { for (let i = 0; i < 100 && (await chrome.tabs.get(id)).status !== 'complete'; i++) await new Promise((r) => setTimeout(r, 50)) }
+					const tab = await chrome.tabs.create({url: first, active: false})
+					await settle(tab.id)
+					await chrome.tabs.update(tab.id, {url: second})
+					await new Promise((r) => setTimeout(r, 300))
+					await settle(tab.id)
+					const closed = await chrome.runtime.sendMessage({command: 'close_tabs', tab_ids: [tab.id]})
+					await chrome.runtime.sendMessage({command: 'undo_close', close_id: closed.id})
+					return (await chrome.sessions.getRecentlyClosed()).filter((e) => e.tab && e.tab.url === second).length
+				}, pageUrl('H1'), pageUrl('H2'))
+				report(back === 0, 'ask: once granted, an Undo takes the tab out of the browser\'s list (its history comes with it)', 'still listed: ' + back)
+			}
 			return
 		}
 

@@ -120,7 +120,12 @@ export function undoClosedTabs(id : number, byAddress = false) : Promise<UndoRes
 		const record = await startUndo(records, id, byAddress, () => setLocalStorage(S.closeUndoAsked, true));
 		if (record === "taken") return { taken: true as const };
 		if (!record) return undefined;
-		const sessions = browser.sessions && typeof browser.sessions.restore === "function" ? browser.sessions : undefined;
+		// from the browser itself: the imported `browser` may have been put
+		// together at worker start, before "sessions" was granted (Chrome from
+		// about 148 on), and does not get it then until the worker restarts
+		const own = globalThis as unknown as { browser? : typeof browser, chrome? : typeof browser };
+		const live = (own.browser ?? own.chrome)?.sessions;
+		const sessions = live && typeof live.restore === "function" ? live : undefined;
 		// the tab limit leaves the windows tabs come back into alone meanwhile
 		const held : number[] = [];
 		const hold = (id : number | undefined) => {
