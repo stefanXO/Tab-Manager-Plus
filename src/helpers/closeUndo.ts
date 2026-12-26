@@ -168,7 +168,7 @@ export function notReopenedText(total : number, failed : number) : string {
 // (navigator.userAgentData.brands, one of them made up: "Not A(Brand").
 // Edge and Opera ask before a window closes that has pinned or several tabs.
 export function plainChrome(brands : readonly { brand : string }[] | undefined) : boolean {
-	return !!brands && brands.every((b) => /chrom(e|ium)/i.test(b.brand) || /not[^a-z]*a[^a-z]*brand/i.test(b.brand));
+	return !!brands?.length && brands.every((b) => /chrom(e|ium)/i.test(b.brand) || /not[^a-z]*a[^a-z]*brand/i.test(b.brand));
 }
 
 export interface CloseBrowser {
@@ -529,8 +529,14 @@ export function matchRecent(record : { steps : CloseStep[] }, recent : readonly 
 		const score = (e : RecentTab, t : ClosedTab) =>
 			(typeof e.index === "number" ? (e.index === placeAtClose(t) ? 1 : -1) : 0) +
 			(typeof e.windowId === "number" && e.windowId > 0 ? (e.windowId === t.windowId ? 2 : -2) : 0);
+		const ownOf = (w : ClosedWindow) => step.tabs.filter((t) => t.windowId === w.id).sort((a, b) => a.index - b.index);
+		const listedWindow = (w : ClosedWindow, e : Recent) => !!e.window && JSON.stringify((e.window.tabs || []).map((t) => t.url || "")) === JSON.stringify(ownOf(w).map((t) => t.url));
+		// a window that went with its only tab may be listed as a window
+		// (Firefox, Opera): then its tab needs no entry, a loose tab with the
+		// same address keeps its own
+		for (const w of [...step.windows].reverse()) if (w.byTabs && !w.incognito) take(recent.findIndex((e, i) => fits(e, i) && listedWindow(w, e)), w);
 		for (const t of [...step.tabs].reverse()) {
-			if (t.incognito || step.windows.some((w) => w.id === t.windowId && !w.byTabs)) continue;
+			if (t.incognito || step.windows.some((w) => w.id === t.windowId && (!w.byTabs || out.has(w)))) continue;
 			let best = -1, bestScore = -Infinity;
 			recent.forEach((e, i) => {
 				if (!fits(e, i) || e.window || !e.tab || e.tab.url !== t.url) return;
@@ -541,17 +547,17 @@ export function matchRecent(record : { steps : CloseStep[] }, recent : readonly 
 		}
 		// windows close in their order too: the last first
 		for (const w of [...step.windows].reverse()) {
-			if (w.incognito) continue;
-			// its only tab, closed as a tab: that entry is the window too
-			const own = step.tabs.filter((t) => t.windowId === w.id);
-			const only = w.byTabs && own.length === 1 ? out.get(own[0]) : undefined;
-			if (only) {
-				out.set(w, only);
+			if (w.incognito || out.has(w)) continue;
+			const own = ownOf(w);
+			if (w.byTabs) {
+				// or as that tab (Chrome, Edge), unless the browser says the
+				// entry is of another window
+				const id = own.length === 1 ? out.get(own[0]) : undefined;
+				const from = recent.find((e) => e.tab && e.tab.sessionId === id)?.tab?.windowId;
+				if (id && (!from || from < 0 || from === w.id)) out.set(w, id);
 				continue;
 			}
-			const urls = JSON.stringify(step.tabs.filter((t) => t.windowId === w.id).sort((a, b) => a.index - b.index).map((t) => t.url));
-			take(recent.findIndex((e, i) => fits(e, i) && (e.window ? JSON.stringify((e.window.tabs || []).map((t) => t.url || "")) === urls :
-				!!e.tab && JSON.stringify([e.tab.url]) === urls)), w);
+			take(recent.findIndex((e, i) => fits(e, i) && (listedWindow(w, e) || (!!e.tab && own.length === 1 && e.tab.url === own[0].url))), w);
 		}
 	}
 	return out;
@@ -695,6 +701,10 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 	const reopen = (t : ClosedTab, to : number | undefined) => {
 		if (typeof to !== "number") return;
 		olds.set(to, [...idsOf(t.id)]);
+		// also for the id an Undo before gave it, closed again since: closes
+		// that noted that one
+		const last = newest(reopened.tabs, t.id);
+		if (last !== t.id && last !== to) remember(reopened.tabs, last, to);
 		remember(reopened.tabs, t.id, to);
 	};
 	// the tab orders known: those of closes Undone before, and this one's
@@ -858,7 +868,13 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 		}
 	}
 	for (const tabId of activate.values()) if (typeof tabId === "number") await api.activate(tabId).catch(log);
-	for (const [from, to] of remap) if (from !== to) remember(reopened.windows, from, to);
+	for (const [from, to] of remap) {
+		if (from === to) continue;
+		// also for the window an Undo before opened for it, closed since
+		const last = newest(reopened.windows, from);
+		if (last !== from && last !== to) remember(reopened.windows, last, to);
+		remember(reopened.windows, from, to);
+	}
 	for (const s of all.steps) for (const ids of s.orders || []) reopened.orders.push({ at: s.at, ids });
 	reopened.orders.splice(0, Math.max(0, reopened.orders.length - ORDERS_KEEP));
 	return result;

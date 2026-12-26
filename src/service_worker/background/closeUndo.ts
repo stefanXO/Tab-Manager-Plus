@@ -182,7 +182,19 @@ export function undoClosedTabs(id : number, byAddress = false) : Promise<UndoRes
 		};
 		if (sessions) {
 			api.recentlyClosed = () => sessions.getRecentlyClosed({}) as Promise<Recent[]>;
-			api.restore = (sessionId) => sessions.restore(sessionId);
+			// Chrome, Edge and Brave open a window whose tabs are all in tab
+			// groups, but answer with an error ("No active tab."): a window
+			// that is there now and was not before is the one
+			api.restore = async (sessionId) => {
+				const before = new Set((await browser.windows.getAll()).map((w) => w.id));
+				try {
+					return await sessions.restore(sessionId);
+				} catch (e) {
+					const made = (await browser.windows.getAll()).find((w) => !before.has(w.id));
+					if (!made) throw e;
+					return { window: made };
+				}
+			};
 		}
 		const reopened = await readReopened();
 		try {

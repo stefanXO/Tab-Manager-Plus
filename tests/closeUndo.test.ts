@@ -132,6 +132,7 @@ describe("closing (the worker)", () => {
 		assert.equal(names("/Not)A;Brand", "Chromium"), true);
 		for (const other of ["Microsoft Edge", "Opera", "Brave", "Vivaldi"]) assert.equal(names(other, "Not/A)Brand", "Chromium"), false, other);
 		assert.equal(plainChrome(undefined), false);
+		assert.equal(names(), false);
 	});
 
 	test("Firefox: the last tab that is not hidden takes the hidden ones along: they are noted, not removed", async () => {
@@ -419,6 +420,25 @@ describe("the browser's recently closed list", () => {
 		s.windows[0].byTabs = true;
 		const m = matchRecent({ steps: [s] }, [{ lastModified: sec(NOW), tab: { sessionId: "t", url: "https://x.test/" } }]);
 		assert.equal(m.get(s.windows[0]), "t");
+	});
+
+	test("a loose tab and a window of one tab with the same address, closed one by one: each its own entry", () => {
+		const url = "https://d.test/";
+		const ws : OpenWindow[] = [
+			{ id: 1, tabs: [{ id: 10, windowId: 1, index: 0, url }, { id: 11, windowId: 1, index: 1, url: "https://b.test/" }] },
+			{ id: 2, tabs: [{ id: 20, windowId: 2, index: 0, url }] },
+		];
+		const s = closeStep([ws[0].tabs![0], ws[1].tabs![0]], ws, NOW)!;
+		s.windows[0].byTabs = true;
+		// Firefox, Opera: the window as a window
+		const m = matchRecent({ steps: [s] }, [
+			{ lastModified: sec(NOW), window: { sessionId: "w", tabs: [{ url }] } },
+			{ lastModified: sec(NOW), tab: { sessionId: "t", url, index: 0 } },
+		]);
+		assert.deepEqual([m.get(s.windows[0]), m.get(s.tabs[0]), m.get(s.tabs[1])], ["w", "t", undefined]);
+		// only the loose tab listed, and it says of which window: not the window's
+		const loose = matchRecent({ steps: [s] }, [{ lastModified: sec(NOW), tab: { sessionId: "t", url, index: 0, windowId: 1 } }]);
+		assert.equal(loose.get(s.windows[0]), undefined);
 	});
 
 	test("a later close's tab or window with the same address is not taken for an older one", () => {
@@ -860,6 +880,17 @@ describe("Undos one after the other (each close its own record)", () => {
 			for (const i of order) await undoClose([first, again][i], b.undo, false, reopened);
 			assert.equal(b.shape(), "A B C", "order " + order);
 		}
+	});
+
+	test("a window closed again after an Undo opened it: the Undos of its older and newer closes give one window", async () => {
+		const b = browserState([["A", "B", "C"], ["X"]]);
+		const reopened = newReopened();
+		const ab = await b.closeTabs(["A", "B"]), c = await b.closeTabs(["C"]);
+		await undoClose(c, b.undo, false, reopened);
+		const again = await b.closeTabs(["C"]);
+		await undoClose(ab, b.undo, false, reopened);
+		await undoClose(again, b.undo, false, reopened);
+		assert.equal(b.shape(), "X | A B C");
 	});
 
 	test("another tab moved far away meanwhile does not take the tab along", async () => {
