@@ -18,7 +18,8 @@
 		"storage",
 		"unlimitedStorage",
 		"alarms",
-		"tabGroups"
+		"tabGroups",
+		"cookies"
 	],
 
 	"background": {

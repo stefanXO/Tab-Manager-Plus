@@ -25,6 +25,7 @@
 		"system.display"
 	],
 	"optional_permissions": [
+		"sessions",
 		"tabGroups"
 	],
 	"incognito": "spanning",

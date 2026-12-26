@@ -24,7 +24,13 @@ export interface ICommand
 	saved_tabs?: ISavedTabOpen[],
 	incognito?: boolean,
 	// a tab group (move_group_to_new_window; the worker reads its window's kind itself)
-	group_id?: number
+	group_id?: number,
+	// close_tabs: the open tabs to close. undo_close, shown_close: the record
+	// (../helpers/closeUndo.ts); by_address: the first Undo, asking for
+	// "sessions" meanwhile
+	tab_ids?: number[],
+	close_id?: number,
+	by_address?: boolean
 }
 
 export interface IScreenBounds {

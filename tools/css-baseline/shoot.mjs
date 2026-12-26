@@ -51,6 +51,7 @@ import {fileURLToPath} from 'node:url'
 import {buildApp} from './build-app.mjs'
 import {serve} from './serve.mjs'
 import {emptyToolDir} from '../../scripts/outputDir.mjs'
+import {launchBrowser} from '../chrome-launch.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -414,6 +415,9 @@ const STATES = [
 	// Ctrl+Z after a delete (everything is back, no notice). dpr 1
 	{name: 'notice-undo-half', layouts: ['blocks', 'vertical'], scaleLayouts: [], widths: ['800x600', '380x900'], apply: {
 		clicks: [{sel: '#session-s1 .icon.tabaction.delete'}], freezeClock: true, barAt: 0.5, scrollEnd: true}},
+	// an open tab closed with a middle click: the Undo notice of a close (the fake browser keeps the tab open)
+	{name: 'notice-undo-close', layouts: ['blocks', 'vertical'], scaleLayouts: [], widths: ['800x600', '380x900'], apply: {
+		clicks: [{sel: '#tab-15', button: 1}], freezeClock: true, barAt: 0.5}},
 	{name: 'notice-undo-hover', layouts: ['blocks'], scaleLayouts: [], widths: ['800x600'], apply: {
 		clicks: [{sel: '#session-s1 .icon.tabaction.delete'}], freezeClock: true, barAt: 0.3, noticeHover: true, scrollEnd: true}},
 	{name: 'notice-error-save', layouts: ['blocks', 'vertical'], scaleLayouts: [], widths: ['800x600', '380x900'], apply: {quota: true,
@@ -766,7 +770,7 @@ async function launch() {
 	].filter(Boolean)
 	const executablePath = candidates.find((p) => existsSync(p))
 	if (!executablePath) throw new Error('no Chrome found; install Chrome, set CHROME_PATH, or see README "First-time setup"')
-	return await puppeteer.launch({headless: true, executablePath, args: BROWSER_ARGS, ...LAUNCH_EXTRA})
+	return await launchBrowser(puppeteer, {headless: true, executablePath, args: BROWSER_ARGS, ...LAUNCH_EXTRA})
 }
 const BROWSER_ARGS = ['--force-color-profile=srgb', '--font-render-hinting=none', '--disable-lcd-text', '--disable-features=PaintHolding']
 // --scrollbars: puppeteer adds --hide-scrollbars by default, which leaves the

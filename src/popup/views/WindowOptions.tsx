@@ -86,9 +86,10 @@ export class WindowOptions extends React.Component<IWindowOptions, IWindowOption
 							Keep names and colors exactly after a restart
 						</button>
 						<p>
-							Firefox asks once for "Access recently closed tabs". Tab Manager Plus uses it only to store a
+							Firefox asks once for "Access recently closed tabs". Tab Manager Plus uses it to store a
 							window's name and color in the window itself, so every window gets its own back when Firefox
-							restores it. Without it, a window is recognized by its tabs.
+							restores it. Without it, a window is recognized by its tabs. The same permission lets Undo
+							bring back tabs you closed here with their history.
 						</p>
 					</div>
 				)}

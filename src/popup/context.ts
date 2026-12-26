@@ -23,6 +23,8 @@ export interface ITabManagerActions {
 	deleteTab(id : number) : void;
 	// collapse or expand a tab group in the browser (the popup shows it as the browser has it)
 	toggleBrowserCollapse(groupId : number) : void;
+	// a window's close button: the window closes, an Undo notice comes up
+	closeWindow(id : number) : Promise<void>;
 	// a tab drag starts: its drag data, the tabs it takes (./dragPayload.ts)
 	drag(e : React.DragEvent<HTMLDivElement>, id : number) : string;
 	// a tab group's drag starts (its label or header line): the drag data

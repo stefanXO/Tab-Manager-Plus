@@ -72,7 +72,7 @@ Your windows in the order you want
 
 Window names
 - Window names and colors come back more reliably after a restart, even when a window's tabs changed a little.
-- To keep them exactly, click "Keep names and colors exactly after a restart" once in the window name box. Firefox then asks for "Access recently closed tabs", which is used only to store the name and color in the window itself.
+- To keep them exactly, click "Keep names and colors exactly after a restart" once in the window name box. Firefox then asks for "Access recently closed tabs", which stores the name and color in the window itself. The same permission lets Undo bring back tabs you closed in Tab Manager Plus with their history.
 - A window's name shows in the title bar again after a restart.
 - The card of a window you named now shows just the name you gave it.
 
