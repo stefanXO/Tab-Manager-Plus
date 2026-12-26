@@ -2193,9 +2193,11 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		for (const event of this.groupEventList) event.removeListener(this.runSlowUpdate);
 		this.groupEventList = [];
 	}
-	// A permission was granted or taken back. Chrome shows the tabGroups API
-	// only to a page opened after the grant: when it is still missing, this page
-	// opens again.
+	// A permission was granted or taken back. A page that was open while the
+	// permission was given may not have the tabGroups API: when it is missing,
+	// this page opens again. (Whether it is missing depends on the browser and
+	// its version; a hand check, as no check can answer the question. The
+	// worker cannot start itself again: background/closeUndo.ts does without.)
 	private readonly onGroupsPermission = async () => {
 		if (this.unmounted) return;
 		let granted = false;
@@ -2376,10 +2378,13 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// it closes one after the other, notes what it closes and answers
 	// with the record for the Undo notice, one notice per close. A page that
 	// goes meanwhile loses no close (the next page offers its Undo).
+	// `groups`: the tab groups as shown here; the worker takes the ones of the
+	// closed tabs, where the browser does not tell it (background/closeUndo.ts)
 	private async sendClose(ids : number[], windowId? : number) {
+		const groups = !this.state.groupsOn ? [] : [...this.state.tabGroups.values()].map(({ id, title, color, collapsed }) => ({ id, title, color, collapsed }));
 		try {
 			const [answer] = await Promise.all([
-				browser.runtime.sendMessage<ICommand>({command: S.close_tabs, tab_ids: ids, window_id: windowId}),
+				browser.runtime.sendMessage<ICommand>({command: S.close_tabs, tab_ids: ids, window_id: windowId, ...(groups.length ? { groups } : {})}),
 				this.readSessionsPermission(),
 			]);
 			const made = answer as { id : number, text : string } | undefined;

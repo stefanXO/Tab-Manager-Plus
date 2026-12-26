@@ -1182,6 +1182,32 @@ describe("Undo and tab groups", () => {
 		assert.equal(b.grouped(), "Work red: A");
 	});
 
+	test("a worker without the tabGroups API: grouped again, one group, without name and color", async () => {
+		for (const order of [[0, 1], [1, 0]]) {
+			const b = browserState([["A", "B", "C"]]);
+			b.group(1, [b.id("A"), b.id("B")], { ...work, collapsed: true });
+			// the popup's groups are noted (closeTabs' `known`)
+			const records = [await b.closeTabs(["A"]), await b.closeTabs(["B"])];
+			assert.equal(records[1].steps[0].groups![0].title, "Work");
+			b.undo.groups!.list = async () => new Map();
+			b.undo.groups!.update = async () => {};
+			const reopened = newReopened();
+			for (const i of order) await undoClose(records[i], b.undo, false, reopened);
+			assert.equal(b.grouped(), " grey: A B", "order " + order);
+			assert.equal(b.groupCalls.filter((c) => c === "make").length, 1);
+		}
+	});
+
+	test("without the API a group that is still open takes its tab back", async () => {
+		const b = browserState([["A", "B", "C"]]);
+		b.group(1, [b.id("A"), b.id("B")], work);
+		const r = await b.closeTabs(["B"]);
+		b.undo.groups!.list = async () => new Map();
+		await undoClose(r, b.undo, false);
+		assert.equal(b.grouped(), "Work red: A B");
+		assert.deepEqual(b.groupCalls, []);
+	});
+
 	test("a group call the browser refuses fails no tab", async () => {
 		const b = browserState([["A", "B"]]);
 		b.group(1, [b.id("A")], work);

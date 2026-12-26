@@ -7,7 +7,7 @@ import { test, describe, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import {
 	groupRuns, foldedAway, dropRegroup, savedGroups, restorePlan, nextColor, groupLabel, groupsAvailable,
-	loadGroups, regroupMoved, groupsOptional, groupCss, groupNew, groupInto, ungroupAll, updateGroup, groupsEnabled, groupsOnNow, labelCells, labelLines, groupVars, groupMovePlan, moveGroup, newTabInGroup, groupTabIds, deleteGroupHelp,
+	loadGroups, regroupMoved, groupsOptional, groupCss, groupNew, groupInto, ungroupAll, updateGroup, groupsEnabled, groupsOnNow, groupsAllowed, labelCells, labelLines, groupVars, groupMovePlan, moveGroup, newTabInGroup, groupTabIds, deleteGroupHelp,
 	type TabGroup, type SavedTabGroup,
 } from "../src/helpers/tabGroups.ts";
 
@@ -513,14 +513,53 @@ describe("moving a group, a new tab in a group", () => {
 	});
 });
 
-test("groupInto needs tabs.group only, and names the window when told", async () => {
-	const calls : unknown[] = [];
-	(globalThis as any).chrome = { tabs: { group: async (p : unknown) => { calls.push(p); } } };
-	await groupInto([1], 5);
-	await groupInto([1], 5, 8);
-	assert.deepEqual(calls, [{ tabIds: [1], groupId: 5 }, { tabIds: [1], groupId: 5, createProperties: { windowId: 8 } }]);
-	(globalThis as any).chrome = { tabs: {} };
-	await groupInto([1], 5);
+describe("joining a group: Firefox is told the group's window, Chrome is not", () => {
+	for (const firefox of [false, true]) test(firefox ? "Firefox" : "Chrome", async () => {
+		const calls : unknown[] = [];
+		(globalThis as any).chrome = {
+			tabGroups: { get: async () => ({ id: 5, collapsed: false }) },
+			tabs: {
+				group: async (p : unknown) => { calls.push(p); },
+				create: async () => ({ id: 77 }),
+				// 1 and 3 in group 5, 2 moved between them
+				query: async () => [{ id: 1, index: 0, groupId: 5, windowId: 8 }, { id: 2, index: 1, groupId: -1, windowId: 8 }, { id: 3, index: 2, groupId: 5, windowId: 8 }],
+			},
+		};
+		(globalThis as any).IS_FIREFOX = firefox;
+		try {
+			await groupInto([1], 5, 8);
+			await newTabInGroup(5);
+			await regroupMoved(8, new Set([2]));
+		} finally {
+			delete (globalThis as any).IS_FIREFOX;
+		}
+		const where = firefox ? { createProperties: { windowId: 8 } } : {};
+		assert.deepEqual(calls, [{ tabIds: [1], groupId: 5, ...where }, { tabIds: [77], groupId: 5, ...where }, { tabIds: [2], groupId: 5, ...where }]);
+	});
+	test("groupInto and groupNew need tabs.group only", async () => {
+		const calls : unknown[] = [];
+		(globalThis as any).chrome = { tabs: { group: async (p : unknown) => { calls.push(p); return 6; } } };
+		await groupInto([1], 5, 8);
+		assert.equal(await groupNew([1], 8), 6);
+		assert.deepEqual(calls, [{ tabIds: [1], groupId: 5 }, { tabIds: [1], createProperties: { windowId: 8 } }]);
+		(globalThis as any).chrome = { tabs: {} };
+		await groupInto([1], 5, 8);
+		assert.equal(await groupNew([1], 8), undefined);
+	});
+});
+
+test("groupsAllowed: the permission, also while the API is not there yet", async () => {
+	const chromeWith = (granted : boolean) => ({ runtime: { getManifest: () => ({ optional_permissions: ["tabGroups"] }) }, permissions: { contains: async () => granted } });
+	(globalThis as any).chrome = chromeWith(true);
+	assert.equal(await groupsAllowed(), true);
+	assert.equal(await groupsOnNow(), false);
+	(globalThis as any).chrome = chromeWith(false);
+	assert.equal(await groupsAllowed(), false);
+	// Firefox: a plain permission, the API says it
+	(globalThis as any).chrome = { tabGroups: {}, runtime: { getManifest: () => ({ optional_permissions: ["sessions"] }) } };
+	assert.equal(await groupsAllowed(), true);
+	(globalThis as any).chrome = { runtime: { getManifest: () => ({}) } };
+	assert.equal(await groupsAllowed(), false);
 });
 
 test("groupTabIds: the browser's tabs of the group, the known ones when it does not say", async () => {
@@ -533,6 +572,7 @@ test("groupTabIds: the browser's tabs of the group, the known ones when it does 
 });
 
 test("deleteGroupHelp says how many tabs close", () => {
-	assert.equal(deleteGroupHelp(3), "Closes the 3 tabs of this group. Undo brings them back.");
-	assert.equal(deleteGroupHelp(1), "Closes the 1 tab of this group. Undo brings it back.");
+	assert.equal(deleteGroupHelp(3, false), "Closes the 3 tabs of this group. Undo brings them back.");
+	assert.equal(deleteGroupHelp(1, false), "Closes the 1 tab of this group. Undo brings it back.");
+	assert.equal(deleteGroupHelp(3, true), "Closes the 3 tabs of this group and its window, which has no other tabs. Undo brings them back.");
 });

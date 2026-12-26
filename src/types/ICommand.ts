@@ -1,6 +1,7 @@
 ﻿import {ISavedSession} from "@types";
 import * as browser from "webextension-polyfill";
 import {ISavedTabOpen} from "../helpers/openTabs";
+import type {SavedTabGroup} from "../helpers/tabGroups";
 
 export interface ICommand
 {
@@ -29,6 +30,9 @@ export interface ICommand
 	// (../helpers/closeUndo.ts); by_address: the first Undo, asking for
 	// "sessions" meanwhile
 	tab_ids?: number[],
+	// close_tabs: the tab groups the popup knows, for a worker that has no
+	// tabGroups API yet
+	groups?: SavedTabGroup[],
 	close_id?: number,
 	by_address?: boolean
 }

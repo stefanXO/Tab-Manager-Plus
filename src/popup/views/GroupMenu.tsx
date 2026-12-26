@@ -30,6 +30,8 @@ interface IGroupMenu {
 	opener : HTMLElement | null;
 	// the tabs of the group's run, and the selected open tabs of the window outside the group
 	tabIds : number[];
+	// the group is every tab of its window: "Delete group" closes the window
+	whole : boolean;
 	addable : number[];
 	// `refocus`: the keyboard closed it, the focus goes back to the ⋯ button
 	onClose : (refocus : boolean) => void;
@@ -172,7 +174,7 @@ export class GroupMenu extends React.Component<IGroupMenu, IGroupMenuState> {
 					<span className="group-menu-text">Ungroup</span>
 				</button>
 				<div className="group-menu-line" role="separator" />
-				<button type="button" className="group-menu-item" data-action="delete" title={deleteGroupHelp(this.props.tabIds.length)} onKeyDown={nativeButtonKeyDown} onClick={this.deleteGroup}>
+				<button type="button" className="group-menu-item" data-action="delete" title={deleteGroupHelp(this.props.tabIds.length, this.props.whole)} onKeyDown={nativeButtonKeyDown} onClick={this.deleteGroup}>
 					<span className="group-menu-icon icon trash" aria-hidden="true" />
 					<span className="group-menu-text">Delete group</span>
 				</button>
@@ -229,7 +231,7 @@ export class GroupMenu extends React.Component<IGroupMenu, IGroupMenuState> {
 	add = () => {
 		const ids = this.props.addable;
 		this.close(true, false);
-		groupInto(ids, this.props.group.id).catch((err) => this.props.onError("add the tabs to the group", err));
+		groupInto(ids, this.props.group.id, this.props.group.windowId).catch((err) => this.props.onError("add the tabs to the group", err));
 	}
 	// a new tab after the group's last one, in the group, made the active tab
 	// (as the window's "Open a new tab" does)

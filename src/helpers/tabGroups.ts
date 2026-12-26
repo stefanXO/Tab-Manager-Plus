@@ -78,15 +78,25 @@ export function groupsEnabled(available : boolean, optional : boolean, granted :
 export async function groupsOnNow() : Promise<boolean> {
 	if (!groupsAvailable()) return false;
 	const optional = groupsOptional();
-	let granted = false;
-	if (optional) {
-		try {
-			granted = await roots().find((root) => root.permissions?.contains).permissions.contains(GROUPS_PERMISSION);
-		} catch {
-			// treated as not granted
-		}
+	return groupsEnabled(true, optional, optional && await groupsGranted());
+}
+
+async function groupsGranted() : Promise<boolean> {
+	try {
+		return await roots().find((root) => root.permissions?.contains).permissions.contains(GROUPS_PERMISSION);
+	} catch {
+		// treated as not granted
+		return false;
 	}
-	return groupsEnabled(true, optional, granted);
+}
+
+/**
+ * Whether the user lets Tab Manager Plus use tab groups, also where the API
+ * is not there (yet): a page or worker that ran while the permission was
+ * given may not have it until it starts again. Never rejects.
+ */
+export async function groupsAllowed() : Promise<boolean> {
+	return groupsOptional() ? groupsGranted() : groupsAvailable();
 }
 
 /** All groups of all windows by id; empty without the API or when it fails. */
@@ -291,7 +301,7 @@ export function dropRegroup(
 }
 
 /** The groups that at least one of the tabs is in, ready to save: each once, in the order the tabs first use it. */
-export function savedGroups(tabs : readonly { groupId? : number }[], groups : ReadonlyMap<number, TabGroup>) : SavedTabGroup[] {
+export function savedGroups(tabs : readonly { groupId? : number }[], groups : ReadonlyMap<number, SavedTabGroup>) : SavedTabGroup[] {
 	const seen = new Set<number>();
 	const saved : SavedTabGroup[] = [];
 	for (const tab of tabs) {
@@ -318,22 +328,27 @@ export function restorePlan(
 	return plan;
 }
 
-/** Puts the tabs in a new group in the window; the new id, or undefined without the API. */
+/** Puts the tabs in a new group in the window; the new id. Needs tabs.group only, no permission; undefined without it. */
 export async function groupNew(tabIds : number[], windowId : number) : Promise<number | undefined> {
-	if (!groupsAvailable()) return undefined;
-	return tabsApi().group({ tabIds, createProperties: { windowId } });
+	const tabs = tabsApi();
+	if (typeof tabs?.group !== "function") return undefined;
+	return tabs.group({ tabIds, createProperties: { windowId } });
 }
 
 /**
  * Puts the tabs in the group. Needs tabs.group only, which works without the
  * tabGroups permission too (Undo of a closed tab, background/closeUndo.ts).
- * `windowId`: the group's window, for Firefox only, which looks for the group
- * in the window in front unless told; Chrome refuses it next to a group id.
+ * `windowId`: the group's window. Only Firefox is told: it looks for the group
+ * in every window that is private or not as this one is (the window in front
+ * when left out), and puts a tab on the group's near side when it comes from
+ * this window. Chrome finds the group by its id and refuses a window next to it.
  */
-export async function groupInto(tabIds : number[], groupId : number, windowId? : number) : Promise<void> {
+export async function groupInto(tabIds : number[], groupId : number, windowId : number) : Promise<void> {
 	const tabs = tabsApi();
 	if (typeof tabs?.group !== "function") return;
-	await tabs.group({ tabIds, groupId, ...(windowId === undefined ? {} : { createProperties: { windowId } }) });
+	// (not defined in the unit tests)
+	const firefox = typeof IS_FIREFOX !== "undefined" && IS_FIREFOX;
+	await tabs.group({ tabIds, groupId, ...(firefox ? { createProperties: { windowId } } : {}) });
 }
 
 /** The ids of the group's tabs as the browser has them now; `known` when it does not say. */
@@ -353,9 +368,11 @@ export async function ungroupAll(groupId : number, known : number[]) : Promise<v
 	if (ids.length > 0) await tabsApi().ungroup(ids);
 }
 
-/** What "Delete group" says it does, for a group of `n` tabs. */
-export function deleteGroupHelp(n : number) : string {
-	return n === 1 ? "Closes the 1 tab of this group. Undo brings it back." : "Closes the " + n + " tabs of this group. Undo brings them back.";
+/** What "Delete group" says it does, for a group of `n` tabs; `whole`: its window has no other tab. */
+export function deleteGroupHelp(n : number, whole : boolean) : string {
+	const what = n === 1 ? "Closes the 1 tab of this group" : "Closes the " + n + " tabs of this group";
+	if (whole) return what + " and its window, which has no other tabs. Undo brings them back.";
+	return what + ". Undo brings " + (n === 1 ? "it" : "them") + " back.";
 }
 
 export async function updateGroup(id : number, props : Partial<Pick<TabGroup, "title" | "color" | "collapsed">>) : Promise<void> {
@@ -455,7 +472,7 @@ export async function newTabInGroup(groupId : number) : Promise<number | undefin
 	const made : { id? : number } = await tabs.create({ windowId: inGroup[0].windowId, index: last + 1 });
 	if (made.id === undefined) return undefined;
 	try {
-		await tabs.group({ tabIds: [made.id], groupId });
+		await groupInto([made.id], groupId, inGroup[0].windowId);
 	} catch (error) {
 		await tabs.remove(made.id).catch(() => {});
 		throw error;
@@ -473,7 +490,7 @@ export async function regroupMoved(windowId : number, moved : ReadonlySet<number
 			.sort((a : { index : number }, b : { index : number }) => a.index - b.index);
 		const { join, leave } = dropRegroup(order, moved);
 		if (leave.length > 0) await tabs.ungroup(leave);
-		for (const [groupId, tabIds] of join) await tabs.group({ tabIds, groupId });
+		for (const [groupId, tabIds] of join) await groupInto(tabIds, groupId, windowId);
 	} catch (error) {
 		console.error("Could not regroup the moved tabs", error);
 	}

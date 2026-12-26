@@ -50,6 +50,8 @@ interface ITabGroupHeader {
 	addable : number[];
 	// the window is a private one ("Move to new window" makes a private one)
 	incognito? : boolean;
+	// the group is every tab of the window
+	whole? : boolean;
 }
 
 interface ITabGroupHeaderState {
@@ -138,6 +140,7 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, ITabGroupHe
 						right={list}
 						opener={this.more.current}
 						tabIds={this.props.tabIds}
+						whole={!!this.props.whole}
 						addable={this.props.addable}
 						onClose={this.closeMenu}
 						onError={this.failed}

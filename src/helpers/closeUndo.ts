@@ -68,7 +68,7 @@ export interface CloseStep {
 	// each tab goes back, also when other closes came back before it
 	orders? : number[][];
 	// the tab groups its tabs were in (their groupId): name, color, collapsed.
-	// Only while the popup shows tab groups (tabGroups.ts groupsOnNow)
+	// Only while the popup shows tab groups
 	groups? : SavedTabGroup[];
 }
 // what one Undo takes back: one close (undoClose also takes several steps,
@@ -112,7 +112,7 @@ export interface OpenWindow {
 // The step for closing `tabs` of `windows` (which carry all their tabs): a
 // window all of whose tabs go closes whole. Null when there is nothing.
 // `groups`: the open tab groups, to note the ones the tabs are in.
-export function closeStep(tabs : readonly OpenTab[], windows : readonly OpenWindow[], at : number, groups? : ReadonlyMap<number, TabGroup>) : CloseStep | null {
+export function closeStep(tabs : readonly OpenTab[], windows : readonly OpenWindow[], at : number, groups? : ReadonlyMap<number, SavedTabGroup>) : CloseStep | null {
 	const ids = new Set(tabs.map((t) => t.id).filter((id) => typeof id === "number"));
 	const closed : ClosedTab[] = [];
 	const seen = new Set<number>();
@@ -184,7 +184,7 @@ export interface CloseBrowser {
 	oneByOne? : boolean;
 	windows() : Promise<OpenWindow[]>;
 	// the open tab groups by id (none when the popup does not show them)
-	groups?() : Promise<ReadonlyMap<number, TabGroup>>;
+	groups?() : Promise<ReadonlyMap<number, SavedTabGroup>>;
 	// the ids of a window's tabs now
 	tabIds(windowId : number) : Promise<number[]>;
 	removeWindow(id : number) : Promise<unknown>;
@@ -588,9 +588,11 @@ export interface OpenData {
 	cookieStoreId? : string;
 	groupId? : number;
 }
-// the tab group calls of the Undo; every one may reject
+// the tab group calls of the Undo; every one may reject. Which groups are
+// open is read from the tabs: `list` is empty and `update` does nothing in a
+// worker that has no tabGroups API (yet)
 export interface GroupBrowser {
-	// the open groups by id
+	// the open groups by id, for their collapsed state
 	list() : Promise<ReadonlyMap<number, TabGroup>>;
 	// the open tabs by id
 	tabs() : Promise<ReadonlyMap<number, { groupId? : number, windowId? : number, active? : boolean }>>;
@@ -688,13 +690,21 @@ async function openTab<D extends OpenData, R>(open : (data : D) => Promise<R>, d
 	return null;
 }
 
+// the groups the open tabs are in, each with its window
+function groupsOf(tabs : ReadonlyMap<number, { groupId? : number, windowId? : number }>) : Map<number, number> {
+	const out = new Map<number, number>();
+	for (const t of tabs.values()) if (t.groupId !== undefined && t.groupId >= 0 && t.windowId !== undefined) out.set(t.groupId, t.windowId);
+	return out;
+}
+
 // Puts the tabs an Undo opened again back into the tab groups their closes
 // noted (`steps`, the newest first). A group that is still open, or that an
 // Undo before made again, takes them and stays as it is now. One that went
 // with its last tab is made again with its name and color, unless the
 // browser's own list brought it back already. Collapsed as before, except a
-// group that holds the active tab. `before`: the groups open when the Undo began.
-async function regroup(steps : readonly CloseStep[], api : GroupBrowser, before : ReadonlyMap<number, TabGroup>, reopened : Reopened, log : (...a : unknown[]) => void) : Promise<void> {
+// group that holds the active tab. `before`: the groups open when the Undo
+// began, `collapsed`: which of them were collapsed.
+async function regroup(steps : readonly CloseStep[], api : GroupBrowser, before : ReadonlySet<number>, collapsed : ReadonlySet<number>, reopened : Reopened, log : (...a : unknown[]) => void) : Promise<void> {
 	const collapse = new Set<number>();
 	for (const step of steps) for (const saved of step.groups || []) {
 		try {
@@ -702,26 +712,26 @@ async function regroup(steps : readonly CloseStep[], api : GroupBrowser, before 
 			const back = step.tabs.filter((t) => t.groupId === saved.id).sort((a, b) => a.index - b.index)
 				.map((t) => newest(reopened.tabs, t.id)).filter((id) => open.has(id));
 			if (back.length === 0) continue;
-			const now = await api.list();
+			// the groups open now, each with its window
+			const now = groupsOf(open);
 			let target = [newest(reopened.groups, saved.id), saved.id].find((id) => now.has(id));
-			const kept = target !== undefined;
 			// one the browser brought back with a tab
-			if (target === undefined) target = back.map((id) => open.get(id)!.groupId!).find((id) => now.has(id) && !before.has(id));
+			if (target === undefined) target = back.map((id) => open.get(id)!.groupId).find((id) => id !== undefined && now.has(id) && !before.has(id));
 			if (target === undefined) {
 				const windowId = open.get(back[0])!.windowId!;
 				target = await api.make(back.filter((id) => open.get(id)!.windowId === windowId), windowId);
 				if (target === undefined) continue;
 			} else {
 				const missing = back.filter((id) => open.get(id)!.groupId !== target);
-				if (missing.length) await api.join(missing, target, now.get(target)!.windowId);
+				if (missing.length) await api.join(missing, target, now.get(target)!);
 			}
 			if (target !== saved.id) {
 				const last = newest(reopened.groups, saved.id);
 				if (last !== saved.id && last !== target) remember(reopened.groups, last, target);
 				remember(reopened.groups, saved.id, target);
 			}
-			if (!kept) await api.update(target, { title: saved.title, color: saved.color });
-			if (before.has(target) ? before.get(target)!.collapsed : saved.collapsed) collapse.add(target);
+			if (!before.has(target)) await api.update(target, { title: saved.title, color: saved.color });
+			if (before.has(target) ? collapsed.has(target) : saved.collapsed) collapse.add(target);
 		} catch (e) {
 			log(e);
 		}
@@ -743,7 +753,9 @@ async function regroup(steps : readonly CloseStep[], api : GroupBrowser, before 
 export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser, useList : boolean, reopened : Reopened = newReopened()) : Promise<UndoResult> {
 	const log = api.log || (() => {});
 	const before = await api.openWindows();
-	const groupsBefore = api.groups ? await api.groups.list().catch(() => new Map<number, TabGroup>()) : undefined;
+	const groupsBefore = api.groups ? await api.groups.tabs().then(groupsOf, () => undefined) : undefined;
+	const collapsedBefore = new Set<number>();
+	if (api.groups) for (const [id, g] of await api.groups.list().catch(() => new Map<number, TabGroup>())) if (g.collapsed) collapsedBefore.add(id);
 	// a tab still open did not close (its page said "Stay"): left alone; so
 	// is one that the Undo of another close of it opened again
 	const openTabs = new Set(before.flatMap((w) => w.tabIds || []));
@@ -954,7 +966,7 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 		}
 	}
 	for (const tabId of activate.values()) if (typeof tabId === "number") await api.activate(tabId).catch(log);
-	if (api.groups && groupsBefore) await regroup([...record.steps].reverse(), api.groups, groupsBefore, reopened, log);
+	if (api.groups && groupsBefore) await regroup([...record.steps].reverse(), api.groups, new Set(groupsBefore.keys()), collapsedBefore, reopened, log);
 	for (const [from, to] of remap) {
 		if (from === to) continue;
 		// also for the window an Undo before opened for it, closed since

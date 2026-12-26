@@ -335,6 +335,7 @@ export class Window extends React.Component<IWindow, IWindowState> {
 					tabIds={this.props.tabs.slice(run.start, run.end).map((t) => t.id)}
 					addable={selectedHere.filter((t) => t.groupId !== run.group.id).map((t) => t.id)}
 					incognito={!!this.props.window.incognito}
+					whole={run.end - run.start === this.props.tabs.length}
 				/>
 			));
 			if (tiles.length) {

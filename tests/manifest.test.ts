@@ -96,6 +96,13 @@ describe("the Chrome manifest", () => {
 		assert.equal((realBase.optional_permissions ?? []).includes("system.display"), false);
 	});
 
+	// the whole lists: a permission added to either is a decision, as a
+	// required one that warns disables the extension on update
+	test("asks for exactly these permissions", () => {
+		assert.deepEqual(realBase.permissions, ["tabs", "contextMenus", "storage", "unlimitedStorage", "favicon", "alarms", "system.display"]);
+		assert.deepEqual(realBase.optional_permissions, ["sessions", "tabGroups"]);
+	});
+
 	// tabGroups shows a question when asked for, so it is only optional,
 	// and the switch in the options asks for it from a click
 	test("offers tabGroups as an optional permission only", () => {
