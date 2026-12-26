@@ -8,6 +8,7 @@ import {readdirSync, readFileSync, existsSync, mkdirSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {join, dirname, resolve} from 'node:path'
 import {fileURLToPath, pathToFileURL} from 'node:url'
+import {launchBrowser} from '../chrome-launch.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const SITE = resolve(ROOT, process.argv[2] || '_site')
@@ -35,7 +36,7 @@ const pinnedExe = existsSync(pinned) ? readdirSync(pinned).sort().reverse().map(
 ]).flat() : []
 const exe = [process.env.CHROME_PATH, ...pinnedExe, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].filter(Boolean).find((p) => existsSync(p))
 if (!exe) { console.error('no Chrome found: set CHROME_PATH or install a pinned build (see tools/css-baseline/README.md)'); process.exit(2) }
-const browser = await puppeteer.launch({executablePath: exe, headless: true, args: ['--no-first-run', '--autoplay-policy=no-user-gesture-required']})
+const browser = await launchBrowser(puppeteer, {executablePath: exe, headless: true, args: ['--no-first-run', '--autoplay-policy=no-user-gesture-required']})
 const result = {}
 async function visit(file, scheme = 'light') {
 	const page = await browser.newPage()

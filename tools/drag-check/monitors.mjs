@@ -15,6 +15,7 @@
 import {cpSync, readFileSync, writeFileSync, mkdtempSync, rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {launchBrowser} from '../chrome-launch.mjs'
 
 const SCREENS = [
 	{id: '1', name: 'Screen 1', isPrimary: true, bounds: {left: 0, top: 0, width: 1920, height: 1080}, workArea: {left: 0, top: 0, width: 1920, height: 1040}},
@@ -83,7 +84,7 @@ export async function monitorChecks({puppeteer, executablePath, extDir, only, re
 		if (mine.length === 0) continue
 		const ext = extensionCopy(extDir, worker)
 		const profile = mkdtempSync(join(tmpdir(), 'tmp-drag-check-'))
-		const browser = await puppeteer.launch({
+		const browser = await launchBrowser(puppeteer, {
 			headless: true, executablePath, userDataDir: profile, enableExtensions: true, pipe: true, defaultViewport: null,
 			args: ['--screen-info=' + SCREEN_INFO, '--force-color-profile=srgb', '--no-first-run', '--no-default-browser-check'],
 		})
