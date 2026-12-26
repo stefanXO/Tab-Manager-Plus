@@ -155,10 +155,7 @@ try {
 			await chrome.storage.session?.clear()
 			const out = []
 			for (const [i, list] of urls.entries()) {
-				// inside the headless screen (800x600 when nothing else is said):
-				// left to itself the browser cascades windows off it, and the Undo of a
-				// closed window is then refused its old place (master's undoClose logs
-				// that and opens the window without it)
+				// the window may not get the size asked for here, see fitWindow
 				const w = await chrome.windows.create({url: list, focused: false, left: 20 + 40 * i, top: 20 + 20 * i, width: 700, height: 500})
 				out.push({id: w.id, tabs: (await chrome.tabs.query({windowId: w.id})).sort((a, b) => a.index - b.index).map((t) => t.id)})
 			}
@@ -670,7 +667,26 @@ try {
 		let useList = false
 		// the entries a close added to the list (null in the pass by address)
 		const entriesOf = async (before) => !useList ? null : await until(async () => { const ids = (await listed()).filter((id) => !before.includes(id)); return ids.length ? ids : null }) || []
-		const checkUndone = async (p, name, before, entries) => {
+		// Gives the window a place and size inside the headless screen, and
+		// waits until it has them. The Undo of a closed window asks for the
+		// bounds the window had; a browser refuses bounds less than half on
+		// its screen, which master's undoClose logs before it opens the window
+		// without them. The fixture's windows seem to be such: --window-size
+		// (1200x1500) probably wins over the size windows.create asks for (not
+		// confirmed: the message of a failure shows it). windows.update sets it. Answers what the window has, for the message of a failure.
+		const fitWindow = (id) => api(async (id) => {
+			const want = {left: 60, top: 40, width: 700, height: 500}
+			const read = async () => { const w = await chrome.windows.get(id); return {left: w.left, top: w.top, width: w.width, height: w.height, state: w.state, type: w.type} }
+			const made = await read()
+			await chrome.windows.update(id, {state: 'normal', ...want})
+			let now = await read()
+			for (let i = 0; i < 40 && Object.keys(want).some((k) => now[k] !== want[k]); i++) {
+				await new Promise((r) => setTimeout(r, 50))
+				now = await read()
+			}
+			return {made, now, screen: [screen.availLeft, screen.availTop, screen.availWidth, screen.availHeight]}
+		}, id)
+		const checkUndone = async (p, name, before, entries, had) => {
 			const back = !!await until(async () => shapeOf(await state()) === before, 10000)
 			check(name + ': Undo brings the tabs back in their groups', back, back ? '' : 'wanted ' + before + ', is ' + shapeOf(await state()) + '; ' + await dump(p))
 			if (entries) {
@@ -679,7 +695,7 @@ try {
 			}
 			check(name + ': the popup logged no error', p.errors.length === 0, p.errors.join(' | '))
 			const said = workerErrors.splice(0)
-			check(name + ': the worker logged no error', said.length === 0, said.join(' | '))
+			check(name + ': the worker logged no error', said.length === 0, said.join(' | ') + (had ? '; window B as made, as closed, and the screen: ' + JSON.stringify(had) : ''))
 		}
 		const shapeOf = (s) => Object.values(s.windows).filter((tabs) => !tabs.some((t) => t.url.startsWith(extOrigin))).map((tabs) => tabs.map((t) => {
 			const g = s.groups.find((x) => x.id === t.groupId)
@@ -689,6 +705,7 @@ try {
 		const undoCase = async (name, {setup, act, text, closed, viaList = true}) => {
 			const f = await fixture({closeUndoAsked: true})
 			if (setup) await setup(f)
+			const had = await fitWindow(f.b.id)
 			const before = shapeOf(await state())
 			const p = await openPopup()
 			try {
@@ -701,7 +718,7 @@ try {
 				await settleCheck(p, name + ': closed', (s) => shapeOf(s) === closed)
 				const entries = viaList ? await entriesOf(known) : null
 				await click(p, '.notice.undo .notice-undo')
-				await checkUndone(p, name, before, entries)
+				await checkUndone(p, name, before, entries, had)
 			} finally {
 				await p.close().catch(() => {})
 			}
