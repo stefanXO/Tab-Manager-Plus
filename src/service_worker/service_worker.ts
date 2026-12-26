@@ -5,6 +5,7 @@ import * as _a from "@background/actions";
 import * as _w from '@background/windows';
 import * as _t from '@background/tabs';
 import { cleanupDebounce, cleanUp, forgetWindowIds, MATCH_RETRY_ALARM } from '@background/tracking';
+import { setupCloseUndoListeners } from '@background/closeUndo';
 import { setupWindowValueListeners } from '@background/windowValues';
 import { opensUpdatePage } from "@helpers/updatePage";
 
@@ -19,12 +20,20 @@ const CLEANUP_ALARM = "cleanup_old_windows";
 // turn: an MV3 service worker is woken BY events, and a listener added after
 // an await can miss the very event that woke the worker.
 browser.commands.onCommand.addListener(_a.handleCommands);
-browser.runtime.onMessage.addListener(_a.handleMessages);
+// The answer goes through sendResponse: Chrome takes a promise the listener
+// returns as the answer only since about 148 (before, the sender got nothing).
+browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
+	const answer = _a.handleMessages(message, sender);
+	if (!answer) return;
+	answer.then(sendResponse);
+	return true;
+});
 _t.setupTabListeners();
 _w.setupWindowListeners();
 _c.setupContextMenuListeners();
 _o.setupPopupListeners();
 setupWindowValueListeners();
+setupCloseUndoListeners();
 
 // A suspended worker discards its timers, which is why the old
 // setTimeout/setInterval based cleanup never ran; alarms survive suspension.

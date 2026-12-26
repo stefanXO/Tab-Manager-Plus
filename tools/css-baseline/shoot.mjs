@@ -371,6 +371,9 @@ const STATES = [
 	// Ctrl+Z after a delete (everything is back, no notice). dpr 1
 	{name: 'notice-undo-half', layouts: ['blocks', 'vertical'], scaleLayouts: [], widths: ['800x600', '380x900'], apply: {
 		clicks: [{sel: '#session-s1 .icon.tabaction.delete'}], freezeClock: true, barAt: 0.5, scrollEnd: true}},
+	// an open tab closed with a middle click: the Undo notice of a close (the fake browser keeps the tab open)
+	{name: 'notice-undo-close', layouts: ['blocks', 'vertical'], scaleLayouts: [], widths: ['800x600', '380x900'], apply: {
+		clicks: [{sel: '#tab-15', button: 1}], freezeClock: true, barAt: 0.5}},
 	{name: 'notice-undo-hover', layouts: ['blocks'], scaleLayouts: [], widths: ['800x600'], apply: {
 		clicks: [{sel: '#session-s1 .icon.tabaction.delete'}], freezeClock: true, barAt: 0.3, noticeHover: true, scrollEnd: true}},
 	{name: 'notice-error-save', layouts: ['blocks', 'vertical'], scaleLayouts: [], widths: ['800x600', '380x900'], apply: {quota: true,
