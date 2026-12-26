@@ -2,6 +2,7 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { launchBrowser } from '../chrome-launch.mjs'
 
 export async function launchChrome() {
 	const puppeteer = (await import('puppeteer-core')).default
@@ -21,5 +22,5 @@ export async function launchChrome() {
 		'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 	].filter(Boolean).find((p) => existsSync(p))
 	if (!executablePath) throw new Error('no Chrome found; set CHROME_PATH')
-	return puppeteer.launch({ headless: true, executablePath })
+	return launchBrowser(puppeteer, { headless: true, executablePath })
 }

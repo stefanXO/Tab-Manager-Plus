@@ -19,6 +19,7 @@ import {existsSync, readdirSync, mkdtempSync, writeFileSync} from 'node:fs'
 import {tmpdir, homedir} from 'node:os'
 import {dirname, join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {launchBrowser} from '../chrome-launch.mjs'
 
 // ------------------------------------------------------------------ thresholds
 // Per mouse move (one move = one hover change), popup only. Measured on the
@@ -94,7 +95,7 @@ const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length 
 const p95 = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * 0.95))] : 0 }
 
 const puppeteer = (await import('puppeteer-core')).default
-const browser = await puppeteer.launch({
+const browser = await launchBrowser(puppeteer, {
 	headless: !keep,
 	executablePath: chromePath(),
 	userDataDir: mkdtempSync(join(tmpdir(), 'tmp-perf-check-')),
