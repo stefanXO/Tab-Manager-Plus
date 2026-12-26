@@ -10,6 +10,8 @@ import * as browser from 'webextension-polyfill';
 import {holdWindow, releaseWindow} from "@background/limitHold";
 import {setLocalStorage} from "@helpers/storage";
 import {REMOVE_WAIT_MS, CloseRecords, Queue, closeAndNote, closedText, plainChrome, startUndo, undoClose, reopenedFromStore, reopenedToStore} from "@helpers/closeUndo";
+import {groupsOnNow, loadGroups, groupInto, groupNew, updateGroup} from "@helpers/tabGroups";
+import type {TabGroup} from "@helpers/tabGroups";
 import type {CloseRecord, UndoBrowser, UndoResult, OpenData, Recent} from "@helpers/closeUndo";
 
 // (an Undo of 800 tabs took 38 s in Firefox)
@@ -94,6 +96,8 @@ export function closeTabs(ids : number[] = [], windowId? : number) : Promise<{ i
 			firefox: IS_FIREFOX,
 			oneByOne: IS_FIREFOX || !plainChrome((navigator as { userAgentData? : { brands? : { brand : string }[] } }).userAgentData?.brands),
 			windows: () => browser.windows.getAll({ populate: true }),
+			// their names are read only while "Show tab groups" is on
+			groups: async () => await groupsOnNow() ? loadGroups() : new Map<number, TabGroup>(),
 			tabIds: async (id) => (await browser.tabs.query({ windowId: id })).map((t) => t.id!),
 			removeWindow,
 			removeTab: (id) => browser.tabs.remove(id),
@@ -149,11 +153,11 @@ export function undoClosedTabs(id : number, byAddress = false) : Promise<UndoRes
 			createTab: async (d) => {
 				const tab = await browser.tabs.create({ windowId: d.windowId, index: d.index, pinned: d.pinned, active: false, ...extra(d) });
 				// back into its tab group, if that is still there (Firefox too:
-				// checked in 162; a browser without tabs.group skips it)
-				// Firefox looks for the group's window in front unless told
-				const group = (browser.tabs as unknown as { group? : (o : object) => Promise<unknown> }).group;
-				if (typeof group === "function" && typeof d.groupId === "number" && typeof tab.id === "number") {
-					await group.call(browser.tabs, { groupId: d.groupId, tabIds: [tab.id], ...(IS_FIREFOX ? { createProperties: { windowId: d.windowId } } : {}) }).catch(() => {});
+				// checked in 162; a browser without tabs.group skips it), also
+				// without the tabGroups permission. A group that is gone is
+				// made again at the end (api.groups)
+				if (typeof d.groupId === "number" && typeof tab.id === "number") {
+					await groupInto([tab.id], d.groupId, IS_FIREFOX ? d.windowId : undefined).catch(() => {});
 				}
 				return tab;
 			},
@@ -190,6 +194,15 @@ export function undoClosedTabs(id : number, byAddress = false) : Promise<UndoRes
 				await records.watch(record, tabs);
 				await armPrune(await records.next());
 			},
+		};
+		// "Show tab groups" is on: groups that went with their last tab come
+		// back with name, color and collapsed state (helpers/closeUndo.ts regroup)
+		if (await groupsOnNow()) api.groups = {
+			list: loadGroups,
+			tabs: async () => new Map((await browser.tabs.query({})).map((t) => [t.id!, { groupId: t.groupId, windowId: t.windowId, active: t.active }])),
+			join: (tabIds, groupId, windowId) => groupInto(tabIds, groupId, IS_FIREFOX ? windowId : undefined),
+			make: groupNew,
+			update: updateGroup,
 		};
 		if (sessions) {
 			api.recentlyClosed = () => sessions.getRecentlyClosed({}) as Promise<Recent[]>;

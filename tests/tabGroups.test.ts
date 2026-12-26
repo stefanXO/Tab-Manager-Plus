@@ -512,3 +512,13 @@ describe("moving a group, a new tab in a group", () => {
 		assert.deepEqual(calls.at(-1), ["remove", 77]);
 	});
 });
+
+test("groupInto needs tabs.group only, and names the window when told", async () => {
+	const calls : unknown[] = [];
+	(globalThis as any).chrome = { tabs: { group: async (p : unknown) => { calls.push(p); } } };
+	await groupInto([1], 5);
+	await groupInto([1], 5, 8);
+	assert.deepEqual(calls, [{ tabIds: [1], groupId: 5 }, { tabIds: [1], groupId: 5, createProperties: { windowId: 8 } }]);
+	(globalThis as any).chrome = { tabs: {} };
+	await groupInto([1], 5);
+});

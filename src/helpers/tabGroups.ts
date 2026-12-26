@@ -291,7 +291,7 @@ export function dropRegroup(
 }
 
 /** The groups that at least one of the tabs is in, ready to save: each once, in the order the tabs first use it. */
-export function savedGroups(tabs : { groupId? : number }[], groups : Map<number, TabGroup>) : SavedTabGroup[] {
+export function savedGroups(tabs : readonly { groupId? : number }[], groups : ReadonlyMap<number, TabGroup>) : SavedTabGroup[] {
 	const seen = new Set<number>();
 	const saved : SavedTabGroup[] = [];
 	for (const tab of tabs) {
@@ -324,9 +324,16 @@ export async function groupNew(tabIds : number[], windowId : number) : Promise<n
 	return tabsApi().group({ tabIds, createProperties: { windowId } });
 }
 
-export async function groupInto(tabIds : number[], groupId : number) : Promise<void> {
-	if (!groupsAvailable()) return;
-	await tabsApi().group({ tabIds, groupId });
+/**
+ * Puts the tabs in the group. Needs tabs.group only, which works without the
+ * tabGroups permission too (Undo of a closed tab, background/closeUndo.ts).
+ * `windowId`: the group's window, for Firefox only, which looks for the group
+ * in the window in front unless told; Chrome refuses it next to a group id.
+ */
+export async function groupInto(tabIds : number[], groupId : number, windowId? : number) : Promise<void> {
+	const tabs = tabsApi();
+	if (typeof tabs?.group !== "function") return;
+	await tabs.group({ tabIds, groupId, ...(windowId === undefined ? {} : { createProperties: { windowId } }) });
 }
 
 /** Takes the group's tabs out of it, which removes the group. Asks the browser for them; `known` is the fallback. */

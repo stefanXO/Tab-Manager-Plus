@@ -9,6 +9,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { closeStep, closedText, plainChrome, notReopenedText, closeAndNote, Queue, CloseRecords, liveRecords, matchRecent, undoClose, startUndo, newReopened, reopenedToStore, reopenedFromStore, KEEP_MS, REMOVE_WAIT_MS, PRUNE_MS, WATCH_MS } from "../src/helpers/closeUndo.ts";
 import type { CloseStep, OpenWindow, Recent, UndoBrowser } from "../src/helpers/closeUndo.ts";
+import type { TabGroup } from "../src/helpers/tabGroups.ts";
 
 const NOW = 1_900_000_000_000;
 
@@ -799,6 +800,21 @@ function browserState(rows : string[][]) {
 		return id;
 	};
 	rows.forEach(add);
+	// tab groups: a group goes with its last tab, as in the browser
+	const groups = new Map<number, TabGroup>();
+	const member = new Map<number, number>();
+	let nextGroup = 70;
+	const tidy = () => {
+		for (const t of [...member.keys()]) if (!where(t)) member.delete(t);
+		for (const g of [...groups.keys()]) if (![...member.values()].includes(g)) groups.delete(g);
+	};
+	const group = (windowId : number, ids : number[], props : Partial<TabGroup> = {}) => {
+		const id = nextGroup++;
+		groups.set(id, { id, windowId, title: "", color: "grey", collapsed: false, ...props });
+		for (const t of ids) member.set(t, id);
+		return id;
+	};
+	const groupCalls : string[] = [];
 	const where = (tabId : number) => [...windows].find(([, ids]) => ids.includes(tabId));
 	const insert = (windowId : number, tabId : number, index : number) => {
 		const ids = windows.get(windowId)!;
@@ -811,20 +827,28 @@ function browserState(rows : string[][]) {
 		if (w[1].length === 0) windows.delete(w[0]);
 	};
 	const close = {
-		windows: async () : Promise<OpenWindow[]> => [...windows].map(([id, ids]) => ({ id, tabs: ids.map((t, index) => ({ id: t, url: urls.get(t), windowId: id, index })) })),
+		windows: async () : Promise<OpenWindow[]> => [...windows].map(([id, ids]) => ({ id, tabs: ids.map((t, index) => ({ id: t, url: urls.get(t), windowId: id, index, groupId: member.get(t) ?? -1 })) })),
+		groups: async () => new Map(groups),
 		tabIds: async (id : number) => [...(windows.get(id) || [])],
-		removeWindow: async (id : number) => { windows.delete(id); },
-		removeTab: async (id : number) => { pull(id); },
+		removeWindow: async (id : number) => { windows.delete(id); tidy(); },
+		removeTab: async (id : number) => { pull(id); tidy(); },
 	};
 	const undo : UndoBrowser = {
 		firefox: false,
 		openWindows: async () => [...windows].map(([id, ids]) => ({ id, tabIds: [...ids] })),
-		createTab: async (d) => { const t = nextTab++; urls.set(t, d.url || ""); insert(d.windowId, t, d.index); return { id: t, windowId: d.windowId }; },
+		createTab: async (d) => { const t = nextTab++; urls.set(t, d.url || ""); insert(d.windowId, t, d.index); if (d.groupId !== undefined && groups.has(d.groupId)) member.set(t, d.groupId); return { id: t, windowId: d.windowId }; },
 		createWindow: async (d) => { const id = add([d.url || ""]); return { id, tabId: windows.get(id)![0] }; },
 		activate: async () => {},
 		placeWindow: async () => {},
 		windowTabIds: async (windowId) => [...(windows.get(windowId) || [])],
 		moveTab: async (tabId, index) => { const w = where(tabId)!; pull(tabId); insert(w[0], tabId, index); },
+		groups: {
+			list: async () => new Map([...groups].map(([id, g]) => [id, { ...g }])),
+			tabs: async () => new Map([...windows].flatMap(([windowId, ids]) => ids.map((t) => [t, { windowId, groupId: member.get(t) ?? -1, active: false }] as const))),
+			join: async (ids, id) => { groupCalls.push("join"); for (const t of ids) member.set(t, id); },
+			make: async (ids, windowId) => { groupCalls.push("make"); return group(windowId, ids); },
+			update: async (id, props) => { groupCalls.push("update " + Object.keys(props).join()); Object.assign(groups.get(id)!, props); },
+		},
 	};
 	const id = (u : string) => [...urls].filter(([t]) => where(t)).find(([, v]) => v === u)![0];
 	const shape = () => [...windows.values()].map((ids) => ids.map((t) => urls.get(t)).join(" ")).join(" | ");
@@ -832,7 +856,9 @@ function browserState(rows : string[][]) {
 	let clock = NOW;
 	const closeTabs = async (names : string[]) => ({ steps: [(await closeAndNote(names.map(id), undefined, close, clock += 1000, async () => {}))!] });
 	const closeWindowOf = async (name : string) => ({ steps: [(await closeAndNote([], where(id(name))![0], close, clock += 1000, async () => {}))!] });
-	return { undo, shape, closeTabs, closeWindowOf, windows };
+	// each group: its name, color, collapsed or not, and its tabs
+	const grouped = () => [...groups.values()].map((g) => g.title + " " + g.color + (g.collapsed ? " collapsed" : "") + ": " + [...windows.values()].flat().filter((t) => member.get(t) === g.id).map((t) => urls.get(t)).join(" ")).sort().join(" | ");
+	return { undo, shape, closeTabs, closeWindowOf, windows, id, group, groups, grouped, groupCalls };
 }
 
 describe("Undos one after the other (each close its own record)", () => {
@@ -1048,5 +1074,131 @@ describe("Undos one after the other, at random, two windows, by address or throu
 			if (got !== want) fails.push((list ? "list " : "") + records.map((r) => r.steps[0].tabs.map((t) => t.url).join("")).join(",") + " undo " + order.join("") + " -> " + got);
 		}
 		assert.deepEqual(fails.slice(0, 8), []);
+	});
+});
+
+describe("Undo and tab groups", () => {
+	const work = { title: "Work", color: "red" as const };
+
+	test("a close notes the groups of its tabs, and no other", async () => {
+		const b = browserState([["A", "B", "C"]]);
+		const g = b.group(1, [b.id("A")], work);
+		b.group(1, [b.id("C")], { title: "Other" });
+		assert.deepEqual((await b.closeTabs(["A", "B"])).steps[0].groups, [{ id: g, title: "Work", color: "red", collapsed: false }]);
+	});
+
+	test("without the groups (Show tab groups off): nothing noted, nothing made", async () => {
+		const b = browserState([["A", "B", "C"]]);
+		b.group(1, [b.id("A"), b.id("B")], work);
+		const r = await b.closeTabs(["A", "B"]);
+		delete r.steps[0].groups;
+		delete b.undo.groups;
+		assert.deepEqual(await undoClose(r, b.undo, false), { total: 2, failed: 0 });
+		assert.equal(b.shape(), "A B C");
+		assert.deepEqual(b.groupCalls, []);
+	});
+
+	test("one tab of a group that is still open: back in it; a rename since stays", async () => {
+		const b = browserState([["A", "B", "C"]]);
+		const g = b.group(1, [b.id("A"), b.id("B")], work);
+		const r = await b.closeTabs(["B"]);
+		b.groups.get(g)!.title = "Renamed";
+		await undoClose(r, b.undo, false);
+		assert.equal(b.grouped(), "Renamed red: A B");
+	});
+
+	test("every tab of a group closed: the group is made again, with name, color and collapsed state", async () => {
+		const b = browserState([["A", "B", "C"]]);
+		b.group(1, [b.id("A"), b.id("B")], { ...work, collapsed: true });
+		const r = await b.closeTabs(["A", "B"]);
+		assert.equal(b.grouped(), "");
+		await undoClose(r, b.undo, false);
+		assert.equal(b.shape(), "A B C");
+		assert.equal(b.grouped(), "Work red collapsed: A B");
+	});
+
+	test("a group's tabs closed one by one, Undone in either order: one group", async () => {
+		for (const order of [[0, 1], [1, 0]]) {
+			const b = browserState([["A", "B", "C"]]);
+			b.group(1, [b.id("A"), b.id("B")], work);
+			const records = [await b.closeTabs(["A"]), await b.closeTabs(["B"])];
+			// kept over a worker that stopped in between
+			let reopened = newReopened();
+			for (const i of order) {
+				await undoClose(records[i], b.undo, false, reopened);
+				reopened = reopenedFromStore(JSON.parse(JSON.stringify(reopenedToStore(reopened))), NOW);
+			}
+			assert.equal(b.shape(), "A B C");
+			assert.equal(b.grouped(), "Work red: A B", "order " + order);
+		}
+	});
+
+	test("a window with two groups: both back in the new window", async () => {
+		const b = browserState([["A", "B", "C", "D"], ["X"]]);
+		b.group(1, [b.id("A"), b.id("B")], work);
+		b.group(1, [b.id("C")], { title: "Two", color: "blue", collapsed: true });
+		const r = await b.closeWindowOf("A");
+		await undoClose(r, b.undo, false);
+		assert.equal(b.shape(), "X | A B C D");
+		assert.equal(b.grouped(), "Two blue collapsed: C | Work red: A B");
+		assert.deepEqual([...b.groups.values()].map((g) => g.windowId), [3, 3]);
+	});
+
+	test("a group that is every tab of its window (Delete group): the window is back with it", async () => {
+		const b = browserState([["A", "B"], ["X"]]);
+		b.group(1, [b.id("A"), b.id("B")], work);
+		const r = await b.closeTabs(["A", "B"]);
+		assert.equal(b.shape(), "X");
+		await undoClose(r, b.undo, false);
+		assert.equal(b.shape(), "X | A B");
+		assert.equal(b.grouped(), "Work red: A B");
+	});
+
+	test("a group the browser's own list brought back is not made twice", async () => {
+		const b = browserState([["A", "B", "C"]]);
+		b.group(1, [b.id("A"), b.id("B")], work);
+		const r = await b.closeTabs(["A", "B"]);
+		let made : number | undefined;
+		b.undo.recentlyClosed = async () => [{ tab: { sessionId: "B", url: "B" } }, { tab: { sessionId: "A", url: "A" } }];
+		b.undo.restore = async (url) => {
+			const tab = (await b.undo.createTab({ url, pinned: false, windowId: 1, index: 0 }))!;
+			// the first tab brings its group, the second one lands beside it
+			if (made === undefined) made = b.group(1, [tab.id!]);
+			return { tab };
+		};
+		await undoClose(r, b.undo, true);
+		assert.equal(b.shape(), "A B C");
+		assert.equal(b.grouped(), "Work red: A B");
+		assert.deepEqual(b.groupCalls, ["join", "update title,color"]);
+	});
+
+	test("a group that holds the active tab is not collapsed", async () => {
+		const b = browserState([["A", "B"]]);
+		b.group(1, [b.id("A")], { ...work, collapsed: true });
+		const r = await b.closeTabs(["A"]);
+		const tabs = b.undo.groups!.tabs;
+		b.undo.groups!.tabs = async () => new Map([...await tabs()].map(([id, t]) => [id, { ...t, active: true }]));
+		await undoClose(r, b.undo, false);
+		assert.equal(b.grouped(), "Work red: A");
+	});
+
+	test("a group call the browser refuses fails no tab", async () => {
+		const b = browserState([["A", "B"]]);
+		b.group(1, [b.id("A")], work);
+		const r = await b.closeTabs(["A"]);
+		b.undo.groups!.make = async () => { throw new Error("no"); };
+		assert.deepEqual(await undoClose(r, b.undo, false), { total: 1, failed: 0 });
+		assert.equal(b.shape(), "A B");
+	});
+
+	test("a tab whose page said Leave after an Undo: its new record has the group", async () => {
+		const b = browserState([["A", "B"]]);
+		b.group(1, [b.id("A")], work);
+		const r = await b.closeTabs(["A"]);
+		let kept : unknown = [];
+		const records = new CloseRecords({ get: async () => kept, set: async (l) => { kept = l; } }, () => NOW);
+		await records.watch(r, r.steps[0].tabs);
+		const made = await records.tabClosed(r.steps[0].tabs[0].id, 1, false);
+		assert.deepEqual(made!.steps[0].groups!.map((g) => g.title), ["Work"]);
 	});
 });
