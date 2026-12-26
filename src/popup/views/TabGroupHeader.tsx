@@ -123,7 +123,7 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, ITabGroupHe
 						aria-label="Group options"
 						aria-haspopup="dialog"
 						aria-expanded={this.state.menu}
-						{...actionHelp("Group options\nRename the group, change its color, add the selected tabs, open a new tab in it, move it to a new window or ungroup it.")}
+						{...actionHelp("Group options\nRename the group, change its color, add the selected tabs, open a new tab in it, move it to a new window, ungroup it or delete it with its tabs.")}
 						onClick={this.toggleMenu}
 					>
 						<svg viewBox="0 0 12 4" aria-hidden="true"><circle cx="2" cy="2" r="1.3" /><circle cx="6" cy="2" r="1.3" /><circle cx="10" cy="2" r="1.3" /></svg>
@@ -142,6 +142,7 @@ export class TabGroupHeader extends React.Component<ITabGroupHeader, ITabGroupHe
 						onClose={this.closeMenu}
 						onError={this.failed}
 						onMoveWindow={() => this.context.groupToNewWindow(group.id)}
+						onDelete={() => this.context.closeGroup(group.id, this.props.tabIds)}
 					/>
 				) : null}
 			</div>

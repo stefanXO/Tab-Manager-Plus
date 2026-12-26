@@ -28,7 +28,8 @@ What it checks:
 - **The options menu** (⋯): the name field has the focus, the menu is inside the popup, nine swatches with the
   current one ringed, no "Add selected tabs" without a selection and no "Close group"; a swatch recolors and the menu
   stays; keys typed in it do not reach the search box; Enter renames and closes, Escape closes without renaming,
-  a click outside keeps the typed name; "Add selected tabs" shows the count and adds; Ungroup takes every tab out.
+  a click outside keeps the typed name; "Add selected tabs" shows the count and adds; Ungroup takes every tab out;
+  "Delete group" is the last entry.
 - **The list view**: one header line with "2 tabs", the chevron centred on the favicons and the name on the titles;
   a click on it collapses the browser's group and leaves the line alone; expanding in the browser brings the rows
   back; its ⋯ opens the menu without collapsing.
@@ -51,14 +52,14 @@ What it checks:
   focus, the group comes back in the restored window and the focused window is untouched. The saved card shows the
   two tabs on the band with the name label, which has no ⋯.
 
-- **Undo of a close**: one tab of a group, every tab of a group, and a window with two groups (one collapsed) closed
-  from the popup, then the Undo notice clicked: the windows are as before, groups with name, color and collapsed
+- **Undo of a close**: one tab of a group, every tab of a group, a window with two groups (one collapsed), and
+  "Delete group" in the menu (open, collapsed, and every tab of its window) closed from the popup, then the Undo notice clicked: the windows are as before, groups with name, color and collapsed
   state. Once by address, and once through the browser's recently closed list (`sessions`, which a headless browser
   grants when the first Undo asks for it). With `--optional` a close and its Undo still bring the tabs back in place,
   without errors.
 
 A headless browser cannot answer the question an optional permission asks, so the checks install the copy with
 `tabGroups` granted up front. Turning "Show tab groups" on and off in the options (the browser's own question, the
-list following without a reload) is a hand check. Firefox has its own five checks in `tools/firefox-check`
-(G01 to G05: the label and its menu, Group selected, save and restore, collapse through the label, "Move to new window";
+list following without a reload) is a hand check. Firefox has its own six checks in `tools/firefox-check`
+(G01 to G06: the label and its menu, Group selected, save and restore, collapse through the label, "Move to new window", "Delete group" and Undo;
 real drags are not possible in a headless Firefox, so moving a group by dragging is a hand check there).

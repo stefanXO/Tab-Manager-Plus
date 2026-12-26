@@ -310,7 +310,7 @@ try {
 			check('the menu is inside the popup', await p.$eval('.group-menu', (el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }))
 			check('nine swatches, the current color ringed', await p.$$eval('.group-swatch', (els) => els.length === 9 && els.filter((e) => e.classList.contains('current')).map((e) => e.dataset.color).join() === 'blue'))
 			check('no "Add selected tabs" while nothing is selected', await p.$$eval('.group-menu-item[data-action="add"]', (els) => els.length) === 0)
-			check('no "Close group" entry: new tab, move to a new window, ungroup', await p.$$eval('.group-menu-item', (els) => els.map((e) => e.dataset.action).join()) === 'new-tab,move-window,ungroup')
+			check('the entries: new tab, move to a new window, ungroup, delete', await p.$$eval('.group-menu-item', (els) => els.map((e) => e.dataset.action).join()) === 'new-tab,move-window,ungroup,delete')
 			await click(p, '.group-swatch[data-color="green"]')
 			check('a swatch recolors the browser\'s group', !!await until(async () => (await state()).groups.find((g) => g.id === f.groupId)?.color === 'green'))
 			check('and the menu stays open', await p.$$eval('.group-menu', (els) => els.length) === 1)
@@ -528,7 +528,7 @@ try {
 			await api((id) => chrome.tabGroups.update(id, {collapsed: true}), f.groupId)
 			await until(() => p.$$eval('.tab-group-label.collapsed', (els) => els.length === 1))
 			await mark(p)
-			check('the menu has New tab in group and Move to new window before Ungroup', await openMenuOf('[data-check="Work"]') && await p.$$eval('.group-menu-item', (els) => els.map((e) => e.dataset.action).join()) === 'new-tab,move-window,ungroup', await dump(p))
+			check('the menu has New tab in group, Move to new window, Ungroup, Delete group', await openMenuOf('[data-check="Work"]') && await p.$$eval('.group-menu-item', (els) => els.map((e) => e.dataset.action).join()) === 'new-tab,move-window,ungroup,delete', await dump(p))
 			await click(p, '.group-menu-item[data-action="new-tab"]')
 			await settleCheck(p, '"New tab in group" on a collapsed group: one more tab at the group\'s end, the group expanded', (s) => {
 				const tabsA = s.windows[f.a.id] || []
@@ -687,6 +687,12 @@ try {
 			await p.keyboard.press('Delete')
 			await p.keyboard.up(MOD)
 		}
+		const deleteGroup = async (p, f) => {
+			const label = '#window-' + f.b.id + ' .tab-group-label'
+			await p.hover(label)
+			await click(p, label + ' .group-more')
+			await click(p, '.group-menu-item[data-action="delete"]')
+		}
 		const undoCases = async (how) => {
 			console.log('\nundo, ' + how)
 			await undoCase('one tab of a group', {
@@ -707,6 +713,25 @@ try {
 					await click(p, '#window-' + f.b.id + ' .icon.tabaction.close')
 				},
 				text: 'Closed a window with 3 tabs', closed: A,
+			})
+			await undoCase('Delete group in the menu', {
+				act: deleteGroup,
+				text: 'Closed 2 tabs', closed: A + ' | Golf',
+			})
+			await undoCase('Delete group, collapsed', {
+				setup: async (f) => {
+					await api((id) => chrome.tabs.update(id, {active: true}), f.b.tabs[2])
+					await api((id) => chrome.tabGroups.update(id, {collapsed: true}), f.groupId)
+				},
+				act: deleteGroup,
+				text: 'Closed 2 tabs', closed: A + ' | Golf',
+			})
+			// Edge and Opera close such a window tab by tab: the note says tabs
+			const plain = await api(() => navigator.userAgentData.brands.every((b) => /chrom(e|ium)/i.test(b.brand) || /not[^a-z]*a[^a-z]*brand/i.test(b.brand)))
+			await undoCase('Delete group with every tab of its window', {
+				setup: (f) => api((id) => chrome.tabs.remove(id), f.b.tabs[2]),
+				act: deleteGroup,
+				text: plain ? 'Closed a window with 2 tabs' : 'Closed 2 tabs', closed: A,
 			})
 		}
 		const sessionsGranted = () => api(() => chrome.permissions.contains({permissions: ['sessions']}))

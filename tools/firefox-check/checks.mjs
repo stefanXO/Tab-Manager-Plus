@@ -1209,7 +1209,7 @@ export function checks(ctx) {
 		await p.hover('.tab-group-label', 0.25)
 		await p.click('.tab-group-label .group-more')
 		await p.waitFor(`document.querySelector('.group-menu-item[data-action="move-window"]') ? true : false`, 5000)
-		expect(await p.ev(`return [...document.querySelectorAll('.group-menu-item')].map((e) => e.dataset.action)`), ['new-tab', 'move-window', 'ungroup'], 'menu entries')
+		expect(await p.ev(`return [...document.querySelectorAll('.group-menu-item')].map((e) => e.dataset.action)`), ['new-tab', 'move-window', 'ungroup', 'delete'], 'menu entries')
 		await p.click('.group-menu-item[data-action="move-window"]')
 		// the whole result at once: the group in another window, and that window
 		// holding exactly the group's two tabs (the blank tab gone)
@@ -1235,6 +1235,28 @@ export function checks(ctx) {
 	// Ctrl+click on Windows and Linux, Cmd+click on a Mac (p.ctrlClick presses Ctrl everywhere)
 	const modClick = async (p, sel) => { const at = await p.point(sel); await p.clickAt(at.x, at.y, 0, [MODK]) }
 	const windowsByTitles = () => h.api(`return (await B.windows.getAll({populate: true})).map((w) => w.tabs.map((t) => t.title || t.url).join(' '))`)
+
+	add('G06', 'Tab groups: "Delete group" in the group\'s ⋯ menu closes its tabs; Undo brings the group back with its name, color and tabs, in its place', '362', async () => {
+		const {w2} = await fixture({saved: false, prefsWindow: false, extraStorage: {closeUndoAsked: true}})
+		await makeGroup(w2)
+		const p = await openPopup('tab', 'tab', {saved: false})
+		await p.waitFor(`document.querySelector('.tab-group-label') ? true : false`, 8000)
+		await p.hover('.tab-group-label', 0.25)
+		await p.click('.tab-group-label .group-more')
+		await p.waitFor(`document.querySelector('.group-menu-item[data-action="delete"]') ? true : false`, 5000)
+		await p.click('.group-menu-item[data-action="delete"]')
+		expect(await undoNotice(p), 'Closed 2 tabs', 'notice')
+		await settleExpect(() => titlesOf(w2), ['Foxtrot'], 'tabs left after Delete group')
+		expect(await groupsIn(w2), [], 'groups after Delete group')
+		await p.click('.notice.undo .notice-undo')
+		await settleExpect(() => titlesOf(w2), ['Delta', 'Echo', 'Foxtrot'], 'tabs after Undo')
+		await settleExpect(() => groupsIn(w2), [['Work', 'red']], 'groups after Undo')
+		const ids = await groupIds(w2)
+		if (!(ids[0] !== -1 && ids[0] === ids[1] && ids[2] === -1)) throw new Error('group ids after Undo: ' + JSON.stringify(ids))
+		const s = await shot(p, 'G06')
+		await p.close()
+		return 'Delta and Echo closed with one notice; Undo brought [Work, red] back around them, before Foxtrot, ' + s
+	})
 
 	add('U1', 'Undo a close without the sessions permission: middle click a tab, the Undo notice, the Undo button: the tab is back in its place', '362', async () => {
 		const {w1} = await fixture({extraStorage: {closeUndoAsked: true}})

@@ -222,7 +222,7 @@ currently on disk — there is no stale copy to forget about.
 - `tab-groups-selected`: the groups of `tab-groups` with Gmail (`#tab-10`, in no group) and a Reddit tab (`#tab-14`)
   selected by a Ctrl+click, so Life's "Group selected" button shows; every layout, light only, 800x600 and 380x900
 - `tab-groups-menu`: Reddit's options open (a click on its `.group-more`), with Gmail selected so "Add selected
-  tabs" shows its count: the name field, the nine swatches (red ringed), "Ungroup". Check that the menu sits
+  tabs" shows its count: the name field, the nine swatches (red ringed), "Ungroup" and, under a line, "Delete group". Check that the menu sits
   under the label (in the List right-aligned under the ⋯) and inside the popup at 380 wide, and that the
   open label's ⋯ sits on its top right corner without shortening the name. Every layout, light and dark, 800x600 and 380x900
 - `tab-stats-group`: the `tab-stats` card on a grouped tab (`#tab-2`, in "Tab Manager work" of `GROUPS`), so its

@@ -32,6 +32,9 @@ export interface ITabManagerActions {
 	dragGroup(e : React.DragEvent<HTMLDivElement>, group : { groupId : number, windowId : number, tabIds : number[] }, name : string, color : string) : string;
 	// the group's options menu: "Move to new window"
 	groupToNewWindow(groupId : number) : void;
+	// "Delete group": closes every tab of the group (`known`: the ones the
+	// popup shows), an Undo notice comes up
+	closeGroup(groupId : number, known : number[]) : void;
 	// dropped on an open tab / on an open window with no tab next to it;
 	// `dragged`: what the drop event carries (null: none of this popup's tab
 	// drags, or nothing readable)

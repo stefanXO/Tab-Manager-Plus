@@ -3,12 +3,12 @@
 import * as React from "react";
 import {createPortal} from "react-dom";
 import {maybePluralize} from "@helpers/utils";
-import {TabGroup, GroupColor, GROUP_COLORS, groupCss, updateGroup, groupInto, ungroupAll, newTabInGroup} from "@helpers/tabGroups";
+import {TabGroup, GroupColor, GROUP_COLORS, groupCss, updateGroup, groupInto, ungroupAll, newTabInGroup, deleteGroupHelp} from "@helpers/tabGroups";
 import {nativeButtonKeyDown} from "../buttonKeys";
 
 // The options of a browser tab group (TabGroupHeader.tsx, its "⋯" button):
 // the name, the nine colours, "Add selected tabs", "New tab in group",
-// "Move to new window" and "Ungroup".
+// "Move to new window", "Ungroup" and, apart from them, "Delete group".
 //
 // It is put in the page's body (a portal) at a fixed place under the label
 // or header line, moved so it stays inside the popup: a window card never
@@ -37,6 +37,8 @@ interface IGroupMenu {
 	onError : (what : string, err : unknown) => void;
 	// "Move to new window" (the worker does it, TabManager.groupToNewWindow)
 	onMoveWindow : () => void;
+	// "Delete group" (TabManager.closeGroup, with an Undo)
+	onDelete : () => void;
 }
 
 interface IGroupMenuState {
@@ -169,6 +171,11 @@ export class GroupMenu extends React.Component<IGroupMenu, IGroupMenuState> {
 					<span className="group-menu-icon icon group-ungroup" aria-hidden="true" />
 					<span className="group-menu-text">Ungroup</span>
 				</button>
+				<div className="group-menu-line" role="separator" />
+				<button type="button" className="group-menu-item" data-action="delete" title={deleteGroupHelp(this.props.tabIds.length)} onKeyDown={nativeButtonKeyDown} onClick={this.deleteGroup}>
+					<span className="group-menu-icon icon trash" aria-hidden="true" />
+					<span className="group-menu-text">Delete group</span>
+				</button>
 			</div>,
 			document.body
 		);
@@ -233,6 +240,11 @@ export class GroupMenu extends React.Component<IGroupMenu, IGroupMenuState> {
 	moveWindow = () => {
 		this.close(true, false);
 		this.props.onMoveWindow();
+	}
+	deleteGroup = () => {
+		// the name is not kept: the group goes, and Undo brings back the one it had
+		this.close(false, false);
+		this.props.onDelete();
 	}
 	ungroup = () => {
 		const id = this.props.group.id;

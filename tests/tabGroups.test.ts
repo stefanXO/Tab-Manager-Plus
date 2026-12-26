@@ -7,7 +7,7 @@ import { test, describe, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import {
 	groupRuns, foldedAway, dropRegroup, savedGroups, restorePlan, nextColor, groupLabel, groupsAvailable,
-	loadGroups, regroupMoved, groupsOptional, groupCss, groupNew, groupInto, ungroupAll, updateGroup, groupsEnabled, groupsOnNow, labelCells, labelLines, groupVars, groupMovePlan, moveGroup, newTabInGroup,
+	loadGroups, regroupMoved, groupsOptional, groupCss, groupNew, groupInto, ungroupAll, updateGroup, groupsEnabled, groupsOnNow, labelCells, labelLines, groupVars, groupMovePlan, moveGroup, newTabInGroup, groupTabIds, deleteGroupHelp,
 	type TabGroup, type SavedTabGroup,
 } from "../src/helpers/tabGroups.ts";
 
@@ -521,4 +521,18 @@ test("groupInto needs tabs.group only, and names the window when told", async ()
 	assert.deepEqual(calls, [{ tabIds: [1], groupId: 5 }, { tabIds: [1], groupId: 5, createProperties: { windowId: 8 } }]);
 	(globalThis as any).chrome = { tabs: {} };
 	await groupInto([1], 5);
+});
+
+test("groupTabIds: the browser's tabs of the group, the known ones when it does not say", async () => {
+	const queries : unknown[] = [];
+	(globalThis as any).chrome = { tabs: { query: async (q : unknown) => { queries.push(q); return [{ id: 1 }, {}, { id: 3 }]; } } };
+	assert.deepEqual(await groupTabIds(5, [1, 2]), [1, 3]);
+	assert.deepEqual(queries, [{ groupId: 5 }]);
+	(globalThis as any).chrome = { tabs: { query: async () => { throw new Error("no groupId"); } } };
+	assert.deepEqual(await groupTabIds(5, [1, 2]), [1, 2]);
+});
+
+test("deleteGroupHelp says how many tabs close", () => {
+	assert.equal(deleteGroupHelp(3), "Closes the 3 tabs of this group. Undo brings them back.");
+	assert.equal(deleteGroupHelp(1), "Closes the 1 tab of this group. Undo brings it back.");
 });

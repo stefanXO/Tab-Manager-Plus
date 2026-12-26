@@ -1,7 +1,7 @@
 import {getLocalStorage, setLocalStorage, getLocalStorageMap} from "@helpers/storage";
 import {LiveStorage, LiveMark, idMap, idList} from "../liveStorage";
 import {LIVE_KEYS, LiveKey} from "../boot";
-import {TabGroup, loadGroups, groupEvents, groupsAvailable, groupsOnNow, GROUPS_PERMISSION, foldedAway, regroupMoved, updateGroup, groupMovePlan, moveGroup} from "@helpers/tabGroups";
+import {TabGroup, loadGroups, groupEvents, groupsAvailable, groupsOnNow, GROUPS_PERMISSION, foldedAway, regroupMoved, updateGroup, groupMovePlan, moveGroup, groupTabIds} from "@helpers/tabGroups";
 import {readSettings, writeBootCache, SETTING_DEFAULTS, Settings, Layout, LAYOUT, saveSetting, isBlockLayout} from "@helpers/settings";
 import {sortWindows} from "@helpers/windows";
 import {pickWindowOrder, boundsSignature, BOUNDS_POLL_MS, WindowOrder, WINDOW_ORDER_LABELS, WINDOW_ORDER_DIRECTIONS} from "@helpers/windowOrder";
@@ -408,6 +408,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			drag: (e, id) => this.drag(e, id),
 			dragGroup: (e, group, name, color) => this.dragGroup(e, group, name, color),
 			groupToNewWindow: (groupId) => { void this.groupToNewWindow(groupId); },
+			closeGroup: (groupId, known) => { void this.closeGroup(groupId, known); },
 			drop: (id, before, dragged) => { this.drop(id, before, dragged); },
 			dropWindow: (windowId, dragged) => { this.dropWindow(windowId, dragged); },
 			dragFavicon: (icon) => this.dragFavicon(icon),
@@ -2363,6 +2364,13 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// a window's close button: the window closes with every tab in it
 	async closeWindow(windowId : number) {
 		await this.sendClose([], windowId);
+	}
+	// "Delete group": the browser's group goes with its last tab. One close,
+	// so one Undo brings the whole group back; when it is every tab of its
+	// window, the window closes and comes back with it
+	async closeGroup(groupId : number, known : number[]) {
+		const ids = await groupTabIds(groupId, known);
+		if (ids.length > 0) await this.sendClose(ids);
 	}
 	// Every close goes through the worker (background/closeUndo.ts) at once:
 	// it closes one after the other, notes what it closes and answers

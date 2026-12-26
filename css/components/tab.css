@@ -885,6 +885,10 @@
 	margin: 0 -8px 4px;
 	background: var(--divider);
 }
+/* "Delete group" stands apart */
+.group-menu .group-menu-item + .group-menu-line {
+	margin-top: 4px;
+}
 .group-menu .group-menu-item {
 	display: flex;
 	align-items: center;
@@ -906,6 +910,9 @@
 .group-menu .group-menu-item:focus-visible {
 	background: var(--row-hover);
 	outline: none;
+}
+.group-menu .group-menu-item[data-action="delete"]:is(:hover, :focus-visible) {
+	background: var(--action-close-hover);
 }
 .group-menu .group-menu-icon.icon {
 	flex: none;

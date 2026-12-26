@@ -336,18 +336,26 @@ export async function groupInto(tabIds : number[], groupId : number, windowId? :
 	await tabs.group({ tabIds, groupId, ...(windowId === undefined ? {} : { createProperties: { windowId } }) });
 }
 
+/** The ids of the group's tabs as the browser has them now; `known` when it does not say. */
+export async function groupTabIds(groupId : number, known : number[]) : Promise<number[]> {
+	try {
+		const inGroup : { id? : number }[] = await tabsApi().query({ groupId });
+		return inGroup.map((tab) => tab.id).filter((id) : id is number => id !== undefined);
+	} catch {
+		return known;
+	}
+}
+
 /** Takes the group's tabs out of it, which removes the group. Asks the browser for them; `known` is the fallback. */
 export async function ungroupAll(groupId : number, known : number[]) : Promise<void> {
 	if (!groupsAvailable()) return;
-	const tabs = tabsApi();
-	let ids = known;
-	try {
-		const inGroup : { id? : number }[] = await tabs.query({ groupId });
-		ids = inGroup.map((tab) => tab.id).filter((id) : id is number => id !== undefined);
-	} catch {
-		// keep the known ids
-	}
-	if (ids.length > 0) await tabs.ungroup(ids);
+	const ids = await groupTabIds(groupId, known);
+	if (ids.length > 0) await tabsApi().ungroup(ids);
+}
+
+/** What "Delete group" says it does, for a group of `n` tabs. */
+export function deleteGroupHelp(n : number) : string {
+	return n === 1 ? "Closes the 1 tab of this group. Undo brings it back." : "Closes the " + n + " tabs of this group. Undo brings them back.";
 }
 
 export async function updateGroup(id : number, props : Partial<Pick<TabGroup, "title" | "color" | "collapsed">>) : Promise<void> {
