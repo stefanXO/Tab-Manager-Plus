@@ -108,6 +108,10 @@ try {
 	writeFileSync(join(extCopy, 'manifest.json'), JSON.stringify(manifest, null, '	'))
 	const extId = await browser.installExtension(extCopy)
 	const extOrigin = 'chrome-extension://' + extId
+	// what the worker logs as an error (the undo section asserts there is none)
+	const workerErrors = []
+	const worker = await (await browser.waitForTarget((t) => t.type() === 'service_worker' && t.url().startsWith(extOrigin), {timeout: 8000})).worker()
+	worker.on('console', (m) => { if (m.type() === 'error') workerErrors.push(m.text()) })
 	const ctl = await browser.newPage()
 	await ctl.goto(extOrigin + '/LICENSE.md')
 	const api = (fn, ...args) => ctl.evaluate(fn, ...args)
@@ -656,27 +660,44 @@ try {
 		// (as tools/close-undo-check does): everything as before, groups with
 		// name, color and collapsed state. First by address, then through the
 		// browser's recently closed list ("sessions", which a headless browser
-		// grants when the first Undo asks).
+		// grants when the first Undo asks). That the list was really used shows
+		// in it: a restored entry leaves it, one opened by address stays.
+		const listed = () => api(async () => (await chrome.sessions.getRecentlyClosed()).map((e) => (e.tab || e.window).sessionId))
+		let useList = false
+		// the entries a close added to the list (null in the pass by address)
+		const entriesOf = async (before) => !useList ? null : await until(async () => { const ids = (await listed()).filter((id) => !before.includes(id)); return ids.length ? ids : null }) || []
+		const checkUndone = async (p, name, before, entries) => {
+			const back = !!await until(async () => shapeOf(await state()) === before, 10000)
+			check(name + ': Undo brings the tabs back in their groups', back, back ? '' : 'wanted ' + before + ', is ' + shapeOf(await state()) + '; ' + await dump(p))
+			if (entries) {
+				const left = (await listed()).filter((id) => entries.includes(id))
+				check(name + ': it came through the recently closed list (its entries are gone from it)', entries.length > 0 && left.length === 0, 'entries of the close ' + JSON.stringify(entries) + ', still listed ' + JSON.stringify(left))
+			}
+			check(name + ': the popup logged no error', p.errors.length === 0, p.errors.join(' | '))
+			const said = workerErrors.splice(0)
+			check(name + ': the worker logged no error', said.length === 0, said.join(' | '))
+		}
 		const shapeOf = (s) => Object.values(s.windows).filter((tabs) => !tabs.some((t) => t.url.startsWith(extOrigin))).map((tabs) => tabs.map((t) => {
 			const g = s.groups.find((x) => x.id === t.groupId)
 			return t.url.replace(/^.*\/p\//, '') + (g ? '@' + g.title + '/' + g.color + (g.collapsed ? '/collapsed' : '') : t.groupId === -1 ? '' : '@?')
 		}).join(' ')).sort().join(' | ')
 		const A = 'Alpha Bravo Charlie Delta'
-		const undoCase = async (name, {setup, act, text, closed}) => {
+		const undoCase = async (name, {setup, act, text, closed, viaList = true}) => {
 			const f = await fixture({closeUndoAsked: true})
 			if (setup) await setup(f)
 			const before = shapeOf(await state())
 			const p = await openPopup()
 			try {
 				await until(() => p.$('#window-' + f.b.id + ' .tab-group-label').then((el) => !!el))
+				const known = useList ? await listed() : []
+				workerErrors.length = 0
 				await act(p, f)
 				const said = await until(() => p.$$eval('.notice.undo .notice-text', (els) => els.map((e) => e.textContent).join(' + ')))
 				check(name + ': one Undo notice "' + text + '"', said === text, 'said ' + JSON.stringify(said))
 				await settleCheck(p, name + ': closed', (s) => shapeOf(s) === closed)
+				const entries = viaList ? await entriesOf(known) : null
 				await click(p, '.notice.undo .notice-undo')
-				const back = !!await until(async () => shapeOf(await state()) === before, 10000)
-				check(name + ': Undo brings the tabs back in their groups', back, back ? '' : 'wanted ' + before + ', is ' + shapeOf(await state()) + '; ' + await dump(p))
-				check(name + ': the popup logged no error', p.errors.length === 0, p.errors.join(' | '))
+				await checkUndone(p, name, before, entries)
 			} finally {
 				await p.close().catch(() => {})
 			}
@@ -693,6 +714,39 @@ try {
 			await click(p, label + ' .group-more')
 			await click(p, '.group-menu-item[data-action="delete"]')
 		}
+		// The two tabs of a group closed one after the other, a record each: the
+		// second close takes the group with it. Both undone, in either order:
+		// one group with both tabs.
+		const undoTwo = async (order) => {
+			const name = 'two closes of one group, the ' + order + ' Undo first'
+			const f = await fixture({closeUndoAsked: true})
+			const before = shapeOf(await state())
+			const p = await openPopup()
+			const count = (n) => until(() => p.$$eval('.notice.undo', (els) => els.length).then((k) => k === n))
+			try {
+				await until(() => p.$('#window-' + f.b.id + ' .tab-group-label').then((el) => !!el))
+				const known = useList ? await listed() : []
+				workerErrors.length = 0
+				await p.click('#tab-' + f.b.tabs[0], {button: 'middle'})
+				await count(1)
+				await until(() => p.$('#tab-' + f.b.tabs[0]).then((el) => !el))
+				await p.click('#tab-' + f.b.tabs[1], {button: 'middle'})
+				check(name + ': two Undo notices', !!await count(2), await dump(p))
+				await settleCheck(p, name + ': closed', (s) => shapeOf(s) === A + ' | Golf')
+				if (useList) await until(async () => (await listed()).filter((id) => !known.includes(id)).length >= 2)
+				const entries = await entriesOf(known)
+				for (const left of [1, 0]) {
+					// the notices are listed oldest first
+					await p.evaluate((oldest) => { const all = [...document.querySelectorAll('.notice.undo .notice-undo')]; (oldest ? all[0] : all[all.length - 1]).click() }, order === 'older')
+					await count(left)
+				}
+				await checkUndone(p, name, before, entries)
+			} finally {
+				await p.close().catch(() => {})
+			}
+		}
+		// Edge and Opera close a window's last tabs one by one
+		const plain = await api(() => navigator.userAgentData.brands.every((b) => /chrom(e|ium)/i.test(b.brand) || /not[^a-z]*a[^a-z]*brand/i.test(b.brand)))
 		const undoCases = async (how) => {
 			console.log('\nundo, ' + how)
 			await undoCase('one tab of a group', {
@@ -726,13 +780,15 @@ try {
 				act: deleteGroup,
 				text: 'Closed 2 tabs', closed: A + ' | Golf',
 			})
-			// Edge and Opera close such a window tab by tab: the note says tabs
-			const plain = await api(() => navigator.userAgentData.brands.every((b) => /chrom(e|ium)/i.test(b.brand) || /not[^a-z]*a[^a-z]*brand/i.test(b.brand)))
+			// not plain Chrome: tab by tab, the note says tabs, and the window
+			// is not in the list as one, so its tabs come back by address
 			await undoCase('Delete group with every tab of its window', {
 				setup: (f) => api((id) => chrome.tabs.remove(id), f.b.tabs[2]),
 				act: deleteGroup,
-				text: plain ? 'Closed a window with 2 tabs' : 'Closed 2 tabs', closed: A,
+				text: plain ? 'Closed a window with 2 tabs' : 'Closed 2 tabs', closed: A, viaList: plain,
 			})
+			await undoTwo('newer')
+			await undoTwo('older')
 		}
 		const sessionsGranted = () => api(() => chrome.permissions.contains({permissions: ['sessions']}))
 		check('"sessions" is not granted yet', !await sessionsGranted())
@@ -747,7 +803,10 @@ try {
 			await until(async () => titlesIn(await state(), f.a.id).join() === 'Alpha,Bravo,Charlie,Delta')
 			await p.close()
 		}
-		if (await sessionsGranted()) await undoCases('through the recently closed list')
+		useList = await sessionsGranted()
+		// Chrome grants it without a question; another browser may not
+		if (plain) check('the first Undo got "sessions" granted', useList, await dump(ctl))
+		if (useList) await undoCases('through the recently closed list')
 		else console.log('          (this browser did not grant "sessions": the recently closed list is not checked)')
 	}
 } catch (e) {

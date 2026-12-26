@@ -2,7 +2,7 @@
 
 ```sh
 node build.mjs                              # build/chrome
-node tools/group-check/check.mjs            # ~90 s, about 110 checks
+node tools/group-check/check.mjs            # ~2 min, about 150 checks
 node tools/group-check/check.mjs --optional # the build as it is: no permission, no groups shown, nothing broken
 CHROME_PATH=<msedge> node tools/group-check/check.mjs   # the same on Edge
 ```
@@ -26,10 +26,9 @@ What it checks:
   shows the count; a search still shows a matching tab of the collapsed group; expanding and collapsing in the
   browser show here; a second click expands it.
 - **The options menu** (⋯): the name field has the focus, the menu is inside the popup, nine swatches with the
-  current one ringed, no "Add selected tabs" without a selection and no "Close group"; a swatch recolors and the menu
+  current one ringed, no "Add selected tabs" without a selection, "Delete group" last; a swatch recolors and the menu
   stays; keys typed in it do not reach the search box; Enter renames and closes, Escape closes without renaming,
-  a click outside keeps the typed name; "Add selected tabs" shows the count and adds; Ungroup takes every tab out;
-  "Delete group" is the last entry.
+  a click outside keeps the typed name; "Add selected tabs" shows the count and adds; Ungroup takes every tab out.
 - **The list view**: one header line with "2 tabs", the chevron centred on the favicons and the name on the titles;
   a click on it collapses the browser's group and leaves the line alone; expanding in the browser brings the rows
   back; its ⋯ opens the menu without collapsing.
@@ -51,12 +50,16 @@ What it checks:
 - **Save and restore**: the saved window remembers the group and its tabs; restored while another window has the
   focus, the group comes back in the restored window and the focused window is untouched. The saved card shows the
   two tabs on the band with the name label, which has no ⋯.
-
-- **Undo of a close**: one tab of a group, every tab of a group, a window with two groups (one collapsed), and
-  "Delete group" in the menu (open, collapsed, and every tab of its window) closed from the popup, then the Undo notice clicked: the windows are as before, groups with name, color and collapsed
-  state. Once by address, and once through the browser's recently closed list (`sessions`, which a headless browser
-  grants when the first Undo asks for it). With `--optional` a close and its Undo still bring the tabs back in place,
-  without errors.
+- **Undo of a close**: closed from the popup, then the Undo notice clicked, and the windows are as before, groups
+  with name, color and collapsed state, with no error logged by the popup or the worker. The closes: one tab of a
+  group; every tab of a group; a window with two groups, one collapsed; the two tabs of a group one after the other,
+  undone in both orders (one group again, not two).
+- **"Delete group"** in the ⋯ menu closes the group's tabs with one notice, and Undo brings the group back: open,
+  collapsed, and as every tab of its window, which closes and comes back too.
+- Both run twice: by address, and through the browser's recently closed list (`sessions`, which Chrome grants when the
+  first Undo asks for it). In the second run the entries of each close must be gone from that list after the Undo:
+  only a restore takes them out. With `--optional` a close and its Undo still bring the tabs back in place, without
+  errors.
 
 A headless browser cannot answer the question an optional permission asks, so the checks install the copy with
 `tabGroups` granted up front. Turning "Show tab groups" on and off in the options (the browser's own question, the
