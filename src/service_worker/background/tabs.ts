@@ -14,6 +14,8 @@ import {getSetting} from "@helpers/settings";
 import {openTabsAt, ISavedTabOpen} from "@helpers/openTabs";
 import {tabLimiter} from "@helpers/tabLimit";
 import {holdWindow, releaseWindow, isHeld} from "@background/limitHold";
+import {createTab, sleepTabs} from "@background/asleep";
+import {comeAsleep} from "@helpers/asleep";
 
 // must stay synchronous: it runs during the service worker's first event loop
 // turn so that the events that woke the worker are not missed
@@ -92,7 +94,13 @@ export async function moveTabsToWindow(windowId, tabs) : Promise<number> {
 export async function openSavedTabs(windowId : number, index : number | undefined, tabs : ISavedTabOpen[] = []) : Promise<number> {
 	holdWindow(windowId);
 	try {
-		const opened = await openTabsAt((data) => browser.tabs.create(data), windowId, index, tabs, IS_FIREFOX);
+		const flags = comeAsleep(tabs, await getSetting("restoreAsleep"));
+		const asleep = new Set(tabs.filter((t, i) => flags[i]));
+		const opened = await openTabsAt(async (data, tab) => {
+			const made = await createTab(data, asleep.has(tab), tab.title);
+			if (asleep.has(tab)) sleepTabs([made.id]);
+			return made;
+		}, windowId, index, tabs, IS_FIREFOX);
 		return opened.length;
 	} finally {
 		releaseWindow(windowId);

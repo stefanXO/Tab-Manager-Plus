@@ -7,7 +7,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { closeStep, closedText, plainChrome, notReopenedText, closeAndNote, Queue, CloseRecords, liveRecords, matchRecent, undoClose, startUndo, newReopened, reopenedToStore, reopenedFromStore, KEEP_MS, REMOVE_WAIT_MS, PRUNE_MS, WATCH_MS } from "../src/helpers/closeUndo.ts";
+import { closeStep, closedText, plainChrome, notReopenedText, closeAndNote, Queue, CloseRecords, liveRecords, matchRecent, undoClose, startUndo, newReopened, replacedTab, reopenedToStore, reopenedFromStore, KEEP_MS, REMOVE_WAIT_MS, PRUNE_MS, WATCH_MS } from "../src/helpers/closeUndo.ts";
 import type { CloseStep, OpenWindow, Recent, UndoBrowser } from "../src/helpers/closeUndo.ts";
 
 const NOW = 1_900_000_000_000;
@@ -29,6 +29,12 @@ describe("what a close notes", () => {
 		const s = step([20, 21, 12]);
 		assert.deepEqual(s.tabs.find((t) => t.url === "https://c.test/"), { id: 12, url: "https://c.test/", windowId: 1, index: 2, pinned: false, active: true, incognito: false });
 		assert.deepEqual(s.windows, [{ id: 2, incognito: false, left: 100, top: 0, width: 1000, height: 700, state: "maximized" }]);
+	});
+
+	test("a tab that was asleep is noted so; titles only when asked for (Firefox)", () => {
+		const ws : OpenWindow[] = [{ id: 9, tabs: [{ id: 5, windowId: 9, index: 0, url: "https://a.test/", title: "A", discarded: true }] }];
+		assert.deepEqual([closeStep(ws[0].tabs!, ws, NOW)!.tabs[0].discarded, closeStep(ws[0].tabs!, ws, NOW)!.tabs[0].title], [true, undefined]);
+		assert.equal(closeStep(ws[0].tabs!, ws, NOW, true)!.tabs[0].title, "A");
 	});
 
 	test("a tab that is loading: the address it is going to; its container and group; a popup window's type", () => {
@@ -826,13 +832,15 @@ function browserState(rows : string[][]) {
 		windowTabIds: async (windowId) => [...(windows.get(windowId) || [])],
 		moveTab: async (tabId, index) => { const w = where(tabId)!; pull(tabId); insert(w[0], tabId, index); },
 	};
+	// the browser gives the tab a new id
+	const rename = (tabId : number) => { const t = nextTab++; urls.set(t, urls.get(tabId)!); return t; };
 	const id = (u : string) => [...urls].filter(([t]) => where(t)).find(([, v]) => v === u)![0];
 	const shape = () => [...windows.values()].map((ids) => ids.map((t) => urls.get(t)).join(" ")).join(" | ");
 	// each close a second after the one before
 	let clock = NOW;
 	const closeTabs = async (names : string[]) => ({ steps: [(await closeAndNote(names.map(id), undefined, close, clock += 1000, async () => {}))!] });
 	const closeWindowOf = async (name : string) => ({ steps: [(await closeAndNote([], where(id(name))![0], close, clock += 1000, async () => {}))!] });
-	return { undo, shape, closeTabs, closeWindowOf, windows };
+	return { undo, shape, closeTabs, closeWindowOf, windows, rename };
 }
 
 describe("Undos one after the other (each close its own record)", () => {
@@ -909,6 +917,44 @@ describe("Undos one after the other (each close its own record)", () => {
 		await undoClose(ab, b.undo, false, reopened);
 		await undoClose(again, b.undo, false, reopened);
 		assert.equal(b.shape(), "X | A B C");
+	});
+
+	test("many tabs come back asleep, all but the active and pinned ones, told once at the end; few or with the setting off none", async () => {
+		const names = (n : number) => Array.from({ length: n }, (_, i) => "t" + i);
+		const run = async (n : number, on : boolean) => {
+			const b = browserState([names(n), ["X"]]);
+			const w = await b.closeWindowOf("t0");
+			w.steps[0].tabs[2].active = true;
+			w.steps[0].tabs[0].pinned = true;
+			const slept : number[][] = [], asked : boolean[] = [];
+			const create = b.undo.createTab;
+			b.undo.createTab = async (d) => { asked.push(!!d.asleep); return create(d); };
+			b.undo.asleep = on;
+			b.undo.sleep = (ids) => { slept.push(ids); };
+			await undoClose(w, b.undo, false);
+			return { slept, asked, row: [...b.windows.values()].at(-1)! };
+		};
+		const r = await run(12, true);
+		assert.deepEqual(r.slept, [r.row.filter((_, i) => i !== 0 && i !== 2)]);
+		assert.equal(r.asked.filter((x) => x).length, 10);
+		assert.deepEqual((await run(9, true)).slept, []);
+		assert.deepEqual((await run(12, false)).slept, []);
+	});
+
+	test("tabs that got a new id when they went to sleep are still known to the next Undo, also while it is not stored yet", async () => {
+		for (const stored of [true, false]) {
+			const b = browserState([["A", "B", "C", "D", "E"], ["X"]]);
+			const reopened = newReopened();
+			const c = await b.closeTabs(["C"]), w = await b.closeWindowOf("A");
+			await undoClose(w, b.undo, false, reopened);
+			const was = new Map<number, number>();
+			const row = [...b.windows.values()].at(-1)!;
+			row.forEach((id, i) => { row[i] = b.rename(id); was.set(row[i], id); });
+			if (stored) for (const [now, id] of was) replacedTab(reopened, id, now);
+			else b.undo.before = (id) => was.get(id);
+			await undoClose(c, b.undo, false, reopened);
+			assert.equal(b.shape(), "X | A B C D E", "stored " + stored);
+		}
 	});
 
 	test("another tab moved far away meanwhile does not take the tab along", async () => {

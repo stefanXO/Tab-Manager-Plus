@@ -10,6 +10,8 @@ import type {StoredPrint, WindowSketch} from "@helpers/windows";
 import {firefoxCanOpen} from "@helpers/aboutPages";
 import {setWindowColor, setWindowName} from "@background/actions";
 import {holdWindow, releaseWindow} from "@background/limitHold";
+import {createTab, sleepTabs} from "@background/asleep";
+import {comeAsleep} from "@helpers/asleep";
 import {findPopout, popoutOpening} from "@ui/open";
 import * as S from "@strings";
 import * as browser from 'webextension-polyfill';
@@ -146,6 +148,8 @@ export async function createWindowWithSessionTabs(session: ISavedSession, tabId:
 	// the tab limit leaves the tabs of a saved window alone (limitHold.ts)
 	holdWindow(newWindow.id);
 	try {
+		// one tab of the window opened alone counts as one
+		const asleep = comeAsleep(session.tabs.map((t) => tabId != null && tabId !== t.index ? undefined : t).filter((t) => !!t), await getSetting("restoreAsleep"));
 		for (let i = 0; i < session.tabs.length; i++) {
 			let newTab = Object.keys(session.tabs[i])
 				.filter(function (key) {
@@ -162,6 +166,7 @@ export async function createWindowWithSessionTabs(session: ISavedSession, tabId:
 				continue;
 			}
 			fTab.windowId = newWindow.id;
+			const sleeps = asleep.shift();
 
 			// Firefox refuses its about: pages (helpers/aboutPages.ts): a new tab instead
 			if (IS_FIREFOX && !firefoxCanOpen(fTab.url)) {
@@ -169,11 +174,12 @@ export async function createWindowWithSessionTabs(session: ISavedSession, tabId:
 				fTab.url = "";
 			}
 			try {
-				await browser.tabs.create(fTab).catch(function (error) {
+				const made = await createTab(fTab, sleeps, session.tabs[i].title).catch(function (error) {
 					console.error(error);
 					console.log(error);
 					console.log(error.message);
 				});
+				if (made && sleeps) sleepTabs([made.id]);
 			} catch (e) {
 				console.log("couldn't restore tab");
 				console.error(e);

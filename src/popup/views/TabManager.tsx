@@ -348,6 +348,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			badgeCount: s.badgeCount,
 			hideWindows: hideWindows,
 			sessionsFeature: sessionsFeature,
+			restoreAsleep: s.restoreAsleep,
 			supportLinks: supportLinks,
 			lastOpenWindow: -1,
 			windows: [],
@@ -585,7 +586,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		return {
 			layout: st.layout, tabLimit: st.tabLimit, tabWidth: st.tabWidth, tabHeight: st.tabHeight,
 			animations: st.animations, windowTitles: st.windowTitles, tabactions: st.tabactions, badge: st.badge, badgeCount: st.badgeCount,
-			openInOwnTab: st.openInOwnTab, compact: st.compact, theme: st.theme, textSize: st.textSize, textWeight: st.textWeight, sessionsFeature: st.sessionsFeature,
+			openInOwnTab: st.openInOwnTab, compact: st.compact, theme: st.theme, textSize: st.textSize, textWeight: st.textWeight, sessionsFeature: st.sessionsFeature, restoreAsleep: st.restoreAsleep,
 			hideWindows: st.hideWindows, supportLinks: st.supportLinks, "filter-tabs": st.filterTabs,
 			tabCard: st.tabCard, windowCard: st.windowCard, hideOwnWindow: st.hideOwnWindow, openInOwnWindow: st.openInOwnWindow,
 			sortOrder: st.sortOrder, sortReverse: st.sortReverse, separateMinimized: st.separateMinimized,
@@ -632,6 +633,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			badgeCount: s.badgeCount,
 			hideWindows: s.hideWindows,
 			sessionsFeature: s.sessionsFeature,
+			restoreAsleep: s.restoreAsleep,
 			supportLinks: s.supportLinks,
 			filterTabs: s["filter-tabs"]
 		}, relist ? () => this.update() : undefined);
@@ -996,6 +998,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						separateMinimized={this.state.separateMinimized}
 						listColumns={this.state.listColumns}
 						sessionsFeature={this.state.sessionsFeature}
+						restoreAsleep={this.state.restoreAsleep}
 						supportLinks={this.state.supportLinks}
 						sessions={sessions}
 						windowCount={this.state.windows.length}
