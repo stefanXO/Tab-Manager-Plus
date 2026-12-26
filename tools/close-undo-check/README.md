@@ -33,4 +33,4 @@ browser's question both ways.
 
 It exits 1 when any check fails (2 when `build/chrome` is missing). Headless, own profile, never a
 visible browser. Run it when the close handlers in `TabManager.tsx` or `Window.tsx`, the notices, or
-`closeUndo.ts` (helper and worker) change. Firefox has the same checks in `tools/firefox-check` (U1 to U4).
+`closeUndo.ts` (helper and worker) change. Firefox has the same checks in `tools/firefox-check` (U1 to U5).

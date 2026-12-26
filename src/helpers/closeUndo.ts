@@ -506,7 +506,7 @@ export interface Recent {
 // it. The tabs closed last are matched first (the list is newest first, the
 // worker closes tabs in their order), so tabs with the same address each get
 // their own; loose tabs before windows (closed first), so a one-tab window
-// cannot take a loose tab's entry. Private ones are not listed.
+// cannot take a loose tab's entry. Private ones are not matched.
 export function matchRecent(record : { steps : CloseStep[] }, recent : readonly Recent[]) : Map<ClosedTab | ClosedWindow, string> {
 	const out = new Map<ClosedTab | ClosedWindow, string>();
 	const used = new Set<number>();
@@ -690,6 +690,9 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 		const now = newest(reopened.windows, id);
 		if (now !== id && open.has(now)) remap.set(id, now);
 	}
+	// those windows: the Undo of an older close of one tab made them, without
+	// the place and state only the close of the whole window noted
+	const unplaced = new Set(remap.keys());
 	const into = (windowId : number) => remap.get(windowId) ?? (open.has(windowId) ? windowId : undefined);
 	// a tab's ids: the one it has, and those it had before it was opened again
 	const olds = new Map<number, number[]>();
@@ -794,6 +797,12 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 		// the windows it closed that are not open (nor opened again by this
 		// Undo for a newer close: their tabs go back into that one)
 		const closed = step.windows.filter((w) => into(w.id) === undefined);
+		for (const w of step.windows) {
+			const windowId = remap.get(w.id);
+			if (windowId === undefined || !unplaced.delete(w.id)) continue;
+			if (w.left !== undefined) await api.placeWindow(windowId, { left: w.left, top: w.top, width: w.width, height: w.height }).catch(log);
+			if (w.state && w.state !== "normal") await api.placeWindow(windowId, { state: w.state }).catch(log);
+		}
 		for (const w of closed) {
 			const id = picks.get(w);
 			if (id) {

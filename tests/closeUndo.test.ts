@@ -767,6 +767,24 @@ describe("the Undo", () => {
 			["restore", "loose"],
 		]);
 	});
+
+	test("a tab's note Undone before the note of its window, closed after it: the window still gets its place and state", async () => {
+		const tabs = ["x", "y"].map((u, index) => ({ id: 20 + index, url: "https://" + u + ".test/", windowId: 2, index }));
+		const win = { id: 2, left: 1900, top: 10, width: 700, height: 500, state: "maximized" };
+		const one = closeStep([tabs[0]], [{ ...win, tabs }], NOW)!;
+		const rest = closeStep([tabs[1]], [{ ...win, tabs: [tabs[1]] }], NOW + 1000)!;
+		const reopened = newReopened();
+		const first = fake({ open: [{ id: 1 }] });
+		await undoClose(record(one), first.api, false, reopened);
+		assert.deepEqual(first.calls.map((c) => c[0]), ["createWindow"]);
+		const second = fake({ open: [{ id: 1 }, { id: 50 }] });
+		await undoClose(record(rest), second.api, false, reopened);
+		assert.deepEqual(second.calls.filter((c) => c[0] !== "activate"), [
+			["placeWindow", 50, { left: 1900, top: 10, width: 700, height: 500 }],
+			["placeWindow", 50, { state: "maximized" }],
+			["createTab", { url: "https://y.test/", pinned: false, windowId: 50, index: 1 }],
+		]);
+	});
 });
 
 // A fake browser that keeps its windows and tab places, for closes and Undos

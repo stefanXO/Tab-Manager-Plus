@@ -158,7 +158,11 @@ export function undoClosedTabs(id : number, byAddress = false) : Promise<UndoRes
 				return tab;
 			},
 			createWindow: async (d) => {
-				const data : browser.Windows.CreateCreateDataType = { incognito: d.incognito, ...extra(d) };
+				// Firefox opens the home page in a window made without an
+				// address (ext-windows.js), not the New Tab page as in a tab:
+				// a blank tab first, the New Tab page in its place below
+				const blank = IS_FIREFOX && !d.url;
+				const data : browser.Windows.CreateCreateDataType = { incognito: d.incognito, ...extra(d), ...(blank ? { url: "about:blank" } : {}) };
 				// an installed app's window ("app") cannot be made: a popup
 				// window is the closest
 				if (d.type) data.type = "popup";
@@ -168,6 +172,13 @@ export function undoClosedTabs(id : number, byAddress = false) : Promise<UndoRes
 				// its first tab, also where the browser does not list the tabs
 				let tabId = (w.tabs || [])[0]?.id;
 				if (tabId === undefined && typeof w.id === "number") tabId = (await browser.tabs.query({ windowId: w.id }).catch(() => []))[0]?.id;
+				if (blank && typeof w.id === "number" && typeof tabId === "number") {
+					const own = await browser.tabs.create({ windowId: w.id, index: 0, ...extra(d) }).catch(() => undefined);
+					if (own && typeof own.id === "number") {
+						await browser.tabs.remove(tabId).catch(() => {});
+						tabId = own.id;
+					}
+				}
 				if (d.pinned && typeof tabId === "number") await browser.tabs.update(tabId, { pinned: true }).catch(() => {});
 				return { id: w.id, tabId };
 			},

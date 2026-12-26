@@ -118,7 +118,8 @@ describe("the Firefox manifest", () => {
 
 	// "sessions" (Undo for closed tabs through the browser's recently closed
 	// list; in Firefox also window name and color stored in the window itself)
-	// shows a permission question in both browsers. As a required permission
+	// shows a permission question in Firefox; Chrome grants it from a click
+	// without one (it has "tabs" already). As a required permission
 	// an update would wait for the user's approval in Firefox, and Chrome
 	// disables an extension that adds it (update test 2026-12-08). So it is
 	// only ever optional, asked for from a click or key (the first Undo of a

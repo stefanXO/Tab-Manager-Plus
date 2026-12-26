@@ -6,7 +6,8 @@ import * as S from "@strings";
 import * as browser from 'webextension-polyfill';
 
 // Firefox only, and only once the user allowed the optional "sessions"
-// permission (the button in the window's name box): a window's name and color
+// permission (the button in the window's name box, or the first Undo of a
+// close): a window's name and color
 // are also written into the window itself with sessions.setWindowValue.
 // Firefox keeps them in its own session data, so a window that comes back
 // after a restart, or is reopened from the history, still carries them, and

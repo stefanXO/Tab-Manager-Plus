@@ -1140,6 +1140,31 @@ export function checks(ctx) {
 		return 'notice "' + text + '", Spare open again with its three tabs'
 	})
 
+	add('U5', "A window whose first tab is the New Tab page, closed and Undone with a home page set: the New Tab page is back, not the home page", '362', async () => {
+		await fixture({extraStorage: {closeUndoAsked: true}, prefsWindow: false})
+		// Firefox opens the home page in a window an extension makes without an address
+		await h.chrome(`Services.prefs.setStringPref('browser.startup.homepage', arguments[0]); return true`, page('HomeSweet'))
+		try {
+			const w = (await h.api(`return await B.windows.create(A)`, {url: [page('Hotel')], width: 800, height: 600})).id
+			await h.api(`await B.tabs.create({windowId: A, index: 0, active: false})`, w)
+			const urls = async () => (await h.api(`return (await B.tabs.query({windowId: A})).sort((a, b) => a.index - b.index).map((t) => t.url)`, w)).join(' ')
+			await settleExpect(urls, 'about:newtab ' + page('Hotel'), 'the window before the close')
+			const p = await openPopup()
+			await p.hover('#window-' + w)
+			await p.click('#window-' + w + ' .icon.tabaction.close')
+			expect(await undoNotice(p), 'Closed a window with 2 tabs', 'notice')
+			const all = async () => (await h.api(`return (await B.windows.getAll({populate: true})).map((x) => x.tabs.map((t) => t.url).join(' '))`))
+			await settleExpect(async () => (await all()).includes('about:newtab ' + page('Hotel')), false, 'the window closed')
+			await p.click('.notice.undo .notice-undo')
+			await settleExpect(async () => (await all()).includes('about:newtab ' + page('Hotel')), true, 'the window is back with the New Tab page first')
+			expect((await all()).some((x) => x.includes(page('HomeSweet'))), false, 'no tab shows the home page')
+			await p.close()
+			return 'New Tab page and Hotel are back, the home page is in no tab'
+		} finally {
+			await h.chrome(`Services.prefs.setStringPref('browser.startup.homepage', 'about:blank'); return true`)
+		}
+	})
+
 	add('U4', 'First Undo asks for the sessions permission (granted here by a pref) and opens the address; the question is stored as asked; the next Undo brings a tab back with its history, and a closed window', '362', async () => {
 		const {w1, w3} = await fixture()
 		// the question is answered with yes without a prompt
