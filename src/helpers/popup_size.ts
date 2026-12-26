@@ -71,6 +71,15 @@ export function frameWidth(requested : number, viewport : number) : number {
 	return Math.floor(viewport);
 }
 
+// Whether a `resize` event brought another size than the page had before.
+// Firefox's toolbar popup measures its page again after every change of the
+// DOM, and each time fires `resize` at the size it already has; Chrome's
+// sizing pass (under MIN_VIEWPORT_WIDTH) is not a size either.
+export function sizeChanged(before : { width : number, height : number }, now : { width : number, height : number }) : boolean {
+	if (!(now.width >= MIN_VIEWPORT_WIDTH)) return false;
+	return now.width !== before.width || now.height !== before.height;
+}
+
 // Firefox: the popup's size capped to the room the screen has for it (0 while
 // the panel is not placed yet). Firefox keeps the panel at the page's size
 // even where that runs off the screen, and cuts it there.

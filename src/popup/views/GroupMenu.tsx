@@ -4,6 +4,7 @@ import * as React from "react";
 import {createPortal} from "react-dom";
 import {maybePluralize} from "@helpers/utils";
 import {TabGroup, GroupColor, GROUP_COLORS, groupCss, updateGroup, groupInto, ungroupAll, newTabInGroup, deleteGroupHelp} from "@helpers/tabGroups";
+import {sizeChanged} from "@helpers/popup_size";
 import {nativeButtonKeyDown} from "../buttonKeys";
 
 // The options of a browser tab group (TabGroupHeader.tsx, its "⋯" button):
@@ -58,6 +59,8 @@ export class GroupMenu extends React.Component<IGroupMenu, IGroupMenuState> {
 	private readonly ref = React.createRef<HTMLDivElement>();
 	private readonly input = React.createRef<HTMLInputElement>();
 	private closed = false;
+	// the popup's size when the menu opened (resized)
+	private size = { width: window.innerWidth, height: window.innerHeight };
 
 	constructor(props : IGroupMenu) {
 		super(props);
@@ -70,7 +73,7 @@ export class GroupMenu extends React.Component<IGroupMenu, IGroupMenuState> {
 		this.input.current?.focus({ preventScroll: true });
 		this.input.current?.select();
 		document.addEventListener("mousedown", this.outside, true);
-		window.addEventListener("resize", this.away);
+		window.addEventListener("resize", this.resized);
 		// the list scrolling under it: it would float off its label
 		document.addEventListener("scroll", this.away, true);
 	}
@@ -79,7 +82,7 @@ export class GroupMenu extends React.Component<IGroupMenu, IGroupMenuState> {
 		// closed from outside (its ⋯ button again): the typed name is kept too
 		if (!this.closed) this.close(true, false);
 		document.removeEventListener("mousedown", this.outside, true);
-		window.removeEventListener("resize", this.away);
+		window.removeEventListener("resize", this.resized);
 		document.removeEventListener("scroll", this.away, true);
 	}
 
@@ -201,8 +204,13 @@ export class GroupMenu extends React.Component<IGroupMenu, IGroupMenuState> {
 		this.close(true, false);
 	}
 	away = (e : Event) => {
-		if (e.type === "scroll" && e.target instanceof Node && this.ref.current?.contains(e.target)) return;
+		if (e.target instanceof Node && this.ref.current?.contains(e.target)) return;
 		this.close(true, false);
+	}
+	// only a real new size closes it: Firefox's toolbar popup fires `resize` at
+	// the same size after every change of the page, this menu's own included
+	resized = () => {
+		if (sizeChanged(this.size, { width: window.innerWidth, height: window.innerHeight })) this.close(true, false);
 	}
 	// no key leaves the menu: Enter in the name field keeps it, Escape closes
 	// without it (and the popup stays open)
