@@ -50,8 +50,9 @@ export interface ClosedWindow {
 	height? : number;
 	state? : string;
 	type? : string;
-	// its tabs were closed, not the window (Firefox): it goes with the last
-	// one, or stays (browser.tabs.closeWindowWithLastTab off)
+	// its tabs were closed, not the window (CloseBrowser.oneByOne): it goes
+	// with the last one, or stays (Firefox, browser.tabs.closeWindowWithLastTab
+	// off)
 	byTabs? : boolean;
 }
 // one close, as it was just before
@@ -163,8 +164,17 @@ export function notReopenedText(total : number, failed : number) : string {
 
 // ---- closing (the worker) ----
 
+// Whether the browser is Chrome (or Chromium) itself, by the names it gives
+// (navigator.userAgentData.brands, one of them made up: "Not A(Brand").
+// Edge and Opera ask before a window closes that has pinned or several tabs.
+export function plainChrome(brands : readonly { brand : string }[] | undefined) : boolean {
+	return !!brands && brands.every((b) => /chrom(e|ium)/i.test(b.brand) || /not[^a-z]*a[^a-z]*brand/i.test(b.brand));
+}
+
 export interface CloseBrowser {
 	firefox? : boolean;
+	// selected tabs that are a whole window close one by one, not as a window
+	oneByOne? : boolean;
 	windows() : Promise<OpenWindow[]>;
 	// the ids of a window's tabs now
 	tabIds(windowId : number) : Promise<number[]>;
@@ -211,8 +221,10 @@ export async function closeAndNote(ids : readonly number[], windowId : number | 
 	for (const w of step.windows) if (await gained(w.id)) stays.add(w.id);
 	if (stays.size) step.windows = step.windows.filter((w) => !stays.has(w.id));
 	// Firefox: whether a window closes with its last tab is the user's setting,
-	// which no extension can read; only the window's own button closes it
-	if (api.firefox && !target) for (const w of step.windows) w.byTabs = true;
+	// which no extension can read. Edge, Opera: windows.remove may bring up
+	// their own question and leave the window. There only the window's own
+	// button closes it as a window.
+	if (api.oneByOne && !target) for (const w of step.windows) w.byTabs = true;
 	await keep(step).catch(() => {});
 	const whole = new Set<number>();
 	let back = true;
@@ -530,6 +542,13 @@ export function matchRecent(record : { steps : CloseStep[] }, recent : readonly 
 		// windows close in their order too: the last first
 		for (const w of [...step.windows].reverse()) {
 			if (w.incognito) continue;
+			// its only tab, closed as a tab: that entry is the window too
+			const own = step.tabs.filter((t) => t.windowId === w.id);
+			const only = w.byTabs && own.length === 1 ? out.get(own[0]) : undefined;
+			if (only) {
+				out.set(w, only);
+				continue;
+			}
 			const urls = JSON.stringify(step.tabs.filter((t) => t.windowId === w.id).sort((a, b) => a.index - b.index).map((t) => t.url));
 			take(recent.findIndex((e, i) => fits(e, i) && (e.window ? JSON.stringify((e.window.tabs || []).map((t) => t.url || "")) === urls :
 				!!e.tab && JSON.stringify([e.tab.url]) === urls)), w);

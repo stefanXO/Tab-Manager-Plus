@@ -9,7 +9,7 @@ import * as S from "@strings";
 import * as browser from 'webextension-polyfill';
 import {holdWindow, releaseWindow} from "@background/limitHold";
 import {setLocalStorage} from "@helpers/storage";
-import {REMOVE_WAIT_MS, CloseRecords, Queue, closeAndNote, closedText, startUndo, undoClose, reopenedFromStore, reopenedToStore} from "@helpers/closeUndo";
+import {REMOVE_WAIT_MS, CloseRecords, Queue, closeAndNote, closedText, plainChrome, startUndo, undoClose, reopenedFromStore, reopenedToStore} from "@helpers/closeUndo";
 import type {CloseRecord, UndoBrowser, UndoResult, OpenData, Recent} from "@helpers/closeUndo";
 
 // (an Undo of 800 tabs took 38 s in Firefox)
@@ -92,6 +92,7 @@ export function closeTabs(ids : number[] = [], windowId? : number) : Promise<{ i
 		let record : CloseRecord | undefined;
 		await closeAndNote(ids, windowId, {
 			firefox: IS_FIREFOX,
+			oneByOne: IS_FIREFOX || !plainChrome((navigator as { userAgentData? : { brands? : { brand : string }[] } }).userAgentData?.brands),
 			windows: () => browser.windows.getAll({ populate: true }),
 			tabIds: async (id) => (await browser.tabs.query({ windowId: id })).map((t) => t.id!),
 			removeWindow,

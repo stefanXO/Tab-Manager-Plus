@@ -7,7 +7,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { closeStep, closedText, notReopenedText, closeAndNote, Queue, CloseRecords, liveRecords, matchRecent, undoClose, startUndo, newReopened, reopenedToStore, reopenedFromStore, KEEP_MS, REMOVE_WAIT_MS, PRUNE_MS, WATCH_MS } from "../src/helpers/closeUndo.ts";
+import { closeStep, closedText, plainChrome, notReopenedText, closeAndNote, Queue, CloseRecords, liveRecords, matchRecent, undoClose, startUndo, newReopened, reopenedToStore, reopenedFromStore, KEEP_MS, REMOVE_WAIT_MS, PRUNE_MS, WATCH_MS } from "../src/helpers/closeUndo.ts";
 import type { CloseStep, OpenWindow, Recent, UndoBrowser } from "../src/helpers/closeUndo.ts";
 
 const NOW = 1_900_000_000_000;
@@ -116,21 +116,29 @@ describe("closing (the worker)", () => {
 
 	test("Firefox: all tabs of a window closed one by one (the window stays if the user set it so); its close button closes the window", async () => {
 		const { api, calls } = closer();
-		const s = await closeAndNote([20, 21], undefined, { ...api, firefox: true }, NOW, async () => {});
+		const s = await closeAndNote([20, 21], undefined, { ...api, firefox: true, oneByOne: true }, NOW, async () => {});
 		assert.deepEqual(calls, [["removeTab", 20], ["removeTab", 21]]);
 		assert.deepEqual(s!.windows.map((w) => [w.id, w.byTabs]), [[2, true]]);
 		assert.equal(closedText({ steps: [s!] }), "Closed 2 tabs");
 		const button = closer();
-		const b = await closeAndNote([], 2, { ...button.api, firefox: true }, NOW, async () => {});
+		const b = await closeAndNote([], 2, { ...button.api, firefox: true, oneByOne: true }, NOW, async () => {});
 		assert.deepEqual(button.calls, [["removeWindow", 2]]);
 		assert.equal(closedText({ steps: [b!] }), "Closed a window with 2 tabs");
+	});
+
+	test("Edge, Opera and others close selected tabs one by one; Chrome and Chromium a whole window as one", () => {
+		const names = (...brand : string[]) => plainChrome(brand.map((b) => ({ brand: b })));
+		assert.equal(names("Google Chrome", "Not A(Brand", "Chromium"), true);
+		assert.equal(names("/Not)A;Brand", "Chromium"), true);
+		for (const other of ["Microsoft Edge", "Opera", "Brave", "Vivaldi"]) assert.equal(names(other, "Not/A)Brand", "Chromium"), false, other);
+		assert.equal(plainChrome(undefined), false);
 	});
 
 	test("Firefox: the last tab that is not hidden takes the hidden ones along: they are noted, not removed", async () => {
 		const { api, calls } = closer();
 		const ws = windows();
 		ws[1].tabs![0].hidden = true;
-		const s = await closeAndNote([21], undefined, { ...api, firefox: true, windows: async () => ws }, NOW, async () => {});
+		const s = await closeAndNote([21], undefined, { ...api, firefox: true, oneByOne: true, windows: async () => ws }, NOW, async () => {});
 		assert.deepEqual(calls, [["removeTab", 21]]);
 		assert.deepEqual([s!.tabs.map((t) => t.id), s!.windows.length], [[20, 21], 1]);
 	});
@@ -140,12 +148,12 @@ describe("closing (the worker)", () => {
 		const withView = () => { const ws = windows(); ws[1].tabs!.push(view); return ws; };
 		for (const [ids, windowId] of [[[20, 21], undefined], [[], 2]] as const) {
 			const { api, calls } = closer();
-			const s = await closeAndNote(ids, windowId, { ...api, firefox: true, windows: async () => withView(), tabIds: async () => [20, 21, 29] }, NOW, async () => {});
+			const s = await closeAndNote(ids, windowId, { ...api, firefox: true, oneByOne: true, windows: async () => withView(), tabIds: async () => [20, 21, 29] }, NOW, async () => {});
 			assert.deepEqual([s!.tabs.map((t) => t.id), s!.windows.length, s!.orders], [[20, 21], 1, [[20, 21]]]);
 			assert.deepEqual(calls, windowId ? [["removeWindow", 2]] : [["removeTab", 20], ["removeTab", 21]]);
 		}
 		const alone = closer();
-		assert.equal(await closeAndNote([29], undefined, { ...alone.api, firefox: true, windows: async () => withView() }, NOW, async () => {}), null);
+		assert.equal(await closeAndNote([29], undefined, { ...alone.api, firefox: true, oneByOne: true, windows: async () => withView() }, NOW, async () => {}), null);
 		assert.deepEqual(alone.calls, [["removeTab", 29]]);
 	});
 
@@ -404,6 +412,14 @@ describe("the records", () => {
 
 describe("the browser's recently closed list", () => {
 	const sec = (ms : number) => Math.floor(ms / 1000);
+
+	test("a window of one tab, closed as a tab: the tab's entry stands for the window", () => {
+		const ws : OpenWindow[] = [{ id: 7, tabs: [{ id: 70, windowId: 7, index: 0, url: "https://x.test/" }] }];
+		const s = closeStep(ws[0].tabs!, ws, NOW)!;
+		s.windows[0].byTabs = true;
+		const m = matchRecent({ steps: [s] }, [{ lastModified: sec(NOW), tab: { sessionId: "t", url: "https://x.test/" } }]);
+		assert.equal(m.get(s.windows[0]), "t");
+	});
 
 	test("a later close's tab or window with the same address is not taken for an older one", () => {
 		const mail = { url: "https://x.test/" };
