@@ -2,7 +2,7 @@
 
 ```sh
 node build.mjs                              # build/chrome
-node tools/group-check/check.mjs            # ~40 s, about 60 checks
+node tools/group-check/check.mjs            # ~90 s, about 110 checks
 node tools/group-check/check.mjs --optional # the build as it is: no permission, no groups shown, nothing broken
 CHROME_PATH=<msedge> node tools/group-check/check.mjs   # the same on Edge
 ```
@@ -50,6 +50,12 @@ What it checks:
 - **Save and restore**: the saved window remembers the group and its tabs; restored while another window has the
   focus, the group comes back in the restored window and the focused window is untouched. The saved card shows the
   two tabs on the band with the name label, which has no ⋯.
+
+- **Undo of a close**: one tab of a group, every tab of a group, and a window with two groups (one collapsed) closed
+  from the popup, then the Undo notice clicked: the windows are as before, groups with name, color and collapsed
+  state. Once by address, and once through the browser's recently closed list (`sessions`, which a headless browser
+  grants when the first Undo asks for it). With `--optional` a close and its Undo still bring the tabs back in place,
+  without errors.
 
 A headless browser cannot answer the question an optional permission asks, so the checks install the copy with
 `tabGroups` granted up front. Turning "Show tab groups" on and off in the options (the browser's own question, the

@@ -213,6 +213,24 @@ try {
 		check('the popup logs no error', p.errors.length === 0, p.errors.join(' | '))
 		const s = await state()
 		check('the browser still has the group', s.windows[f.b.id].filter((t) => t.groupId === f.groupId).length === 2)
+		// a close and its Undo without the permission: the tabs are back in
+		// place, nothing breaks (a group that went with its last tab is not
+		// made again: its name is not known)
+		const order = async () => (await state()).windows[f.b.id].map((t) => t.url.replace(/^.*\/p\//, '')).join()
+		await api(() => chrome.storage.local.set({closeUndoAsked: true}))
+		for (const [name, ids, left] of [['one tab of a group', f.b.tabs.slice(0, 1), 'Foxtrot,Golf'], ['every tab of a group', null, 'Golf']]) {
+			const now = ids || (await state()).windows[f.b.id].slice(0, 2).map((t) => t.id)
+			for (const id of now) await click(p, '#tab-' + id, {mod: true})
+			await p.keyboard.down(MOD)
+			await p.keyboard.press('Delete')
+			await p.keyboard.up(MOD)
+			check(name + ' closed', !!await until(async () => await order() === left), await order())
+			await click(p, '.notice.undo .notice-undo')
+			check(name + ': Undo brings the tabs back', !!await until(async () => await order() === 'Echo,Foxtrot,Golf', 10000), await order())
+			// the list shows them before the next click
+			await until(async () => { const ids = (await state()).windows[f.b.id].map((t) => '#tab-' + t.id).join(); return await p.$$eval(ids, (els) => els.length) === 3 })
+		}
+		check('no error after the Undos', p.errors.length === 0 && await p.$$eval('.notice.error', (els) => els.length) === 0, p.errors.join(' | '))
 		await p.close()
 	} else {
 		// ------------------------------------------------------- the popup
@@ -632,6 +650,80 @@ try {
 			check('window A is as it was', s.windows[f.a.id]?.length === 4 && s.windows[f.a.id].every((t) => t.groupId === -1), JSON.stringify(s.windows[f.a.id]))
 			await p.close()
 		}
+
+		// --------------------------------------------- Undo of a close (#362)
+		// Tabs of a group closed from the popup, then its Undo notice clicked
+		// (as tools/close-undo-check does): everything as before, groups with
+		// name, color and collapsed state. First by address, then through the
+		// browser's recently closed list ("sessions", which a headless browser
+		// grants when the first Undo asks).
+		const shapeOf = (s) => Object.values(s.windows).filter((tabs) => !tabs.some((t) => t.url.startsWith(extOrigin))).map((tabs) => tabs.map((t) => {
+			const g = s.groups.find((x) => x.id === t.groupId)
+			return t.url.replace(/^.*\/p\//, '') + (g ? '@' + g.title + '/' + g.color + (g.collapsed ? '/collapsed' : '') : t.groupId === -1 ? '' : '@?')
+		}).join(' ')).sort().join(' | ')
+		const A = 'Alpha Bravo Charlie Delta'
+		const undoCase = async (name, {setup, act, text, closed}) => {
+			const f = await fixture({closeUndoAsked: true})
+			if (setup) await setup(f)
+			const before = shapeOf(await state())
+			const p = await openPopup()
+			try {
+				await until(() => p.$('#window-' + f.b.id + ' .tab-group-label').then((el) => !!el))
+				await act(p, f)
+				const said = await until(() => p.$$eval('.notice.undo .notice-text', (els) => els.map((e) => e.textContent).join(' + ')))
+				check(name + ': one Undo notice "' + text + '"', said === text, 'said ' + JSON.stringify(said))
+				await settleCheck(p, name + ': closed', (s) => shapeOf(s) === closed)
+				await click(p, '.notice.undo .notice-undo')
+				const back = !!await until(async () => shapeOf(await state()) === before, 10000)
+				check(name + ': Undo brings the tabs back in their groups', back, back ? '' : 'wanted ' + before + ', is ' + shapeOf(await state()) + '; ' + await dump(p))
+				check(name + ': the popup logged no error', p.errors.length === 0, p.errors.join(' | '))
+			} finally {
+				await p.close().catch(() => {})
+			}
+		}
+		const closeSelected = async (p, ids) => {
+			for (const id of ids) await click(p, '#tab-' + id, {mod: true})
+			await p.keyboard.down(MOD)
+			await p.keyboard.press('Delete')
+			await p.keyboard.up(MOD)
+		}
+		const undoCases = async (how) => {
+			console.log('\nundo, ' + how)
+			await undoCase('one tab of a group', {
+				act: (p, f) => p.click('#tab-' + f.b.tabs[0], {button: 'middle'}),
+				text: 'Closed 1 tab', closed: A + ' | Foxtrot@Work/red Golf',
+			})
+			await undoCase('every tab of a group', {
+				act: (p, f) => closeSelected(p, f.b.tabs.slice(0, 2)),
+				text: 'Closed 2 tabs', closed: A + ' | Golf',
+			})
+			await undoCase('a window with two groups, one collapsed', {
+				setup: async (f) => {
+					const two = await makeGroupIn(f.b.id, [f.b.tabs[2]], 'Two', 'blue')
+					await api((id) => chrome.tabGroups.update(id, {collapsed: true}), two)
+				},
+				act: async (p, f) => {
+					await p.hover('#window-' + f.b.id)
+					await click(p, '#window-' + f.b.id + ' .icon.tabaction.close')
+				},
+				text: 'Closed a window with 3 tabs', closed: A,
+			})
+		}
+		const sessionsGranted = () => api(() => chrome.permissions.contains({permissions: ['sessions']}))
+		check('"sessions" is not granted yet', !await sessionsGranted())
+		await undoCases('by address')
+		{
+			// the first Undo that asks for "sessions"
+			const f = await fixture()
+			const p = await openPopup()
+			await p.click('#tab-' + f.a.tabs[0], {button: 'middle'})
+			await click(p, '.notice.undo .notice-undo')
+			await until(sessionsGranted)
+			await until(async () => titlesIn(await state(), f.a.id).join() === 'Alpha,Bravo,Charlie,Delta')
+			await p.close()
+		}
+		if (await sessionsGranted()) await undoCases('through the recently closed list')
+		else console.log('          (this browser did not grant "sessions": the recently closed list is not checked)')
 	}
 } catch (e) {
 	failures++
