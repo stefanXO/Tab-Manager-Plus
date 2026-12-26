@@ -154,8 +154,12 @@ try {
 			await chrome.storage.local.clear()
 			await chrome.storage.session?.clear()
 			const out = []
-			for (const list of urls) {
-				const w = await chrome.windows.create({url: list, focused: false, width: 900, height: 700})
+			for (const [i, list] of urls.entries()) {
+				// inside the headless screen (800x600 when nothing else is said):
+				// left to itself the browser cascades windows off it, and the Undo of a
+				// closed window is then refused its old place (master's undoClose logs
+				// that and opens the window without it)
+				const w = await chrome.windows.create({url: list, focused: false, left: 20 + 40 * i, top: 20 + 20 * i, width: 700, height: 500})
 				out.push({id: w.id, tabs: (await chrome.tabs.query({windowId: w.id})).sort((a, b) => a.index - b.index).map((t) => t.id)})
 			}
 			let groupId = -1
