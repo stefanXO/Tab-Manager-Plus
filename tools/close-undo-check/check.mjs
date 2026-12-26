@@ -433,14 +433,17 @@ async function runMode(mode) {
 			const inB = await openPopup(ctx.b.id)
 			const extra = []
 			try {
-				const shut = async (pg, w) => { await pg.hover('#window-' + w.id); await pg.click('#window-' + w.id + ' .icon.tabaction.close') }
+				// clicked on the element, not by mouse position: the other page's
+				// window may be gone by then and the card moved from under it
+				const shut = (pg, w) => pg.$eval('#window-' + w.id + ' .icon.tabaction.close', (b) => b.click())
 				await Promise.all([shut(inA, ctx.a), shut(inB, ctx.b)])
-				await waitFor(async () => (await state()).length === 0, 4000)
+				const gone = await waitFor(async () => (await state()).length === 0, 4000)
 				await sleep(500)
 				const p = await openPopup()
 				extra.push(p)
 				const said = await waitFor(async () => { const n = await notices(p); return n.length === 2 ? n : null }, 3000)
-				report(!!said, mode + ': two pages close their own windows at once: the next page offers both Undos', JSON.stringify(await notices(p)))
+				report(!!gone && !!said, mode + ': two pages close their own windows at once: the next page offers both Undos',
+					'notices ' + JSON.stringify(await notices(p)) + ', windows left ' + JSON.stringify(shape(await state())))
 				// both taken back (they would stay for 30 s otherwise)
 				await undoKey(p)
 				await sleep(300)
