@@ -135,6 +135,11 @@ try {
 		await api(async (values) => {
 			await chrome.storage.local.clear()
 			await chrome.storage.local.set(values)
+			// the closes of the checks before: a check ends as soon as the tabs are
+			// gone, often before its popup has shown the Undo note for a second, so
+			// the next popup would offer it again, and openPopup() would wait for its
+			// countdown (30 s) to stop animating
+			await chrome.storage.session.remove(['closeUndoRecords', 'closeUndoReopened'])
 		}, {
 			layout, animations: true, windowTitles: true, tabactions: true, sessionsFeature: true, theme,
 			windowNames: {[windows[0]]: 'First', [windows[1]]: 'Second'},
