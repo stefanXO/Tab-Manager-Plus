@@ -63,6 +63,6 @@ What it checks:
 
 A headless browser cannot answer the question an optional permission asks, so the checks install the copy with
 `tabGroups` granted up front. Turning "Show tab groups" on and off in the options (the browser's own question, the
-list following without a reload) is a hand check. Firefox has its own six checks in `tools/firefox-check`
-(G01 to G06: the label and its menu, Group selected, save and restore, collapse through the label, "Move to new window", "Delete group" and Undo;
+list following without a reload) is a hand check. Firefox has its own seven checks in `tools/firefox-check`
+(G01 to G07: the label and its menu, Group selected, save and restore, collapse through the label, "Move to new window", "Delete group" and Undo, the menu in the real toolbar popup;
 real drags are not possible in a headless Firefox, so moving a group by dragging is a hand check there).

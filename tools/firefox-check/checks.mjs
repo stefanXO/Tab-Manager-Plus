@@ -7,7 +7,7 @@ export const manual = (why) => Object.assign(new Error(why), {manual: true})
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
 export function checks(ctx) {
-	const {h, OUT, EXT, sleep, savedRec, DAY, tabSel, savedSel, K, Page, headless} = ctx
+	const {h, OUT, EXT, sleep, savedRec, DAY, tabSel, savedSel, K, Page, Panel, headless} = ctx
 	const page = (t) => h.page(t)
 	const list = []
 	const add = (id, name, patches, fn, extra = {}) => list.push({id, name, patches, fn, ...extra})
@@ -1256,6 +1256,59 @@ export function checks(ctx) {
 		const s = await shot(p, 'G06')
 		await p.close()
 		return 'Delta and Echo closed with one notice; Undo brought [Work, red] back around them, before Foxtrot, ' + s
+	})
+
+	add('G07', 'Tab groups: in the real toolbar popup (the panel, not a tab) the group\'s ⋯ menu stays open and works: a swatch recolors the group, typing keeps the menu, Escape closes it', '-', async () => {
+		const {w2} = await fixture({saved: false, prefsWindow: false, extraStorage: {tabWidth: 600, tabHeight: 400}})
+		await makeGroup(w2)
+		const more = '.tab-group-label .group-more'
+		const p = new Panel(h)
+		// MANUAL when Firefox shows no panel
+		await p.open({ready: more})
+		try {
+			// past the opening animation and the scroll to the active tab
+			await sleep(2000)
+			await p.hover('.tab-group-label', 0.25, true)
+			await sleep(500)
+			await p.api(`
+				const s = P.__g07 = {opened: 0, resizes: 0, sameSize: 0, scrolls: 0}
+				let w = P.innerWidth, h = P.innerHeight
+				P.addEventListener('resize', () => { s.resizes++; if (w === P.innerWidth && h === P.innerHeight) s.sameSize++; w = P.innerWidth; h = P.innerHeight }, true)
+				P.document.addEventListener('scroll', () => { s.scrolls++ }, true)
+				new P.MutationObserver((records) => { for (const r of records) for (const n of r.addedNodes) if (n.nodeType === 1 && n.classList.contains('group-menu')) s.opened++ }).observe(P.document.body, {childList: true})
+				return 1`)
+			const seen = () => p.api(`return {...P.__g07, menus: P.document.querySelectorAll('.group-menu').length, cards: P.document.querySelectorAll('.stats-card.shown').length}`)
+			const open = async (when) => {
+				const s = await seen()
+				if (!s.opened) throw new Error('the menu did not open ' + when + ': ' + JSON.stringify(s))
+				if (s.menus !== 1 || s.opened !== 1) throw new Error('the menu closed ' + when + ': ' + JSON.stringify(s))
+				return s
+			}
+			await p.click(more)
+			await sleep(1500)
+			await open('within 1.5 s of the click on ⋯')
+			await p.hover('.group-menu-item')
+			await sleep(800)
+			await open('with the pointer on an entry')
+			// its help card comes up
+			await p.hover(more)
+			await sleep(800)
+			const card = await open('with the pointer on ⋯')
+			await p.click('.group-swatch[data-color="green"]')
+			await settleExpect(() => groupsIn(w2), [['Work', 'green']], 'group after a swatch')
+			await sleep(500)
+			await open('after a swatch')
+			// keys sent to the browser window are not sure to reach the panel: the page gets them as DOM events
+			await p.api(`const i = P.document.querySelector('.group-name-input'); Object.getOwnPropertyDescriptor(P.HTMLInputElement.prototype, 'value').set.call(i, 'Play'); i.dispatchEvent(new P.Event('input', {bubbles: true})); return 1`)
+			await sleep(500)
+			const s = await open('while the name was typed')
+			expect(await p.api(`return P.document.querySelector('.group-name-input').value`), 'Play', 'the name field')
+			await p.api(`P.document.querySelector('.group-name-input').dispatchEvent(new P.KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true})); return 1`)
+			await settleExpect(async () => (await seen()).menus, 0, 'menus after Escape')
+			await sleep(300)
+			expect(await groupsIn(w2), [['Work', 'green']], 'group after Escape (the typed name is dropped)')
+			return 'panel by ' + p.how + ': the menu stayed through ' + s.resizes + ' resize events (' + s.sameSize + ' at the same size) and ' + s.scrolls + ' scrolls, recolored the group and closed on Escape; help cards up over ⋯: ' + card.cards
+		} finally { await p.close() }
 	})
 
 	add('U1', 'Undo a close without the sessions permission: middle click a tab, the Undo notice, the Undo button: the tab is back in its place', '362', async () => {

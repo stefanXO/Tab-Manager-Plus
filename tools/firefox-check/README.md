@@ -47,3 +47,8 @@ Stock Firefox 158.0.1 on the same Mac: 37 pass, 9 fail, 28 manual. The 9 are sha
 
 `repro294.mjs` is a small probe for issue #294 (right click in the own tab view moves to the tab): it logs the mouse events
 the page gets for real right clicks and whether the browser moved focus. `FIREFOX_PATH=... node tools/firefox-check/repro294.mjs`.
+
+`panel-probe.mjs` is a debugging tool for the real toolbar popup (the panel; most checks open `popup.html` as a tab, G07 opens
+the panel). It logs every resize, scroll, focus and press around a click on a group's ⋯ button, and which event closed the menu,
+in the panel and in a tab: `node tools/firefox-check/panel-probe.mjs --headless [--scales 1,1.25]`, output in `out/panel-probe.txt`.
+Firefox fires `resize` in the panel after every change of the page, at the same size; a tab never does.
