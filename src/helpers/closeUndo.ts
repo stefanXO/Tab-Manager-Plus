@@ -731,7 +731,7 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 	};
 	// the tabs that come back asleep, and the new ids of those that are back
 	const coming = record.steps.flatMap((s) => s.tabs);
-	const flags = comeAsleep(coming, !!api.asleep);
+	const flags = comeAsleep(coming, !!api.asleep, openTabs.size);
 	const asleep = new Set(coming.filter((t, i) => flags[i]));
 	const toSleep : number[] = [];
 	const reopen = (t : ClosedTab, to : number | undefined) => {

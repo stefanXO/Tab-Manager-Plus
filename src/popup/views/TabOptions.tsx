@@ -55,7 +55,7 @@ const HELP = {
 	sortReverse: "Lists the open windows in the chosen order's other direction. Default : off",
 	separateMinimized: "Lists minimized windows after the others, under their own heading. Default : on",
 	supportLinks: "Shows the Donate and Rate buttons at the top of the popup. Default : on",
-	restoreAsleep: "When many tabs come back at once, they sleep until you click them. Default : on",
+	restoreAsleep: "With many tabs open, tabs that come back sleep until you click them. Default : on",
 	sessions: "Allows you to save/restore windows into sessions. ( Tab History will be lost ) Default : on",
 	exportSessions: "Allows you to export your saved windows to an external sessions file",
 	importSessions: "Allows you to restore your saved windows from an external sessions file",
@@ -391,10 +391,10 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 						id="restore_asleep"
 						help={this.help("restoreAsleep")}
 						icon="discard"
-						label="Bring many tabs back asleep"
+						label="Bring tabs back asleep"
 						checked={p.restoreAsleep}
 						onChange={() => this.toggle("restoreAsleep", "restoreAsleep")}
-						description={"When " + SLEEP_FROM + " or more tabs come back at once, from a saved window or with Undo, they stay asleep until you click them. That loads less at once and saves memory. The active tab and pinned tabs load right away."}
+						description={"With " + SLEEP_FROM + " or more tabs open in all, the tabs that come back from a saved window or with Undo stay asleep until you click them. That saves memory. The active tab of a window and pinned tabs load right away."}
 						notes={["By default: enabled"]}
 					/>
 					{p.sessionsFeature && <OptionsRow>

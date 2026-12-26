@@ -10,7 +10,7 @@ import type {StoredPrint, WindowSketch} from "@helpers/windows";
 import {firefoxCanOpen} from "@helpers/aboutPages";
 import {setWindowColor, setWindowName} from "@background/actions";
 import {holdWindow, releaseWindow} from "@background/limitHold";
-import {createTab, sleepTabs} from "@background/asleep";
+import {createTab, openTabCount, sleepTabs} from "@background/asleep";
 import {comeAsleep} from "@helpers/asleep";
 import {findPopout, popoutOpening} from "@ui/open";
 import * as S from "@strings";
@@ -148,8 +148,10 @@ export async function createWindowWithSessionTabs(session: ISavedSession, tabId:
 	// the tab limit leaves the tabs of a saved window alone (limitHold.ts)
 	holdWindow(newWindow.id);
 	try {
-		// one tab of the window opened alone counts as one
-		const asleep = comeAsleep(session.tabs.map((t) => tabId != null && tabId !== t.index ? undefined : t).filter((t) => !!t), await getSetting("restoreAsleep"));
+		const coming = session.tabs.filter((t) => tabId == null || tabId === t.index);
+		// a tab alone in its window is the active one; the window's empty tab
+		// goes below
+		const asleep = comeAsleep(coming, coming.length > 1 && await getSetting("restoreAsleep"), await openTabCount() - 1);
 		for (let i = 0; i < session.tabs.length; i++) {
 			let newTab = Object.keys(session.tabs[i])
 				.filter(function (key) {

@@ -919,7 +919,7 @@ describe("Undos one after the other (each close its own record)", () => {
 		assert.equal(b.shape(), "X | A B C");
 	});
 
-	test("many tabs come back asleep, all but the active and pinned ones, told once at the end; few or with the setting off none", async () => {
+	test("with five tabs, the open ones counted, they come back asleep, all but the active and pinned ones, told once at the end; fewer or with the setting off none", async () => {
 		const names = (n : number) => Array.from({ length: n }, (_, i) => "t" + i);
 		const run = async (n : number, on : boolean) => {
 			const b = browserState([names(n), ["X"]]);
@@ -937,7 +937,9 @@ describe("Undos one after the other (each close its own record)", () => {
 		const r = await run(12, true);
 		assert.deepEqual(r.slept, [r.row.filter((_, i) => i !== 0 && i !== 2)]);
 		assert.equal(r.asked.filter((x) => x).length, 10);
-		assert.deepEqual((await run(9, true)).slept, []);
+		// one tab (X) is open
+		assert.equal((await run(4, true)).slept.length, 1);
+		assert.deepEqual((await run(3, true)).slept, []);
 		assert.deepEqual((await run(12, false)).slept, []);
 	});
 

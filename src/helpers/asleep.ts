@@ -1,9 +1,9 @@
 "use strict";
 
 // Tabs that come back asleep (#337): the Undo of a close, a saved window that
-// opens, saved tabs dropped into an open window. Many tabs at once load
+// opens, saved tabs dropped into an open window. With many tabs open they load
 // nothing until they are used, but for the active and the pinned ones; a tab
-// that was asleep before comes back asleep whatever their number.
+// that was asleep before comes back asleep whatever the number.
 //
 // Firefox makes a tab asleep at once (tabs.create, `discarded`). Chrome cannot:
 // the tab starts to load and is put to sleep as soon as it can be without
@@ -14,8 +14,8 @@
 // No browser calls in here: the worker passes them in (background/asleep.ts),
 // the tests a fake. Unit tested in tests/asleep.test.ts.
 
-// from this many tabs on they come back asleep
-export const SLEEP_FROM = 10;
+// from this many tabs on, open and coming back together, they come back asleep
+export const SLEEP_FROM = 5;
 // a page without a title is not waited for longer than this
 export const TITLE_WAIT_MS = 5000;
 
@@ -27,9 +27,10 @@ export interface ComingTab {
 }
 
 // For each of the tabs that come back together whether it comes asleep; `on`:
-// the setting (settings.ts restoreAsleep).
-export function comeAsleep(tabs : readonly ComingTab[], on : boolean) : boolean[] {
-	const many = tabs.length >= SLEEP_FROM;
+// the setting (settings.ts restoreAsleep); `open`: how many tabs are open in
+// all windows before.
+export function comeAsleep(tabs : readonly ComingTab[], on : boolean, open : number) : boolean[] {
+	const many = open + tabs.length >= SLEEP_FROM;
 	return tabs.map((t) => on && !t.active && (!!t.discarded || (many && !t.pinned)));
 }
 
@@ -64,30 +65,32 @@ export interface SleepBrowser {
 }
 
 // Puts tabs to sleep, each when it is ready. One the user goes to meanwhile
-// stays awake. They are watched for WATCH_MS: Chrome loads some of the tabs of
-// a window it brought back itself (sessions.restore) about two seconds later,
-// asleep or not (seen in 138); those are put to sleep again.
+// stays awake. Chrome loads some of the tabs of a window it brought back itself
+// (sessions.restore) about two seconds later, asleep or not (seen in 138): with
+// `again` a tab that wakes within WATCH_MS is put to sleep once more. Only once:
+// a second time it is the user (Reload in the tab's menu).
 export const WATCH_MS = 10000;
-const TRIES = 3;
+const TRIES = 2;
 interface Waiting {
 	// TITLE_WAIT_MS, WATCH_MS are over
 	late : boolean;
 	over : boolean;
-	// the browser is being asked just now; how often it was
+	// the browser is being asked just now; how often the tab went to sleep
 	asked : boolean;
-	tries : number;
-	slept : boolean;
+	slept : number;
 	timer? : ReturnType<typeof setTimeout>;
 }
 export class Sleeper {
 	private readonly waiting = new Map<number, Waiting>();
 	private readonly api : SleepBrowser;
-	constructor(api : SleepBrowser) {
+	private readonly times : number;
+	constructor(api : SleepBrowser, again : boolean) {
 		this.api = api;
+		this.times = again ? TRIES : 1;
 	}
 	add(id : number) : Promise<void> {
 		if (this.waiting.has(id)) return Promise.resolve();
-		const own : Waiting = { late: false, over: false, asked: false, tries: 0, slept: false };
+		const own : Waiting = { late: false, over: false, asked: false, slept: 0 };
 		// the id may change meanwhile
 		const now = () => [...this.waiting].find(([, w]) => w === own)?.[0];
 		own.timer = setTimeout(() => {
@@ -110,17 +113,18 @@ export class Sleeper {
 		if (!own || own.asked) return;
 		if (tab.active) return this.drop(id);
 		if (tab.discarded) {
-			own.slept = true;
+			// Firefox made it so, or this is the news of the sleep below
+			own.slept = Math.max(own.slept, 1);
+			if (own.slept >= this.times) this.drop(id);
 			return;
 		}
 		if (!readyToSleep(tab) && !(own.late && tab.url && tab.url !== "about:blank")) return;
 		own.asked = true;
-		own.tries++;
 		const made = await this.api.discard(id).catch(() => null);
 		own.asked = false;
-		// null: closed meanwhile, or refused
-		if (made !== null) own.slept = true;
-		if (own.over || own.tries >= TRIES) return this.drop(id);
+		// null: refused (asked again when the tab changes), or closed
+		if (made !== null) own.slept++;
+		if (own.over || own.slept >= this.times) return this.drop(id);
 		if (made && typeof made.id === "number" && made.id !== id && this.waiting.get(id) === own) {
 			this.waiting.delete(id);
 			this.waiting.set(made.id, own);

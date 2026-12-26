@@ -14,7 +14,7 @@ import {getSetting} from "@helpers/settings";
 import {openTabsAt, ISavedTabOpen} from "@helpers/openTabs";
 import {tabLimiter} from "@helpers/tabLimit";
 import {holdWindow, releaseWindow, isHeld} from "@background/limitHold";
-import {createTab, sleepTabs} from "@background/asleep";
+import {createTab, openTabCount, sleepTabs} from "@background/asleep";
 import {comeAsleep} from "@helpers/asleep";
 
 // must stay synchronous: it runs during the service worker's first event loop
@@ -94,7 +94,7 @@ export async function moveTabsToWindow(windowId, tabs) : Promise<number> {
 export async function openSavedTabs(windowId : number, index : number | undefined, tabs : ISavedTabOpen[] = []) : Promise<number> {
 	holdWindow(windowId);
 	try {
-		const flags = comeAsleep(tabs, await getSetting("restoreAsleep"));
+		const flags = comeAsleep(tabs, await getSetting("restoreAsleep"), await openTabCount());
 		const asleep = new Set(tabs.filter((t, i) => flags[i]));
 		const opened = await openTabsAt(async (data, tab) => {
 			const made = await createTab(data, asleep.has(tab), tab.title);

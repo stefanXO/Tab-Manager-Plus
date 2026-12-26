@@ -1,7 +1,7 @@
 // asleep-check: tabs that come back asleep (src/helpers/asleep.ts, #337), in a
 // real headless Chrome, against build/chrome: a window of 14 tabs closed and
 // Undone, by address and through the browser's list, a saved window opened,
-// one of 5 tabs, the setting off. Which tabs sleep, that their addresses and
+// one of 3 tabs with few open, of 5 with many, the setting off. Which tabs sleep, that their addresses and
 // titles are there, that one loads when it is used, and that a tab closed
 // before still comes back to its place. Prints how many pages and images were
 // asked for.
@@ -50,7 +50,7 @@ async function run(mode) {
 	writeFileSync(join(ext, 'manifest.json'), JSON.stringify(manifest))
 	const b = await launchBrowser(puppeteer, {headless: true, executablePath: chromePath(), enableExtensions: true, pipe: true, defaultViewport: null, args: ['--no-first-run', '--no-default-browser-check']})
 	const id = await b.installExtension(ext)
-	const p = await b.newPage(); await p.goto('chrome-extension://' + id + '/documentation.html'); await p.evaluate(() => chrome.storage.local.set({closeUndoAsked: true}))
+	const p = await b.newPage(); await p.goto('chrome-extension://' + id + '/documentation.html'); await p.evaluate(() => chrome.storage.local.set({closeUndoAsked: true})); for (const x of await b.pages()) if (x !== p) await x.close().catch(() => {})
 	let bad = 0; const ok = (c, w, d) => { if (!c) bad++; console.log((c ? 'ok   ' : 'FAIL ') + mode + ': ' + w + (c ? '' : '  ' + JSON.stringify(d))) }
 	const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 	const send = (msg) => p.evaluate((msg) => chrome.runtime.sendMessage(msg), msg)
@@ -69,15 +69,17 @@ async function run(mode) {
 		ok(r.length === 1 && say(r[0]) === wantRow('u', N, true).replace(' u6z', ''), 'Undo of 13 tabs: asleep but the active and pinned one', r.map(say)); ok(r[0]?.tabs.every((t) => t.title === 'Title /' + t.n), '  titles', r[0]?.tabs.map((t) => t.title)); console.log('     answered in ' + took + ' ms, pages asked for ' + pages + ', images ' + imgs)
 		await send({command: 'undo_close', close_id: one.id}); await wait(1000); r = await rows()
 		ok(r.length === 1 && r[0].tabs.map((t) => t.n).join(' ') === wantRow('u', N, false).replace(/[\^*]/g, ''), 'then the tab closed before: in its old place', r.map(say))
+		ok(r[0].tabs.find((t) => t.n === 'u6')?.d, '  asleep, with many tabs open', r.map(say))
 		// wake one
 		const z = r[0].tabs.find((t) => t.n === 'u9'); await p.evaluate((i) => chrome.tabs.update(i, {active: true}), z.id); await wait(1200); const after = (await rows())[0].tabs.find((t) => t.n === 'u9'); ok(after && after.a && !after.d, 'a click wakes a tab, at its address', after)
 		await clear(); await wait(300)
 		// saved window
-		const saved = (k, n) => ({id: 's' + k, tabs: names(k, n).map((x, i) => ({url: o + x, title: 'Title /' + x, index: i, pinned: i === 0, active: i === 3})), windowsInfo: {type: 'normal', state: 'normal', left: 10, top: 10, width: 700, height: 600}})
+		const saved = (k, n) => ({id: 's' + k, tabs: names(k, n).map((x, i) => ({url: o + x, title: 'Title /' + x, index: i, pinned: i === 0, active: i === Math.min(3, n - 1)})), windowsInfo: {type: 'normal', state: 'normal', left: 10, top: 10, width: 700, height: 600}})
 		const open = async (k, n) => { pages = imgs = 0; const t = Date.now(); await send({command: 'create_window_with_session_tabs', session: saved(k, n), screen: undefined}); const ms = Date.now() - t; await wait(2500); const x = (await rows()).filter((w) => w.tabs.some((t) => t.n.startsWith(k))); return {row: x.map(say).join(' | '), ms, titles: x[0]?.tabs.map((t) => t.title)} }
-		const row = (k, n, z) => names(k, n).map((x, i) => x + (i === 0 ? '^' : '') + (i === 3 ? '*' : '') + (z && i !== 0 && i !== 3 ? 'z' : '')).join(' ')
-		let s = await open('s', N); ok(s.row === row('s', N, true), 'saved window of 14: asleep', s); console.log('     answered in ' + s.ms + ' ms, pages asked for ' + pages + ', images ' + imgs)
-		s = await open('f', 5); ok(s.row === row('f', 5, false), 'saved window of 5: awake', s)
+		const row = (k, n, z) => names(k, n).map((x, i) => x + (i === 0 ? '^' : '') + (i === Math.min(3, n - 1) ? '*' : '') + (z && i !== 0 && i !== Math.min(3, n - 1) ? 'z' : '')).join(' ')
+		let s = await open('f', 3); ok(s.row === row('f', 3, false), 'saved window of 3, few tabs open: awake', s)
+		s = await open('s', N); ok(s.row === row('s', N, true), 'saved window of 14: asleep', s); console.log('     answered in ' + s.ms + ' ms, pages asked for ' + pages + ', images ' + imgs)
+		s = await open('g', 5); ok(s.row === row('g', 5, true), 'saved window of 5, many tabs open: asleep', s)
 		await p.evaluate(() => chrome.storage.local.set({restoreAsleep: false})); s = await open('n', N); ok(s.row === row('n', N, false), 'setting off: awake', s); console.log('     answered in ' + s.ms + ' ms, pages asked for ' + pages + ', images ' + imgs)
 	} catch (e) { bad++; console.log('FAIL ' + mode + ': ' + e.stack) }
 	await Promise.race([b.close().catch(() => {}), wait(3000)]); rmSync(ext, {recursive: true, force: true}); srv.close(); return bad

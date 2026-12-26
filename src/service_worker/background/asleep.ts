@@ -8,12 +8,17 @@ import {Sleeper, canStartAsleep} from "@helpers/asleep";
 const sleeper = new Sleeper({
 	get: (id) => browser.tabs.get(id),
 	discard: (id) => browser.tabs.discard(id),
-});
+}, !IS_FIREFOX);
 
 // must stay synchronous (registered at worker start, as the other listeners)
 export function setupSleepListeners() {
 	browser.tabs.onUpdated.addListener((tabId, change, tab) => { void sleeper.updated(tabId, tab); });
 	browser.tabs.onRemoved.addListener((tabId) => sleeper.drop(tabId));
+}
+
+// how many tabs are open in all windows
+export async function openTabCount() : Promise<number> {
+	return (await browser.tabs.query({})).length;
 }
 
 // puts these tabs to sleep, each as soon as it can be; not waited for
