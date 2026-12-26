@@ -32,6 +32,7 @@ import {dirname, join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {deflateSync, crc32} from 'node:zlib'
 import {pick, row, report} from './scenarios.mjs'
+import {launchBrowser} from '../chrome-launch.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '..', '..')
@@ -116,7 +117,7 @@ function instrumented(dir) {
 async function measure() {
 	const dir = instrumented(opt.ext)
 	const profile = mkdtempSync(join(tmpdir(), 'tmp-refresh-check-'))
-	const browser = await puppeteer.launch({
+	const browser = await launchBrowser(puppeteer, {
 		headless: !opt.headed,
 		executablePath: chromePath(),
 		userDataDir: profile,

@@ -13,3 +13,9 @@ export function firefoxCanOpen(url : string | undefined) : boolean {
 	const lower = url.trim().toLowerCase();
 	return !lower.startsWith("about:") || lower === "about:blank";
 }
+
+// Firefox's own page of a tab or window opened without an address: closed
+// ones come back as they were that way
+export function firefoxNewTab(url : string) : boolean {
+	return ["about:newtab", "about:home", "about:privatebrowsing"].includes(url.trim().toLowerCase());
+}

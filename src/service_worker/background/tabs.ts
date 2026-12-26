@@ -67,12 +67,6 @@ export async function discardTabs(tabs) {
 	}
 }
 
-export async function closeTabs(tabs) {
-	for (const tab of tabs) {
-		await browser.tabs.remove(tab.id);
-	}
-}
-
 // the open tabs dragged onto an open window (not onto one of its tabs): moved
 // to its end, one after the other. A tab the browser refuses (closed
 // meanwhile, a private tab into a normal window) is logged and skipped, the

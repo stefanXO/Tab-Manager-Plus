@@ -26,6 +26,7 @@ import {homedir} from 'node:os'
 import {dirname, extname, join, normalize, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {app, buildApp} from './build-app.mjs'
+import {launchBrowser} from '../chrome-launch.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const cfg = JSON.parse(readFileSync(join(here, 'shots.json'), 'utf8'))
@@ -140,7 +141,7 @@ async function launch() {
 	].filter(Boolean)
 	const executablePath = candidates.find((p) => existsSync(p))
 	if (!executablePath) throw new Error('no Chrome found; install Chrome or set CHROME_PATH')
-	return puppeteer.launch({headless: true, executablePath, args: ['--hide-scrollbars', '--force-color-profile=srgb']})
+	return launchBrowser(puppeteer, {headless: true, executablePath, args: ['--hide-scrollbars', '--force-color-profile=srgb']})
 }
 
 const types = {'.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml',
