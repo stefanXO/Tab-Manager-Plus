@@ -51,6 +51,7 @@ import {fileURLToPath} from 'node:url'
 import {buildApp} from './build-app.mjs'
 import {serve} from './serve.mjs'
 import {emptyToolDir} from '../../scripts/outputDir.mjs'
+import {launchBrowser} from '../chrome-launch.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -726,7 +727,7 @@ async function launch() {
 	].filter(Boolean)
 	const executablePath = candidates.find((p) => existsSync(p))
 	if (!executablePath) throw new Error('no Chrome found; install Chrome, set CHROME_PATH, or see README "First-time setup"')
-	return await puppeteer.launch({headless: true, executablePath, args: BROWSER_ARGS, ...LAUNCH_EXTRA})
+	return await launchBrowser(puppeteer, {headless: true, executablePath, args: BROWSER_ARGS, ...LAUNCH_EXTRA})
 }
 const BROWSER_ARGS = ['--force-color-profile=srgb', '--font-render-hinting=none', '--disable-lcd-text', '--disable-features=PaintHolding']
 // --scrollbars: puppeteer adds --hide-scrollbars by default, which leaves the

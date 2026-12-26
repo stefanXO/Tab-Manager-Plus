@@ -28,6 +28,7 @@ import {existsSync, readdirSync, readFileSync, writeFileSync, cpSync, mkdtempSyn
 import {tmpdir, homedir} from 'node:os'
 import {dirname, join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {launchBrowser} from '../chrome-launch.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const extDir = join(root, 'build', 'chrome')
@@ -71,7 +72,7 @@ cpSync(extDir, extCopy, {recursive: true})
 const manifest = JSON.parse(readFileSync(join(extCopy, 'manifest.json'), 'utf8'))
 manifest.permissions = (manifest.permissions || []).filter((x) => x !== 'system.display')
 writeFileSync(join(extCopy, 'manifest.json'), JSON.stringify(manifest, null, '\t'))
-const browser = await puppeteer.launch({
+const browser = await launchBrowser(puppeteer, {
 	headless: true, executablePath: chromePath(), userDataDir: profile, enableExtensions: true, pipe: true,
 	defaultViewport: null, args: ['--window-size=1200,1500', '--force-color-profile=srgb', '--no-first-run', '--no-default-browser-check'],
 })

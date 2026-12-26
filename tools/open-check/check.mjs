@@ -31,6 +31,7 @@ import {tmpdir, homedir} from 'node:os'
 import {basename, dirname, join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {deflateSync, crc32} from 'node:zlib'
+import {launchBrowser} from '../chrome-launch.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '..', '..')
@@ -290,7 +291,7 @@ function profileFixture(file) {
 async function measureBuild(ext) {
 	const dir = instrumented(ext.dir)
 	const profile = mkdtempSync(join(tmpdir(), 'tmp-open-check-'))
-	const browser = await puppeteer.launch({
+	const browser = await launchBrowser(puppeteer, {
 		headless: !opt.headed,
 		executablePath: chromePath(),
 		userDataDir: profile,
