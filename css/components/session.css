@@ -101,7 +101,7 @@
 	width: 100%; height: 8px; border-bottom: 1px solid var(--divider-strong); text-align: center;
 }
 .hrSpan {
-	font-size: 12px; background-color: var(--divider-label-bg); color: var(--divider-label-text); padding: 0 10px;
+	font-size: calc(12px * var(--tmp-font-size)); background-color: var(--divider-label-bg); color: var(--divider-label-text); padding: 0 10px;
 }
 
 /* The notices over the bottom bar (src/popup/views/Notice.tsx): the Undo notice
@@ -137,7 +137,7 @@
 	background: var(--toast-bg);
 	color: var(--toast-text);
 	box-shadow: var(--shadow-popover);
-	font-size: 0.8rem;
+	font-size: calc(0.8rem * var(--tmp-font-size));
 }
 .notice .notice-text {
 	flex: 1 1 auto;
@@ -176,7 +176,7 @@
 	border-bottom-width: 2px;
 	border-radius: 0.25rem;
 	font: inherit;
-	font-size: 0.7rem;
+	font-size: calc(0.7rem * var(--tmp-font-size));
 	font-weight: normal;
 	line-height: 1.3;
 	text-align: center;
@@ -195,7 +195,7 @@
 	background: transparent;
 	color: inherit;
 	font: inherit;
-	font-size: 1.1rem;
+	font-size: calc(1.1rem * var(--tmp-font-size));
 	line-height: 1;
 	opacity: 0.7;
 	cursor: pointer;

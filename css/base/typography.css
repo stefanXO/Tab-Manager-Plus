@@ -88,9 +88,24 @@ body {
 	margin: 0px;
 	-webkit-user-select: none;
 	/* font-family: base/body-font.css, outside the layers */
-	font-weight: 400;
+	/* the Text weight setting (base/tokens.css): 400, or 600 for bold */
+	font-weight: var(--tmp-font-weight);
 	background-color: var(--bg);
 	color: var(--text);
+}
+/* fields and buttons take their weight from the browser, not from the body:
+   the header's title, the search box and the options' buttons follow the
+   setting too. 400 at Normal, the browser's own weight, so nothing moves */
+button, input, select, textarea {
+	font-weight: var(--tmp-font-weight);
+}
+
+/* the Text size setting (base/tokens.css) for text that takes its size from
+   the page: 1em is the body's size, which the browser sets for an extension
+   page (12px in Chrome), so it is scaled here and not named. Text with a
+   size of its own multiplies by --tmp-font-size in its own rule. */
+#root {
+	font-size: calc(1em * var(--tmp-font-size));
 }
 
 table {

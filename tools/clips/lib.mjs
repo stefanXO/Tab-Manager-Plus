@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 import { readdirSync } from "node:fs";
 import puppeteerCore from "puppeteer-core";
+import { launchBrowser } from "../chrome-launch.mjs";
 
 export const here = dirname(fileURLToPath(import.meta.url));
 export const puppeteer = puppeteerCore;   // from the repo's node_modules
@@ -57,7 +58,7 @@ export function chromePath() {
 }
 export async function launch() {
 	// own headless instance, own temp profile (puppeteer's default): never the maintainer's browser
-	return puppeteer.launch({ executablePath: chromePath(), headless: true, args: ["--force-color-profile=srgb", "--font-render-hinting=none", "--disable-lcd-text", "--disable-features=PaintHolding"] });
+	return launchBrowser(puppeteer, { executablePath: chromePath(), headless: true, args: ["--force-color-profile=srgb", "--font-render-hinting=none", "--disable-lcd-text", "--disable-features=PaintHolding"] });
 }
 
 // The in-page cursor: arrow + ripple, as in the v4 video (click ripple 0.3 s, press 0.08 s). Drawn by us because headless Chrome draws no pointer.

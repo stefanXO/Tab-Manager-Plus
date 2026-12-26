@@ -40,6 +40,9 @@ function span(card : HTMLElement) {
 
 export interface Masonry {
 	disconnect() : void
+	// spans every card now, in this frame (the column handle's animation
+	// needs the final positions before the browser paints)
+	measureNow() : void
 }
 
 // Observes the container: new cards get measured as they appear, and every card
@@ -72,6 +75,9 @@ export function attachMasonry(container : HTMLElement) : Masonry {
 		disconnect() {
 			children.disconnect();
 			sizes.disconnect();
+		},
+		measureNow() {
+			measure(container.querySelectorAll<HTMLElement>(":scope > .window"));
 		}
 	};
 }

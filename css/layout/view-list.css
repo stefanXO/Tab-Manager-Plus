@@ -41,7 +41,7 @@
 	margin: 0 0 0.3rem;
 	padding: 0.15rem 0.4rem 0.35rem;
 	text-align: left;
-	font-size: 12.5px;
+	font-size: calc(12.5px * var(--tmp-font-size));
 	line-height: 1.4;
 	white-space: nowrap;
 	overflow: hidden;
@@ -82,7 +82,7 @@
 	max-width: none;
 	padding: 0;
 	line-height: 1.75rem;
-	font-size: 13px;
+	font-size: calc(13px * var(--tmp-font-size));
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -104,7 +104,7 @@
 	height: auto;
 	margin: 0;
 	padding: 1px 5px 1px 2px;
-	font-size: 9px;
+	font-size: calc(9px * var(--tmp-font-size));
 	line-height: 1.2;
 	border: 1px solid var(--chip-border);
 	border-radius: 4px;
@@ -302,4 +302,25 @@
 .compact .window.vertical .tab.full > .tab-fresh {
 	--fresh-w: 2px;
 	--fresh-h: 8px;
+}
+
+/* A narrow card (a column dragged narrow, src/popup/columnDrag.ts): the state
+   chips keep their badge and drop the word, so the title keeps the room. The
+   card's width is its column's, inside the list at --popup-width in the action
+   popup, so the query gives the same answer through Chrome's 25px sizing pass
+   (tests/popupWidthQueries.test.ts). The word stays in the DOM for screen readers. */
+.window-container.vertical .window.vertical {
+	container-type: inline-size;
+	container-name: list-card;
+}
+@container list-card (width < 22rem) {
+	.window.vertical .tab.full > .tab-pinned,
+	.window.vertical .tab.full > .tab-highlighted,
+	.window.vertical .tab.full > .tab-selected,
+	.window.vertical .tab.full > .tab-audible,
+	.window.vertical .tab.full > .tab-discarded {
+		font-size: 0;
+		gap: 0;
+		padding: 1px 2px;
+	}
 }

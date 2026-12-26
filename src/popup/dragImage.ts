@@ -17,6 +17,11 @@ export interface StackTile {
 	fav : string;
 	title : string;
 	tone? : string;
+	// the real tile's width and height as css lengths ("44.5px"): the icon
+	// stack's tiles take them, since a block tile is as wide as its cell
+	// (css/layout/view-blocks.css), not one fixed size
+	width? : string;
+	height? : string;
 }
 
 // where the pointer holds the image: inside the top left corner of the
@@ -37,6 +42,15 @@ export function setStackImage(dataTransfer : DataTransfer | null | undefined, ti
 	stack.className = "drag-stack " + kind;
 	stack.setAttribute("aria-hidden", "true");
 	stack.style.setProperty("--layers", String(tiles.length));
+	// icon tiles: the size of the dragged tile as it is on screen, and the
+	// pointer on the middle of it
+	let hold = HOLD[kind];
+	const w = parseFloat(tiles[0].width || ""), h = parseFloat(tiles[0].height || "");
+	if (kind !== "titled" && w > 0 && h > 0) {
+		stack.style.setProperty("--tile-w", tiles[0].width as string);
+		stack.style.setProperty("--tile-h", tiles[0].height as string);
+		hold = {x: Math.round(4 + w / 2), y: Math.round(4 + h / 2)};
+	}
 	// back to front: the dragged tab is painted last, on top
 	for (let i = tiles.length - 1; i >= 0; i--) {
 		const tile = document.createElement("div");
@@ -61,7 +75,7 @@ export function setStackImage(dataTransfer : DataTransfer | null | undefined, ti
 	stack.append(label);
 	document.body.append(stack);
 	try {
-		dataTransfer.setDragImage(stack, HOLD[kind].x, HOLD[kind].y);
+		dataTransfer.setDragImage(stack, hold.x, hold.y);
 	} finally {
 		setTimeout(() => stack.remove(), 0);
 	}

@@ -5,6 +5,10 @@ name: open speed
 # and full-page layouts per open, at popup widths 500 and 800, against the
 # caps in tools/open-check/budget.json. Counts, not times, so a slow runner
 # does not fail it. See tools/open-check/README.md.
+#
+# And what the open popup does when one thing happens in the browser
+# (tools/refresh-check): list refreshes, render passes and tiles rendered per
+# event, against tools/refresh-check/budget.json. Counts as well.
 
 on:
   push:
@@ -42,4 +46,12 @@ jobs:
         with:
           name: open-check
           path: open-check.json
+          if-no-files-found: ignore
+      - if: always()
+        run: npm run refresh:check -- --json refresh-check.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: refresh-check
+          path: refresh-check.json
           if-no-files-found: ignore

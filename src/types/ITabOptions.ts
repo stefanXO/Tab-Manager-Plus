@@ -1,7 +1,9 @@
 import {ISavedSession} from "./ISavedSession";
 import {Theme} from "../helpers/theme";
+import type {TextSize, TextWeight} from "../helpers/textStyle";
 import {WindowOrder} from "../helpers/windowOrder";
 import type {BadgeCount} from "../helpers/badgeText";
+import type {ListColumns} from "../helpers/listColumns";
 
 export interface ITabOptions {
 	animations: boolean,
@@ -9,6 +11,8 @@ export interface ITabOptions {
 	badgeCount: BadgeCount,
 	compact: boolean,
 	theme: Theme,
+	textSize: TextSize,
+	textWeight: TextWeight,
 	hideWindows: boolean,
 	openInOwnTab: boolean,
 	sessionsFeature: boolean,
@@ -27,6 +31,7 @@ export interface ITabOptions {
 	sortOrder: WindowOrder,
 	sortReverse: boolean,
 	separateMinimized: boolean,
+	listColumns: ListColumns,
 	windowTitles: boolean,
 	sessions: ISavedSession[],
 	// the open windows and tabs, for the debug export's note

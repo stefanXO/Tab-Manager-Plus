@@ -18,7 +18,7 @@
 	box-shadow: var(--shadow-popover);
 	background: var(--surface);
 	color: var(--popover-text);
-	font-size: 0.8rem;
+	font-size: calc(0.8rem * var(--tmp-font-size));
 	line-height: 1.2;
 	text-align: left;
 	user-select: none;
@@ -26,7 +26,7 @@
 }
 .sort-menu-head {
 	padding: 0.3rem 0.75rem 0.35rem;
-	font-size: 0.65rem;
+	font-size: calc(0.65rem * var(--tmp-font-size));
 	letter-spacing: 0.06em;
 	text-transform: uppercase;
 	color: var(--text-subtle);
@@ -74,14 +74,14 @@
 	min-width: 0;
 }
 .sort-menu-direction {
-	font-size: 0.7rem;
+	font-size: calc(0.7rem * var(--tmp-font-size));
 	white-space: nowrap;
 	color: var(--key-cursor);
 }
 /* a narrow popup: always under the name, and smaller */
 :where(.upto-313) .sort-menu-direction {
 	flex-basis: 100%;
-	font-size: 0.62rem;
+	font-size: calc(0.62rem * var(--tmp-font-size));
 }
 .sort-menu kbd {
 	flex: none;
@@ -90,7 +90,7 @@
 	border: 1px solid var(--popover-border);
 	border-bottom-width: 2px;
 	border-radius: 3px;
-	font: 0.6rem/1 ui-monospace, Menlo, Consolas, monospace;
+	font: calc(0.6rem * var(--tmp-font-size))/1 ui-monospace, Menlo, Consolas, monospace;
 	text-align: center;
 	color: var(--text-subtle);
 }
@@ -125,7 +125,7 @@
 }
 .sort-menu-hint {
 	padding: 0.2rem 0.75rem 0.3rem;
-	font-size: 0.65rem;
+	font-size: calc(0.65rem * var(--tmp-font-size));
 	color: var(--text-subtle);
 }
 /* the button while its menu is open */

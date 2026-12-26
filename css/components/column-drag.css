@@ -1,0 +1,92 @@
+/* The list view's column handle (src/popup/columnDrag.ts).
+   Fixed, moved by transform only: dragging it lays nothing out unless the
+   column width is written. Never a width that follows the viewport (the
+   25px sizing pass of Chrome's action popup, layout/frame.css). */
+/* top and bottom: the list's own (layout/frame.css) */
+.column-handle {
+	top: 2.85rem;
+	bottom: var(--bar-height);
+	position: fixed;
+	left: 0;
+	width: 8px;
+	cursor: col-resize;
+	z-index: 50;
+	touch-action: none;
+}
+#TMP:has(> #root.short-popup) ~ .column-handle {
+	top: 0;
+}
+/* the narrow popup's bottom bar is two rows high (layout/narrow.css) */
+:where(.upto-450) .column-handle {
+	bottom: var(--searchbox-height);
+}
+.column-handle:focus-visible {
+	outline: none;
+}
+.column-handle:focus-visible::after {
+	opacity: 1;
+	width: 4px;
+	left: 2px;
+}
+.column-handle::after {
+	content: "";
+	position: absolute;
+	left: 3px;
+	top: 0;
+	bottom: 0;
+	width: 2px;
+	border-radius: 1px;
+	background: var(--focus-ring);
+	opacity: 0;
+	transition: opacity 120ms;
+}
+.column-handle:hover::after, .column-handle.dragging::after {
+	opacity: 0.7;
+}
+.column-label {
+	position: fixed;
+	top: 3.2rem;
+	left: 50%;
+	transform: translateX(-50%);
+	padding: 0.15rem 0.6rem;
+	border-radius: 999px;
+	background: var(--focus-ring);
+	color: #fff;
+	font-size: calc(0.8rem * var(--tmp-font-size));
+	font-weight: 600;
+	white-space: nowrap;
+	pointer-events: none;
+	z-index: 49;
+	display: none;
+}
+.column-label.on {
+	display: block;
+}
+/* while the column width eases to more columns, the start overflows the row */
+.window-container.column-easing {
+	overflow-x: hidden;
+}
+/* where each card on screen lands on release, behind the list
+   (painted before the positioned list, above the page background) */
+.column-targets {
+	position: fixed;
+	left: 0;
+	top: 0;
+	width: 0;
+	height: 0;
+	z-index: -1;
+	pointer-events: none;
+}
+.column-targets > div {
+	position: absolute;
+	left: 0;
+	top: 0;
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--text) 9%, transparent);
+	outline: 1px dashed color-mix(in srgb, var(--text) 22%, transparent);
+	outline-offset: -1px;
+}
+/* while one handle is dragged, the others are where the old columns were */
+.column-handle.column-handle-away {
+	display: none;
+}

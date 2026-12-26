@@ -6,6 +6,7 @@ import { ICommand, ISavedSession, ITabOptions, ITabOptionsState } from "@types";
 import {ManagerContext, ITabManagerActions, ISettings} from "../context";
 import {getLocalStorageMap} from "@helpers/storage";
 import type {BadgeCount} from "@helpers/badgeText";
+import type {ListColumns} from "@helpers/listColumns";
 import {currentShowMonitors, saveSetting, Settings, SETTING_DEFAULTS} from "@helpers/settings";
 import {buildEverythingExport} from "../debugExport";
 import {buildSessionsFile, everythingFileName, sessionsFileName, settingsFileName} from "../sessionsFile";
@@ -19,6 +20,7 @@ import {sizePopup, popupScreen} from "@helpers/popup_size";
 import {restoreDisplays} from "../restoreDisplays";
 import {getShortcuts} from "@helpers/shortcuts";
 import {applyTheme, Theme} from "@helpers/theme";
+import type {TextSize, TextWeight} from "@helpers/textStyle";
 import type {IconName} from "@icons/types";
 import {openMode, openModeSettings} from "@helpers/popout";
 import type {OpenMode} from "@helpers/popout";
@@ -39,12 +41,15 @@ const HELP = {
 	tabWidth: "Change the width of this window. 800 by default.",
 	tabHeight: "Change the height of this window. 600 by default.",
 	theme: "Light or dark colors, or follow your system's setting. Default : system",
+	textSize: "How large the text in Tab Manager Plus is: tab titles, window names, search and these options. Icons and tiles keep their size. Default : Normal",
+	textWeight: "Shows the text in bold letters, which are easier to read on some screens. Default : Normal",
 	compact: "Compact mode is a more compressed layout. Default : off",
 	animations: "Enables/disables animations. Default : on",
 	windowTitles: "Enables/disables window titles. Default : on",
 	tabCard: "Shows a card with a tab's title, address and details while the mouse is over it. Default : on",
 	windowCard: "Shows a card with a window's tabs, sites and place on the screen while the mouse is over it. Default : on",
 	hideOwnWindow: "Leaves a window out of the list when Tab Manager Plus is the only tab in it. Default : on",
+	listColumns: "How many columns the List view has. Auto fits as many as there is room for, One column keeps a single one. Default : Auto",
 	sortOrder: "The order the open windows are listed in. Only Last active moves a window when you switch to it. Default : Last active",
 	sortReverse: "Lists the open windows in the chosen order's other direction. Default : off",
 	separateMinimized: "Lists minimized windows after the others, under their own heading. Default : on",
@@ -77,7 +82,7 @@ type HelpKey = keyof typeof HELP;
 // The settings the options screen changes through store(); the on/off ones
 // through toggle().
 type SwitchSetting = "animations" | "windowTitles" | "supportLinks" | "compact" | "tabactions" | "badge" | "openInOwnTab" | "sessionsFeature" | "hideWindows" | "tabCard" | "windowCard" | "hideOwnWindow" | "openInOwnWindow" | "sortReverse" | "separateMinimized";
-type OptionSetting = SwitchSetting | "theme" | "sortOrder" | "badgeCount" | "tabLimit" | "tabWidth" | "tabHeight";
+type OptionSetting = SwitchSetting | "theme" | "textSize" | "textWeight" | "sortOrder" | "badgeCount" | "listColumns" | "tabLimit" | "tabWidth" | "tabHeight";
 
 // each choice's icon: the system theme, a sun, a moon (the last two are
 // optional in an icon family: without them the choice is just its label)
@@ -91,11 +96,27 @@ const BADGE_COUNT_CHOICES : readonly { value : BadgeCount, label : string }[] = 
 	{ value: "window", label: "Per window" },
 	{ value: "windows", label: "Windows" }
 ];
+const LIST_COLUMNS_CHOICES : readonly { value : ListColumns, label : string }[] = [
+	{ value: "auto", label: "Auto" },
+	{ value: "one", label: "One column" }
+];
 const WINDOW_ORDER_CHOICES : readonly { value : WindowOrder, label : string }[] = WINDOW_ORDERS.map((value) => ({ value, label: WINDOW_ORDER_LABELS[value] }));
 const THEME_CHOICES : readonly { value : Theme, label : string, icon : IconName }[] = [
 	{ value: "system", label: "System", icon: "theme" },
 	{ value: "light", label: "Light", icon: "theme-light" },
 	{ value: "dark", label: "Dark", icon: "theme-dark" }
+];
+
+const TEXT_SIZE_CHOICES : readonly { value : TextSize, label : string }[] = [
+	{ value: "x-small", label: "Very small" },
+	{ value: "small", label: "Small" },
+	{ value: "normal", label: "Normal" },
+	{ value: "large", label: "Large" },
+	{ value: "x-large", label: "Very large" }
+];
+const TEXT_WEIGHT_CHOICES : readonly { value : TextWeight, label : string }[] = [
+	{ value: "normal", label: "Normal" },
+	{ value: "bold", label: "Bold" }
 ];
 
 export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
@@ -260,6 +281,28 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 						description="Light or dark colors. System follows the dark mode of your operating system (or browser), and switches along with it. "
 						notes={["By default: system"]}
 					/>
+					<SelectOption
+						id="text_size"
+						help={this.help("textSize")}
+						icon="text-size"
+						label="Text size"
+						value={p.textSize}
+						choices={TEXT_SIZE_CHOICES}
+						onChange={this.changeTextSize}
+						description="Makes the text smaller or larger: tab titles, window names, the search box and these options. Icons and tiles keep their size. "
+						notes={["By default: normal"]}
+					/>
+					<ChoiceOption
+						id="text_weight"
+						help={this.help("textWeight")}
+						icon="text-weight"
+						label="Text weight"
+						value={p.textWeight}
+						choices={TEXT_WEIGHT_CHOICES}
+						onChange={this.changeTextWeight}
+						description="Bold shows all text in heavier letters, which can be easier to read. "
+						notes={["By default: normal"]}
+					/>
 					<SwitchOption
 						id="compact_mode"
 						help={this.help("compact")}
@@ -269,6 +312,16 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 						onChange={() => this.toggle("compact", "compact")}
 						description="Saves a little bit of space around the icons. Makes it less beautiful, but more space efficient. "
 						notes={["By default: disabled"]}
+					/>
+					<ChoiceOption
+						id="list_columns"
+						help={this.help("listColumns")}
+						label="List columns"
+						value={p.listColumns}
+						choices={LIST_COLUMNS_CHOICES}
+						onChange={this.changeListColumns}
+						description="How many columns the List view has. Auto shows as many columns as there is room for. One column always shows a single column, however wide the window is. In the List view you can also drag the right edge of the first column to make the columns wider or narrower, and the same works for the cards in Block and Big Block. A double click on that edge brings the usual width back."
+						notes={["By default: Auto"]}
 					/>
 					<SwitchOption
 						id="enable_animations"
@@ -718,9 +771,21 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 		await this.store("theme", theme);
 		this.showHelp("theme");
 	}
+	changeTextSize = async (size : TextSize) => {
+		await this.store("textSize", size);
+		this.showHelp("textSize");
+	}
+	changeTextWeight = async (weight : TextWeight) => {
+		await this.store("textWeight", weight);
+		this.showHelp("textWeight");
+	}
 	toggleBadge = async () => {
 		await this.toggle("badge", "badge");
 		browser.runtime.sendMessage<ICommand>({command: S.update_tab_count});
+	}
+	changeListColumns = async (columns : ListColumns) => {
+		await this.store("listColumns", columns);
+		this.showHelp("listColumns");
 	}
 	changeBadgeCount = async (mode : BadgeCount) => {
 		await this.store("badgeCount", mode);

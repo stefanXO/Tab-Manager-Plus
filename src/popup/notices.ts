@@ -148,8 +148,9 @@ export class NoticeBoard {
 
 // who owns a notice: the board's errors and infos (key: the notice's id), a
 // batch of deletes (./pendingDelete.ts, key: the batch's), a move's Undo
-// (./moveUndo.ts UndoOffers, key: the offer's)
-export type NoticeSource = "board" | "delete" | "move";
+// (./moveUndo.ts UndoOffers, key: the offer's), a close of open tabs or
+// windows (../helpers/closeUndo.ts, an offer too)
+export type NoticeSource = "board" | "delete" | "move" | "close";
 
 export interface NoticeRef {
 	source : NoticeSource;

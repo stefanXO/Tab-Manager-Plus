@@ -16,17 +16,28 @@ export function throttle(func : () => unknown, wait : number) : () => void {
 	};
 }
 
-export function debounce(func, wait, immediate = false) {
+// Calls `func` once `wait` ms have passed without another call. `maxWait`
+// (ms, 0: none): calls that keep coming hold it back no longer than that,
+// counted from the first call that is still waiting.
+export function debounce(func, wait, immediate = false, maxWait = 0) {
 	var timeout;
+	var first = null;
 	return function (this : unknown) {
 		var context = this, args = arguments;
 		var later = function later() {
 			timeout = null;
+			first = null;
 			if (!immediate) func.apply(context, args);
 		};
 		var callNow = immediate && !timeout;
 		clearTimeout(timeout);
-		timeout = setTimeout(later, wait);
+		var delay = wait;
+		if (maxWait > 0) {
+			var now = Date.now();
+			if (first === null) first = now;
+			delay = Math.max(0, Math.min(wait, first + maxWait - now));
+		}
+		timeout = setTimeout(later, delay);
 		if (callNow) func.apply(context, args);
 	}
 }

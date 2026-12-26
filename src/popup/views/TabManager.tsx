@@ -1,7 +1,7 @@
 import {getLocalStorage, setLocalStorage, getLocalStorageMap} from "@helpers/storage";
 import {LiveStorage, LiveMark, idMap, idList} from "../liveStorage";
 import {LIVE_KEYS, LiveKey} from "../boot";
-import {readSettings, writeBootCache, SETTING_DEFAULTS, Settings, Layout, LAYOUT, saveSetting} from "@helpers/settings";
+import {readSettings, writeBootCache, SETTING_DEFAULTS, Settings, Layout, LAYOUT, saveSetting, isBlockLayout} from "@helpers/settings";
 import {sortWindows} from "@helpers/windows";
 import {pickWindowOrder, boundsSignature, BOUNDS_POLL_MS, WindowOrder, WINDOW_ORDER_LABELS, WINDOW_ORDER_DIRECTIONS} from "@helpers/windowOrder";
 import {SortMenu} from "./SortMenu";
@@ -25,10 +25,14 @@ import * as browser from 'webextension-polyfill';
 import {ICommand, ITabManager, ITabManagerState, ISavedSession} from "@types";
 import {ManagerContext, ITabManagerActions, ISettings} from "../context";
 import {attachMasonry, Masonry} from "../masonry";
+import {attachColumnDrag, ColumnDrag} from "../columnDrag";
+import {columnWidthOf, columnSettings, isColumnLayout, COLUMN_WIDTH_KEYS, MIN_COLUMN, readColumnWidth} from "@helpers/listColumns";
+import type {ColumnWidth} from "@helpers/listColumns";
 import {sizePopup, popupScreen, hidesTopBar} from "@helpers/popup_size";
 import {restoreDisplays} from "../restoreDisplays";
 import {scheduleWorkerCheck, requiredWorkerVersion, staleWorkerText} from "../workerCheck";
 import {applyTheme, nextTheme} from "@helpers/theme";
+import {applyTextStyle} from "@helpers/textStyle";
 import {optionWrites, followedSettings} from "../optionWrites";
 import {isOwnPage, isOwnWindow, lastActiveBrowserWindow, shownWindows} from "@helpers/ownWindow";
 import {actionHelp, trashKeys, newWindowKeys, newWindowLabel, newWindowHelp, themeHelp, themeLabel, POPOUT_LABEL, POPOUT_HELP} from "../actionHelp";
@@ -54,6 +58,8 @@ import {splitByKind, planMove, planAdd, whyUnsavable, dropErrorText, openMoveVer
 import {SavedWrites, SavedChange} from "../savedWrites";
 import {stampUpdated} from "../savedUpdated";
 import {moveUndoRecord, undoMove, emptiedText, undoneText, UndoOffers, MoveUndo} from "../moveUndo";
+import {SESSIONS_PERMISSION, STILL_OPEN_TEXT, closedText, notReopenedText, liveRecords} from "@helpers/closeUndo";
+import type {UndoResult} from "@helpers/closeUndo";
 import type {SavedTabRef} from "../sessionKeys";
 import {stackTiles, stackKind, encodeSaved, encodeIds, TabDrag, isOwnDrag, isTextField} from "../dragPayload";
 import {setStackImage, StackTile} from "../dragImage";
@@ -95,6 +101,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// row-span packing for the block layouts, attached to whatever container is mounted
 	private masonry : Masonry | null = null;
 	private masonryTarget : HTMLElement | null = null;
+	private columnDrag : ColumnDrag | null = null;
 	// The whole `sessions` object as storage has it (../sessionStore.ts tidied
 	// it), and every change to it, one after the other (../savedWrites.ts)
 	private readonly savedWrites = new SavedWrites<ISavedSession>({
@@ -135,6 +142,19 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		delay: UNDO_MS,
 		onChange: () => { if (!this.unmounted) this.forceUpdate(); }
 	});
+	// open tabs and windows closed from here, offered to be brought back for
+	// a while (an Undo notice each, also for closes that follow each other:
+	// Ctrl+Z takes back the last one; @helpers/closeUndo.ts). The close
+	// itself is not held back.
+	private readonly closeOffers = new UndoOffers<{ id : number, text : string }>({
+		delay: UNDO_MS,
+		onChange: () => { if (!this.unmounted) this.forceUpdate(); },
+	});
+	// Whether the browser's recently closed list may be used for that (the
+	// optional "sessions" permission), and whether the Undo already asked for
+	// it. Read at the first close; until then the Undo does not ask.
+	private sessionsGranted = false;
+	private sessionsAsked = true;
 	// the order the Undo notices came up in: they stack, Ctrl+Z takes back
 	// the newest first, and a fourth Undo notice makes the oldest go
 	// (../notices.ts)
@@ -160,7 +180,29 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private readonly flushPending = () => this.pending.flush(true);
 	private readonly flushPendingHidden = () => { if (flushOnHide(document.visibilityState, window.inPopup)) this.pending.flush(true); };
 
-	private readonly runUpdate = () => this.setState({ dirty: true });
+	// A tab or window event, or a card asking for it: the windows are read
+	// again and the list renders once, when they are in. Not through `dirty`:
+	// setting it rendered the whole list first, still with the old tabs, and
+	// then again with the new ones. An event that comes while a read is under
+	// way asks for one more read after it (its change may have missed the one
+	// under way); any number of them share that one.
+	private refreshing = false;
+	private refreshAgain = false;
+	private readonly runUpdate = () => {
+		if (this.unmounted) return;
+		if (this.refreshing) {
+			this.refreshAgain = true;
+			return;
+		}
+		this.refreshing = true;
+		this.update().catch((e) => console.error(e)).finally(() => {
+			this.refreshing = false;
+			if (this.refreshAgain) {
+				this.refreshAgain = false;
+				this.runUpdate();
+			}
+		});
+	};
 	// the open tabs the search (or a highlight) selected, as opposed to the
 	// ones selected by hand, which a new search leaves selected (../searchPicks.ts)
 	private readonly searchPicks = new SearchPicks();
@@ -189,7 +231,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// saved tabs that a move (../savedMove.ts) just numbered anew, from the
 	// change until the write shows it (showSessions carries the selection over)
 	private renumbered : SavedTabMove[] | null = null;
-	private readonly runSlowUpdate = debounce(this.runUpdate, 250);
+	// Updates of a tab come in runs (a page load: four): they wait 250 ms for
+	// more. A tab that never stops (a title that ticks) holds the list back
+	// no longer than a second.
+	private readonly runSlowUpdate = debounce(this.runUpdate, 250, false, 1000);
 	private readonly onRuntimeMessage = (message : unknown) => {
 		const request = message as ICommand;
 
@@ -285,6 +330,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			tabHeight: tabHeight,
 			compact: compact,
 			theme: theme,
+			textSize: s.textSize,
+			textWeight: s.textWeight,
 			tabactions: tabactions,
 			tabCard: s.tabCard,
 			windowCard: s.windowCard,
@@ -293,6 +340,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			sortOrder: s.sortOrder,
 			sortReverse: s.sortReverse,
 			separateMinimized: s.separateMinimized,
+			listColumns: s.listColumns,
+			listColumnWidth: s.listColumnWidth,
+			blocksColumnWidth: s.blocksColumnWidth,
+			bigBlocksColumnWidth: s.bigBlocksColumnWidth,
 			badge: badge,
 			badgeCount: s.badgeCount,
 			hideWindows: hideWindows,
@@ -345,7 +396,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			select: (id) => this.select(id),
 			selectTo: (id, tabs) => this.selectTo(id, tabs),
 			cursorTo: (id) => this.setState({keyCursor: id, keyCursorShown: false}),
-			deleteTab: (id) => this.deleteTab(id),
+			deleteTab: (id) => { void this.deleteTab(id); },
+			closeWindow: (id) => this.closeWindow(id),
 			drag: (e, id) => this.drag(e, id),
 			drop: (id, before, dragged) => { this.drop(id, before, dragged); },
 			dropWindow: (windowId, dragged) => { this.dropWindow(windowId, dragged); },
@@ -373,7 +425,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			showError: (text) => { this.board.error(text); },
 			showInfo: (text, ms) => { this.board.info(text, ms); },
 			closeNotices: () => this.closeNotices(),
-			reload: () => this.setState({ dirty: true }),
+			reload: () => this.runUpdate(),
 			rerender: () => this.forceUpdate()
 		};
 	}
@@ -395,6 +447,13 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	async componentDidUpdate(prevProps, prevState) {
 		this.armFreshTimer();
 		this.syncMasonry();
+		// the columns changed in the options, in another window or by an import
+		if (prevState.layout === this.state.layout && (prevState.listColumns !== this.state.listColumns || prevState.listColumnWidth !== this.state.listColumnWidth
+			|| prevState.blocksColumnWidth !== this.state.blocksColumnWidth || prevState.bigBlocksColumnWidth !== this.state.bigBlocksColumnWidth)) {
+			this.columnDrag?.set(this.columnWidth());
+		}
+		// Compact mode changes the stylesheet's column width, not the container's
+		if (prevState.compact !== this.state.compact) this.columnDrag?.refresh();
 		if (prevState.sortOrder !== this.state.sortOrder) this.syncBoundsPoll();
 		// s: and -s: are syntax only while saved windows are on: a search typed
 		// under the other setting is read again
@@ -412,6 +471,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.freshTimer.clear();
 		document.removeEventListener("mousedown", this.searchHelpOutside);
 		this.masonry?.disconnect();
+		this.columnDrag?.disconnect();
 		this.stopWorkerCheck?.();
 
 		browser.tabs.onCreated.removeListener(this.runUpdate);
@@ -447,6 +507,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.pending.flush(true);
 		this.board.closeAll();
 		this.moveOffers.clear();
+		this.closeOffers.clear();
 	}
 
 	syncMasonry() {
@@ -456,6 +517,63 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.masonry?.disconnect();
 		this.masonry = wanted ? attachMasonry(wanted) : null;
 		this.masonryTarget = wanted;
+		// the column handle of the List and block layouts (../columnDrag.ts);
+		// the container is keyed by layout, so a new layout comes here
+		this.columnDrag?.disconnect();
+		const layout = this.state.layout;
+		this.columnDrag = wanted && isColumnLayout(layout) ? attachColumnDrag(wanted, {
+			width: this.columnWidth(),
+			min: MIN_COLUMN[layout],
+			oneColumn: layout === LAYOUT.list,
+			onChange: this.saveColumns,
+			afterWrite: () => this.masonry?.measureNow()
+		}) : null;
+	}
+	// the column width the settings give the layout shown (null: the stylesheet's)
+	private columnWidth() : ColumnWidth | null {
+		const st = this.state;
+		if (!isColumnLayout(st.layout)) return null;
+		return columnWidthOf(st.layout, st.listColumns, st[COLUMN_WIDTH_KEYS[st.layout]]);
+	}
+	// the handle was let go on a width (null: a double click, the default
+	// width again): both settings are stored (helpers/listColumns.ts)
+	private saveColumns = async (width : ColumnWidth | null) => {
+		const layout = this.state.layout;
+		if (!isColumnLayout(layout)) return;
+		if (layout !== LAYOUT.list) {
+			// a block layout: its width only
+			const key = COLUMN_WIDTH_KEYS[layout];
+			const value = width === "one" ? 0 : readColumnWidth(width ?? 0, MIN_COLUMN[layout]);
+			if (value === this.state[key]) return;
+			const show = (v : unknown) => this.setSetting(key, v as number);
+			try {
+				await optionWrites.write(key, value, this.state[key], show, (v) => saveSetting(key, v as number));
+			} catch (err) {
+				console.error(err);
+				this.board.error(refusedText("save the setting", err));
+			}
+			return;
+		}
+		// both settings in one write, as the options do for the open mode
+		// (TabOptions.changeOpenMode): one after the other would pass through
+		// a third state, and each one's storage event would be followed alone
+		const values = columnSettings(width, this.state.listColumnWidth);
+		const shown = { listColumns: this.state.listColumns, listColumnWidth: this.state.listColumnWidth };
+		if (values.listColumns === shown.listColumns && values.listColumnWidth === shown.listColumnWidth) return;
+		const show = (v : unknown) => {
+			const pair = v as typeof values;
+			this.setState({ listColumns: pair.listColumns, listColumnWidth: pair.listColumnWidth });
+		};
+		const pair = {
+			parts: (v : unknown) => ({ ...(v as typeof values) }),
+			merge: (v : unknown, part : string, partValue : unknown) => ({ ...(v as typeof values), [part]: partValue }),
+		};
+		try {
+			await optionWrites.write("listColumnsDrag", values, shown, show, (v) => browser.storage.local.set(v as typeof values), pair);
+		} catch (err) {
+			console.error(err);
+			this.board.error(refusedText("save the setting", err));
+		}
 	}
 
 	async loadStorage() {
@@ -467,10 +585,12 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		return {
 			layout: st.layout, tabLimit: st.tabLimit, tabWidth: st.tabWidth, tabHeight: st.tabHeight,
 			animations: st.animations, windowTitles: st.windowTitles, tabactions: st.tabactions, badge: st.badge, badgeCount: st.badgeCount,
-			openInOwnTab: st.openInOwnTab, compact: st.compact, theme: st.theme, sessionsFeature: st.sessionsFeature,
+			openInOwnTab: st.openInOwnTab, compact: st.compact, theme: st.theme, textSize: st.textSize, textWeight: st.textWeight, sessionsFeature: st.sessionsFeature,
 			hideWindows: st.hideWindows, supportLinks: st.supportLinks, "filter-tabs": st.filterTabs,
 			tabCard: st.tabCard, windowCard: st.windowCard, hideOwnWindow: st.hideOwnWindow, openInOwnWindow: st.openInOwnWindow,
-			sortOrder: st.sortOrder, sortReverse: st.sortReverse, separateMinimized: st.separateMinimized
+			sortOrder: st.sortOrder, sortReverse: st.sortReverse, separateMinimized: st.separateMinimized,
+			listColumns: st.listColumns, listColumnWidth: st.listColumnWidth,
+			blocksColumnWidth: st.blocksColumnWidth, bigBlocksColumnWidth: st.bigBlocksColumnWidth
 		};
 	}
 
@@ -481,6 +601,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		const relist = s.hideOwnWindow !== this.state.hideOwnWindow || s.sortOrder !== this.state.sortOrder
 			|| s.sortReverse !== this.state.sortReverse || s.separateMinimized !== this.state.separateMinimized;
 		applyTheme(s.theme);
+		applyTextStyle(s.textSize, s.textWeight);
 		if (window.inPopup) sizePopup(s.tabWidth, s.tabHeight);
 		writeBootCache(s);
 		this.setState({
@@ -493,6 +614,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			tabHeight: s.tabHeight,
 			compact: s.compact,
 			theme: s.theme,
+			textSize: s.textSize,
+			textWeight: s.textWeight,
 			tabactions: s.tabactions,
 			tabCard: s.tabCard,
 			windowCard: s.windowCard,
@@ -501,6 +624,10 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			sortOrder: s.sortOrder,
 			sortReverse: s.sortReverse,
 			separateMinimized: s.separateMinimized,
+			listColumns: s.listColumns,
+			listColumnWidth: s.listColumnWidth,
+			blocksColumnWidth: s.blocksColumnWidth,
+			bigBlocksColumnWidth: s.bigBlocksColumnWidth,
 			badge: s.badge,
 			badgeCount: s.badgeCount,
 			hideWindows: s.hideWindows,
@@ -515,8 +642,11 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			// the list is built without Tab Manager Plus's own window, or with it
 			// (windowState), and in the window order (sorted)
 			if (key === "hideOwnWindow" || key === "sortOrder" || key === "sortReverse" || key === "separateMinimized") this.update();
+			// the text settings are attributes on <html> (helpers/textStyle.ts): also
+			// when a refused save puts the stored value back
+			if (key === "textSize" || key === "textWeight") applyTextStyle(this.state.textSize, this.state.textWeight);
 			// keep the synchronous boot cache current for the next open
-			writeBootCache({ tabWidth: this.state.tabWidth, tabHeight: this.state.tabHeight, theme: this.state.theme, layout: this.state.layout, compact: this.state.compact });
+			writeBootCache({ tabWidth: this.state.tabWidth, tabHeight: this.state.tabHeight, theme: this.state.theme, layout: this.state.layout, compact: this.state.compact, textSize: this.state.textSize, textWeight: this.state.textWeight });
 		});
 	}
 	hoverOver = (e : React.MouseEvent<HTMLDivElement>) => perfSpan("hoverOver", () => {
@@ -845,6 +975,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						onBack={window.optionPage ? undefined : this.toggleOptions}
 						compact={this.state.compact}
 						theme={this.state.theme}
+						textSize={this.state.textSize}
+						textWeight={this.state.textWeight}
 						animations={this.state.animations}
 						windowTitles={this.state.windowTitles}
 						tabLimit={this.state.tabLimit}
@@ -862,6 +994,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						sortOrder={this.state.sortOrder}
 						sortReverse={this.state.sortReverse}
 						separateMinimized={this.state.separateMinimized}
+						listColumns={this.state.listColumns}
 						sessionsFeature={this.state.sessionsFeature}
 						supportLinks={this.state.supportLinks}
 						sessions={sessions}
@@ -1117,7 +1250,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						key={"undo-" + u.source + "-" + u.key}
 						kind="undo"
 						text={u.text}
-						countdown={UNDO_MS}
+						countdown={u.ms ?? UNDO_MS}
 						run={u.runs}
 						onUndo={() => this.undoNotice(u)}
 						keys={at === all.length - 1 ? undoKeyCaps(this.mac) : undefined}
@@ -1142,6 +1275,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			this.update();
 		}
 		this.unwatchLive = this.live.watch(this.onLive);
+		// an Undo kept from a page that closed with its window
+		void this.showKeptCloses();
 		this.syncMasonry();
 		this.armFreshTimer();
 		// with boot data the settings are already in place (and cached)
@@ -1738,10 +1873,11 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	}
 	// The Undo notices on screen, oldest first: a batch of deletes each, a
 	// move's offer each, in the order they came up (../notices.ts NoticeOrder)
-	private undoNotices() : (NoticeRef & { text : string, runs : number })[] {
+	private undoNotices() : (NoticeRef & { text : string, runs : number, ms? : number })[] {
 		return this.order.sort([
 			...this.pending.groups.map((g) => ({ source: "delete" as const, key: g.key, text: noticeText(g.items), runs: g.runs })),
 			...this.moveOffers.items.map((o) => ({ source: "move" as const, key: o.key, text: o.value.text, runs: o.runs })),
+			...this.closeOffers.items.map((o) => ({ source: "close" as const, key: o.key, text: o.value.text, runs: o.runs, ms: o.ms })),
 		]);
 	}
 	// The newest Undo notice, when it is a batch of deletes: a delete made
@@ -1754,6 +1890,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private noticeAlive(ref : NoticeRef) : boolean {
 		if (ref.source === "delete") return this.pending.has(ref.key);
 		if (ref.source === "move") return this.moveOffers.has(ref.key);
+		if (ref.source === "close") return this.closeOffers.has(ref.key);
 		return this.board.has(ref.key);
 	}
 	// A notice came up (or started over): it is the newest; a fourth one
@@ -1766,22 +1903,25 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	private undoNotice(ref : NoticeRef) {
 		if (ref.source === "delete") this.undoDelete(ref.key);
 		else if (ref.source === "move") void this.undoMove(ref.key);
+		else if (ref.source === "close") this.undoClose(ref.key);
 	}
 	// A notice's close button, or it made room for a newer one: a delete
-	// stands and is written now, a move stands (it is stored), an error or
-	// info goes
+	// stands and is written now, a move stands (it is stored), a close
+	// stands, an error or info goes
 	private endNotice(ref : NoticeRef) {
 		if (ref.source === "delete") this.pending.flush(false, ref.key);
 		else if (ref.source === "move") this.moveOffers.clear(ref.key);
+		else if (ref.source === "close") this.closeOffers.clear(ref.key);
 		else this.board.close(ref.key);
 	}
 	private holdNotice(ref : NoticeRef, held : boolean) {
 		if (ref.source === "delete") this.pending.hold(held, ref.key);
 		else if (ref.source === "move") this.moveOffers.hold(held, ref.key);
+		else if (ref.source === "close") this.closeOffers.hold(held, ref.key);
 		else this.board.hold(ref.key, held);
 	}
 	private noticeCount() : number {
-		return this.board.items.length + this.pending.groups.length + this.moveOffers.items.length;
+		return this.board.items.length + this.pending.groups.length + this.moveOffers.items.length + this.closeOffers.items.length;
 	}
 	// Starting an import: the notices go, what is pending is written first (the
 	// import's own write is queued after it, savedWrites.ts)
@@ -1789,6 +1929,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		this.pending.flush();
 		this.board.closeAll();
 		this.moveOffers.clear();
+		this.closeOffers.clear();
 	}
 	// Removes saved windows (or some of their tabs) from storage. The state
 	// changes before the promise resolves (the ids stop being hidden right
@@ -2107,14 +2248,109 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		}
 		const tabs = this.selectedTabs();
 		if (tabs.length) {
-			browser.runtime.sendMessage<ICommand>({command: S.close_tabs, tabs: tabs});
+			void this.sendClose(tabs.map((t) => t.id));
 		} else {
 			const t = await this.currentTab();
-			if (t) await browser.tabs.remove(t.id);
+			if (t) await this.sendClose([t.id]);
 		}
 	}
-	deleteTab(tabId : number) {
-		browser.tabs.remove(tabId);
+	// middle click on an open tab
+	async deleteTab(tabId : number) {
+		await this.sendClose([tabId]);
+	}
+	// a window's close button: the window closes with every tab in it
+	async closeWindow(windowId : number) {
+		await this.sendClose([], windowId);
+	}
+	// Every close goes through the worker (background/closeUndo.ts) at once:
+	// it closes one after the other, notes what it closes and answers
+	// with the record for the Undo notice, one notice per close. A page that
+	// goes meanwhile loses no close (the next page offers its Undo).
+	private async sendClose(ids : number[], windowId? : number) {
+		try {
+			const [answer] = await Promise.all([
+				browser.runtime.sendMessage<ICommand>({command: S.close_tabs, tab_ids: ids, window_id: windowId}),
+				this.readSessionsPermission(),
+			]);
+			const made = answer as { id : number, text : string } | undefined;
+			if (!made || this.unmounted) return;
+			// a note for this record already (the page opened while the close
+			// was under way and showed it as kept): this one takes its place
+			const shown = this.closeOffers.items.find((o) => o.value.id === made.id);
+			if (shown) this.closeOffers.take(shown.key);
+			this.offerClose(made.id, made.text);
+		} catch (e) {
+			console.error(e);
+		}
+	}
+	// A note that stayed up for a second is marked so no other page offers it
+	// again. One whose page went before that (closing the active tab closes
+	// Chrome's toolbar popup a moment after the note came up) is offered by
+	// the next page.
+	private offerClose(id : number, text : string, ms? : number) {
+		const key = this.closeOffers.offer({ id, text }, ms);
+		this.noticeShown({ source: "close", key });
+		setTimeout(() => {
+			if (!this.unmounted) browser.runtime.sendMessage<ICommand>({command: S.shown_close, close_id: id}).catch((e) => console.error(e));
+		}, 1000);
+	}
+	// Closes whose notice no page showed to its end (the page went with the
+	// close: its window, the toolbar popup): offered here for the time left.
+	private async showKeptCloses() {
+		if (!browser.storage.session) return;
+		try {
+			const kept = liveRecords((await browser.storage.session.get(S.closeUndoRecords))[S.closeUndoRecords], Date.now());
+			if (kept.length === 0) return;
+			await this.readSessionsPermission();
+			if (this.unmounted) return;
+			for (const r of kept) if (!r.shown) this.offerClose(r.id, closedText(r), r.until - Date.now());
+		} catch (e) {
+			console.error(e);
+		}
+	}
+	private async readSessionsPermission() {
+		try {
+			const [granted, asked] = await Promise.all([browser.permissions.contains(SESSIONS_PERMISSION), getLocalStorage(S.closeUndoAsked, false)]);
+			this.sessionsGranted = !!granted;
+			this.sessionsAsked = !!asked;
+		} catch (e) {
+			console.error(e);
+		}
+	}
+	// Undo of the close `key` (the newest when left out): the worker brings
+	// the tabs back. The first Undo asks for the "sessions" permission (the
+	// first thing the click or key does, or Firefox refuses it) and does not
+	// wait: it opens the addresses; with a yes, later Undos bring the tabs
+	// back with their history. The worker notes the question as asked (it
+	// outlives the popup, which Firefox may close to show the question); a
+	// request that failed (not a no) clears that, so the next Undo asks again.
+	undoClose(key? : number) {
+		const offer = this.closeOffers.take(key);
+		if (!offer) return;
+		const ask = !this.sessionsGranted && !this.sessionsAsked;
+		let answered : Promise<boolean> = Promise.resolve(true);
+		if (ask) {
+			this.sessionsAsked = true;
+			answered = browser.permissions.request(SESSIONS_PERMISSION).then((granted) => { this.sessionsGranted = !!granted; return true; }, (e) => {
+				console.error(e);
+				return false;
+			});
+		}
+		const undone = browser.runtime.sendMessage<ICommand>({command: S.undo_close, close_id: offer.id, by_address: ask});
+		// a request that failed: asked again next time (cleared after the
+		// worker, which noted it as asked for this Undo, answered)
+		Promise.all([answered, undone.catch(() => {})]).then(([ok]) => ok ? undefined : setLocalStorage(S.closeUndoAsked, false)).catch((e) => console.error(e));
+		undone.then((answer : unknown) => {
+			const result = answer as UndoResult | { taken : true } | undefined;
+			// gone (or failed): say so; taken by an Undo before: nothing to say
+			const text = !result ? "Could not open the tabs again" : "taken" in result ? "" : notReopenedText(result.total, result.failed);
+			if (this.unmounted) return;
+			if (text) this.board.error(text);
+			else if (result && "total" in result && result.total === 0) this.board.info(STILL_OPEN_TEXT);
+		}, (e) => {
+			console.error(e);
+			if (!this.unmounted) this.board.error("Could not open the tabs again");
+		});
 	}
 	discardTabs = async () => {
 		if (onlySavedSelected(this.state.selection)) return;
@@ -2544,7 +2780,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			const tabs = this.selectedTabs();
 			if (tabs.length) {
 				this.closedByKey = true;
-				browser.runtime.sendMessage<ICommand>({command: S.close_tabs, tabs: tabs});
+				void this.sendClose(tabs.map((t) => t.id));
 			}
 			return;
 		}
@@ -2727,7 +2963,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		// no dirty: the windows did not change, only how they are drawn. A
 		// refused save puts the stored layout back and says so (../optionWrites.ts)
 		const show = (v : unknown) => this.setState({ layout: v as Layout },
-			() => writeBootCache({ tabWidth: this.state.tabWidth, tabHeight: this.state.tabHeight, theme: this.state.theme, layout: this.state.layout, compact: this.state.compact }));
+			() => writeBootCache({ tabWidth: this.state.tabWidth, tabHeight: this.state.tabHeight, theme: this.state.theme, layout: this.state.layout, compact: this.state.compact, textSize: this.state.textSize, textWeight: this.state.textWeight }));
 		try {
 			if (!await optionWrites.write("layout", newLayout, this.state.layout, show, (v) => saveSetting("layout", v as Layout))) return;
 		} catch (err) {
@@ -3059,7 +3295,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			}
 			// the favicon's tone class (a white or black icon needs its filter)
 			const tone = Array.from((icon || el).classList).find((c) => c.startsWith("icon-")) || "";
-			tiles.push({ fav, title: (el.getAttribute("data-hover") || "").split("\n")[0], tone });
+			// a block tile is as wide as its cell: the stack's tiles take that size
+			const box = isBlockLayout(this.state.layout) ? getComputedStyle(el) : null;
+			tiles.push({ fav, title: (el.getAttribute("data-hover") || "").split("\n")[0], tone, width: box?.width, height: box?.height });
 		}
 		if (tiles.length > 1) setStackImage(e.dataTransfer, tiles, ids.length, stackKind(this.state.layout));
 	}
