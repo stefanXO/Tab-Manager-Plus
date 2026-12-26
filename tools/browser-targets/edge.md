@@ -58,10 +58,11 @@ prints the browser it launched (`chrome: Edg/158...`); check it before comparing
   been created as the active one; it works once the extension has called
   `tabs.update(..., {active: true})` on a tab of the window. The first fix made
   the window's first tab active, so every restored window opened on its first
-  tab. Now the tab the saved window had active is made active (the last tab
-  when none was, which is what Chrome shows). Checked by
-  `restore-active.mjs` in this folder, part of `npm run check:edge`: seven
-  restores, same result on Edge 159 and Chrome 158.
+  tab. Now the tab the saved window had active is made active. When none was, or
+  that tab cannot open, it is the tab after the new tab page, else the last
+  one, which is what Chrome shows. Checked by `restore-active.mjs` in this
+  folder, part of `npm run check:edge`: nine restores, same result on Edge
+  159 and Chrome 154 (Windows, 2026-12-26).
 - The new tab page is `edge://newtab/` (already in the list in
   `src/helpers/windows.ts`).
 - Edge 158 is four versions ahead of the pinned Chrome for Testing 154 and

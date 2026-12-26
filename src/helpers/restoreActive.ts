@@ -24,17 +24,20 @@ export interface EmptyTabApi {
 	activate(tabId : number) : Promise<unknown>;
 }
 
-// The tab a restored window shows, out of `open` (the window's tabs without
-// the empty one, in tab order): the tab the saved window had active (the last
+// The tab a restored window shows, out of `tabs` (the window's tabs in tab
+// order, with the empty one): the tab the saved window had active (the last
 // one, should several be marked: creating a tab as active takes it from the
 // one before). With none of them open (no tab was marked, or that tab could
-// not be opened) the last tab, which is what Chrome shows after it closed the
-// empty tab. undefined when `open` is empty.
-export function tabToShow(restored : readonly RestoredTab[], open : readonly number[]) : number | undefined {
+// not be opened) the tab after the empty one, else the last, which is what
+// Chrome shows after it closed the empty tab: that one stands where a saved
+// tab could not be opened, else at the end. undefined without another tab.
+export function tabToShow(restored : readonly RestoredTab[], tabs : readonly number[], emptyTab : number) : number | undefined {
 	for (let i = restored.length - 1; i >= 0; i--) {
-		if (restored[i].active && open.includes(restored[i].id)) return restored[i].id;
+		if (restored[i].active && tabs.includes(restored[i].id)) return restored[i].id;
 	}
-	return open.length > 0 ? open[open.length - 1] : undefined;
+	const open = tabs.filter((id) => id !== emptyTab);
+	const at = tabs.indexOf(emptyTab);
+	return at >= 0 && at < open.length ? open[at] : open[open.length - 1];
 }
 
 // Closes the empty tab; if the browser refuses, makes `tabToShow` active and
@@ -48,8 +51,7 @@ export async function closeEmptyTab(api : EmptyTabApi, emptyTab : number, window
 		console.error(error);
 	}
 	try {
-		const open = (await api.tabIds(windowId)).filter((id) => id !== emptyTab);
-		const show = tabToShow(restored, open);
+		const show = tabToShow(restored, await api.tabIds(windowId), emptyTab);
 		if (show === undefined) return;
 		await api.activate(show);
 		await api.remove(emptyTab);
