@@ -34,8 +34,9 @@ _w.setupWindowListeners();
 _c.setupContextMenuListeners();
 _o.setupPopupListeners();
 setupWindowValueListeners();
-setupCloseUndoListeners();
+// before the Undo's: its listeners go by the ids this one notes
 setupSleepListeners();
+setupCloseUndoListeners();
 
 // A suspended worker discards its timers, which is why the old
 // setTimeout/setInterval based cleanup never ran; alarms survive suspension.

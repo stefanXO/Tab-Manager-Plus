@@ -10,6 +10,7 @@ import { getLocalStorageMap, setLocalStorageMap, setLocalStorageMaps, serialized
 import { setupPopup, openPopout, popoutBeingOpened } from "@ui/open";
 import { updateTabCount, discardTabs, moveTabsToWindow, focusOnTabAndWindow, focusOnTabAndWindowDelayed, openSavedTabs } from "@background/tabs";
 import { closeTabs, undoClosedTabs, shownClose } from "@background/closeUndo";
+import { idNow } from "@background/asleep";
 import { isPopoutUrl } from "@helpers/popout";
 import { writeWindowTags } from "@background/windowValues";
 import * as browser from 'webextension-polyfill';
@@ -36,7 +37,13 @@ export function handleMessages(message : unknown, sender : browser.Runtime.Messa
 	});
 }
 
+// a page may name a tab by the id it had until a moment ago (./asleep.ts)
+function followIds(request : ICommand) : void {
+	for (const tab of [request.tab, ...(request.tabs || [])]) if (tab && typeof tab.id === "number") tab.id = idNow(tab.id);
+}
+
 function dispatch(request : ICommand) : Promise<unknown> | void {
+	followIds(request);
 	switch (request.command) {
 		case S.reload_popup_controls:
 			return setupPopup();

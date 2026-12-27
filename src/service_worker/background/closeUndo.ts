@@ -8,7 +8,7 @@
 import * as S from "@strings";
 import * as browser from 'webextension-polyfill';
 import {holdWindow, releaseWindow} from "@background/limitHold";
-import {createTab, letBe, sleepTabs} from "@background/asleep";
+import {createTab, idBefore, idNow, letBe, sleepTabs} from "@background/asleep";
 import {getSetting} from "@helpers/settings";
 import {setLocalStorage} from "@helpers/storage";
 import {REMOVE_WAIT_MS, CloseRecords, Queue, closeAndNote, closedText, plainChrome, startUndo, undoClose, reopenedFromStore, reopenedToStore, replacedTab} from "@helpers/closeUndo";
@@ -30,14 +30,9 @@ async function readReopened() {
 async function writeReopened(reopened : Reopened) {
 	await browser.storage.session.set({ [S.closeUndoReopened]: reopenedToStore(reopened) }).catch((e) => console.error(e));
 }
-// Edge and some versions of Chrome give a tab a new id when it goes to sleep:
-// noted here at once (the new id's old one, the old id's new one), for a close
-// or an Undo under way, and with what Undos opened again
-const replaced = new Map<number, number>();
-const renamed = new Map<number, number>();
+// A tab has a new id (./asleep.ts, for a close or an Undo under way): noted with
+// what Undos opened again, for the Undos to come
 function tabReplaced(added : number, removed : number) : Promise<void> {
-	replaced.set(added, removed);
-	renamed.set(removed, added);
 	return jobs.run(async () => {
 		const reopened = await readReopened();
 		// no Undo to come knows any tab
@@ -112,9 +107,9 @@ async function removeTab(id : number) : Promise<void> {
 	try {
 		await browser.tabs.remove(id);
 	} catch (e) {
-		if (!renamed.has(id)) await new Promise((r) => setTimeout(r, 100));
-		const now = renamed.get(id);
-		if (now === undefined) throw e;
+		if (idNow(id) === id) await new Promise((r) => setTimeout(r, 100));
+		const now = idNow(id);
+		if (now === id) throw e;
 		await removeTab(now);
 	}
 }
@@ -132,7 +127,7 @@ export function closeTabs(ids : number[] = [], windowId? : number) : Promise<{ i
 			tabIds: async (id) => (await browser.tabs.query({ windowId: id })).map((t) => t.id!),
 			removeWindow,
 			removeTab,
-			before: (id) => replaced.get(id),
+			before: idBefore,
 			closed: async () => record && records.closed(record.id, Date.now()),
 		}, Date.now(), async (s) => {
 			for (const t of s.tabs) letBe(t.id);
@@ -225,7 +220,7 @@ export function undoClosedTabs(id : number, byAddress = false) : Promise<UndoRes
 			moveTab: (tabId, index) => browser.tabs.move(tabId, { index }),
 			asleep: await getSetting("restoreAsleep").catch(() => false),
 			sleep: sleepTabs,
-			before: (tabId) => replaced.get(tabId),
+			before: idBefore,
 			stillOpen: async (tabs) => {
 				await records.watch(record, tabs);
 				await armPrune(await records.next());

@@ -207,6 +207,10 @@ export async function closeAndNote(ids : readonly number[], windowId : number | 
 	const windows = !api.firefox ? all : all.map((w) => ({ ...w, tabs: (w.tabs || []).filter((t) => !(t.hidden && t.url?.startsWith("about:firefoxview"))) }));
 	const target = all.find((w) => w.id === windowId);
 	const want = new Set(target ? (target.tabs || []).map((t) => t.id) : ids);
+	// asked for by an id the tab had until a moment ago
+	for (const t of all.flatMap((w) => w.tabs || [])) {
+		for (let was = api.before?.(t.id!), i = 0; was !== undefined && i < 20; was = api.before?.(was), i++) if (want.has(was)) want.add(t.id);
+	}
 	const tabs = all.flatMap((w) => w.tabs || []).filter((t) => want.has(t.id));
 	// Firefox closes a window with its last tab that is not hidden: the hidden
 	// ones go along, so they are in the Undo

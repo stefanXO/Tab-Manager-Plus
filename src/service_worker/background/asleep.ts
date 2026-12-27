@@ -10,8 +10,26 @@ const sleeper = new Sleeper({
 	discard: (id) => browser.tabs.discard(id),
 }, !IS_FIREFOX);
 
+// Edge and some versions of Chrome give a tab a new id when it goes to sleep:
+// the new id's old one, the old id's new one.
+const replaced = new Map<number, number>();
+const renamed = new Map<number, number>();
+// the id `id` had before, if it is a new one
+export function idBefore(id : number) : number | undefined {
+	return replaced.get(id);
+}
+// the id the tab `id` has now
+export function idNow(id : number) : number {
+	for (let i = 0; i < 20 && renamed.has(id); i++) id = renamed.get(id)!;
+	return id;
+}
+
 // must stay synchronous (registered at worker start, as the other listeners)
 export function setupSleepListeners() {
+	browser.tabs.onReplaced.addListener((added, removed) => {
+		replaced.set(added, removed);
+		renamed.set(removed, added);
+	});
 	browser.tabs.onUpdated.addListener((tabId, change, tab) => { void sleeper.updated(tabId, tab); });
 	browser.tabs.onActivated.addListener(({tabId}) => { void sleeper.visited(tabId); });
 	browser.tabs.onRemoved.addListener((tabId) => sleeper.drop(tabId));

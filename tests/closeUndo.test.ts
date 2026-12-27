@@ -118,6 +118,15 @@ describe("closing (the worker)", () => {
 		assert.deepEqual(calls, [["removeWindow", 2]]);
 	});
 
+	test("tabs asked for by the ids they had until a moment ago: those close, and are noted", async () => {
+		const { api, calls } = closer();
+		// the page knows 11 as 911, then 811
+		const was = new Map([[11, 811], [811, 911]]);
+		const s = await closeAndNote([911, 13], undefined, { ...api, before: (id) => was.get(id) }, NOW, async () => {});
+		assert.deepEqual(calls, [["removeTab", 11], ["removeTab", 13]]);
+		assert.deepEqual(s!.tabs.map((t) => t.id), [11, 13]);
+	});
+
 	test("a window's close button: the window with all its tabs", async () => {
 		const { api, calls } = closer();
 		const s = await closeAndNote([], 2, api, NOW, async () => {});

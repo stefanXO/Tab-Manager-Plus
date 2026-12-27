@@ -16,6 +16,7 @@
 // selected by hand it selects no saved tab.
 
 import { isSavedTabKey, onlySavedSelected } from "./sessionKeys.ts";
+import { renameIn } from "./tabRename.ts";
 
 // The open tab ids the search (or Highlight Duplicates / Highlight recently
 // active tabs) selected and the user has not touched since.
@@ -45,6 +46,10 @@ export class SearchPicks {
 	unpickAll(selection : Set<number>) : void {
 		for (const id of this.picked) selection.delete(id);
 		this.picked.clear();
+	}
+	// the tab has a new id (./tabRename.ts)
+	rename(from : number, to : number) : void {
+		renameIn(this.picked, from, to);
 	}
 	// the whole selection went (Escape, a new highlight)
 	clear() : void {

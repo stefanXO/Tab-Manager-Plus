@@ -56,6 +56,7 @@ import {addOpenTabs, addedText, SavedAddResult} from "../savedAdd";
 import {openMoveIndices, shownOrder} from "../openMovePlan";
 import {splitByKind, planMove, planAdd, whyUnsavable, dropErrorText, openMoveVerdict, openSavedVerdict, refusalNotice, endedOutside, Left, MovePlan, AddPlan, Refusal, DropVerdict} from "../dropReasons";
 import {SavedWrites, SavedChange} from "../savedWrites";
+import {NewIds, renameIn} from "../tabRename";
 import {stampUpdated} from "../savedUpdated";
 import {moveUndoRecord, undoMove, emptiedText, undoneText, UndoOffers, MoveUndo} from "../moveUndo";
 import {SESSIONS_PERMISSION, STILL_OPEN_TEXT, closedText, notReopenedText, liveRecords} from "@helpers/closeUndo";
@@ -479,6 +480,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		browser.tabs.onUpdated.removeListener(this.runSlowUpdate);
 		browser.tabs.onMoved.removeListener(this.runSlowUpdate);
 		browser.tabs.onRemoved.removeListener(this.runUpdate);
+		browser.tabs.onReplaced.removeListener(this.tabReplaced);
 		browser.tabs.onReplaced.removeListener(this.runSlowUpdate);
 		browser.tabs.onDetached.removeListener(this.runUpdate);
 		browser.tabs.onAttached.removeListener(this.runUpdate);
@@ -1306,6 +1308,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		browser.tabs.onUpdated.addListener(this.runSlowUpdate);
 		browser.tabs.onMoved.addListener(this.runSlowUpdate);
 		browser.tabs.onRemoved.addListener(this.runUpdate);
+		browser.tabs.onReplaced.addListener(this.tabReplaced);
 		browser.tabs.onReplaced.addListener(this.runSlowUpdate);
 		browser.tabs.onDetached.addListener(this.runUpdate);
 		browser.tabs.onAttached.addListener(this.runUpdate);
@@ -2142,10 +2145,33 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			colors: s.sortOrder === "color" ? idMap<string>(this.live.get(S.windowColors)) : undefined
 		});
 	}
+	// A tab has a new id (../tabRename.ts): what the page remembers by the old
+	// one goes on with it, before the next update() takes the tab for a closed
+	// one. With the selection empty, "Close selected tabs" means the current tab.
+	private readonly newIds = new NewIds();
+	private readonly tabReplaced = (added : number, removed : number) => {
+		this.newIds.add(removed, added);
+		const s = this.state;
+		const tab = s.tabsbyid.get(removed);
+		if (tab) {
+			// the tile's own object: its clicks go to the new id at once
+			tab.id = added;
+			s.tabsbyid.delete(removed);
+			s.tabsbyid.set(added, tab);
+		}
+		renameIn(s.selection, removed, added);
+		renameIn(s.hiddenTabs, removed, added);
+		this.searchPicks.rename(removed, added);
+		this.setState((now) => ({
+			lastSelect: now.lastSelect === removed ? added : now.lastSelect,
+			keyCursor: now.keyCursor === removed ? added : now.keyCursor
+		}));
+	}
 	update = async () => {
 		// the order (windowAge) and when each window was last active are the
 		// worker's records, followed in `live`: only the windows are asked for
 		const windows = await browser.windows.getAll({ populate: true });
+		for (const w of windows) this.newIds.apply(w.tabs || []);
 		const patch = this.windowState(this.sorted(windows, this.state));
 		for (let id of this.state.selection.keys()) {
 			// saved tabs are never in tabsbyid (sessionSync drops the ones that are gone)
