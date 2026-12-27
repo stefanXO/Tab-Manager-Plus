@@ -1,0 +1,25 @@
+name: claude review
+
+# Asks the private repo stefanXO/tab-manager-review to review a PR. Sends only
+# the PR number. The private side checks author, draft state and branch again.
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+
+permissions: {}
+
+jobs:
+  ask:
+    if: >-
+      github.event.pull_request.user.login == 'mastef' &&
+      github.event.sender.login == 'mastef' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask for a review
+        env:
+          GH_TOKEN: ${{ secrets.REVIEW_DISPATCH_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh workflow run review.yml --repo stefanXO/tab-manager-review --ref main -f pr="$PR"
