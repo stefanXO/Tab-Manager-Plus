@@ -53,6 +53,12 @@ describe("draggedSaved", () => {
 });
 
 describe("savedTabsToOpen", () => {
+	test("with its title and whether it was asleep, for a tab that comes back asleep", () => {
+		const keys = new SavedTabKeys();
+		const saved = [{ id: "s", tabs: [{ index: 0, url: "https://a.test/", title: "A", discarded: true }] }];
+		assert.deepEqual(savedTabsToOpen([keys.key("s", 0)], saved, keys), [{ url: "https://a.test/", pinned: false, title: "A", discarded: true }]);
+	});
+
 	test("url and pinned of the dragged tab", () => {
 		const keys = new SavedTabKeys();
 		assert.deepEqual(savedTabsToOpen([keys.key("s1", 0)], sessions, keys), [{ url: "https://a.test/", pinned: true }]);

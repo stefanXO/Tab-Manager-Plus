@@ -16,7 +16,7 @@
 
 // from this many tabs on, open and coming back together, they come back asleep
 export const SLEEP_FROM = 5;
-// a page without a title is not waited for longer than this
+// a page's title is waited for this long, from when its server answered
 export const TITLE_WAIT_MS = 5000;
 
 // the parts of a closed or saved tab read here
@@ -49,18 +49,23 @@ export interface LoadingTab {
 	discarded? : boolean;
 }
 
-// Whether the tab has its address and its page's own title (until that comes
-// the browser shows the address, without "https://"), or has loaded.
-export function readyToSleep(tab : LoadingTab) : boolean {
-	if (!tab.url || tab.url === "about:blank") return false;
-	if (tab.status === "complete") return true;
+// Whether the tab has its address and shows its title. `title`: the one it had
+// before; a page may show another first ("Loading", a check of the browser), which
+// a tab asleep would keep. Without it: any title of its own (until that comes
+// the browser shows the address, without "https://"), or loaded.
+export function readyToSleep(tab : LoadingTab, title? : string) : boolean {
+	if (!hasAddress(tab)) return false;
 	const plain = (s : string) => s.toLowerCase().replace(/^[a-z-]+:\/\//, "").replace(/^www\./, "").replace(/\/$/, "");
-	return !!tab.title && plain(tab.title) !== plain(tab.url);
+	if (title && plain(title) !== plain(tab.url!)) return tab.title === title;
+	return tab.status === "complete" || (!!tab.title && plain(tab.title) !== plain(tab.url!));
+}
+function hasAddress(tab : LoadingTab) : boolean {
+	return !!tab.url && tab.url !== "about:blank";
 }
 
 export interface SleepBrowser {
 	get(id : number) : Promise<LoadingTab>;
-	// resolves with the tab: Edge and older Chrome give it a new id
+	// resolves with the tab: Edge and some versions of Chrome give it a new id
 	discard(id : number) : Promise<{ id? : number } | void>;
 }
 
@@ -72,7 +77,8 @@ export interface SleepBrowser {
 export const WATCH_MS = 10000;
 const TRIES = 2;
 interface Waiting {
-	// TITLE_WAIT_MS, WATCH_MS are over
+	title? : string;
+	// TITLE_WAIT_MS, WATCH_MS are over, from when its server answered
 	late : boolean;
 	over : boolean;
 	// the browser is being asked just now; how often the tab went to sleep
@@ -88,23 +94,10 @@ export class Sleeper {
 		this.api = api;
 		this.times = again ? TRIES : 1;
 	}
-	add(id : number) : Promise<void> {
+	// `title`: the one it had before, if known
+	add(id : number, title? : string) : Promise<void> {
 		if (this.waiting.has(id)) return Promise.resolve();
-		const own : Waiting = { late: false, over: false, asked: false, slept: 0 };
-		// the id may change meanwhile
-		const now = () => [...this.waiting].find(([, w]) => w === own)?.[0];
-		own.timer = setTimeout(() => {
-			own.late = true;
-			own.timer = setTimeout(() => {
-				own.over = true;
-				// one whose server has not answered yet still sleeps when it does
-				const at = now();
-				if (at !== undefined && own.slept) this.drop(at);
-			}, WATCH_MS - TITLE_WAIT_MS);
-			const at = now();
-			if (at !== undefined) void this.look(at);
-		}, TITLE_WAIT_MS);
-		this.waiting.set(id, own);
+		this.waiting.set(id, { title, late: false, over: false, asked: false, slept: 0 });
 		return this.look(id);
 	}
 	// tabs.onUpdated
@@ -112,13 +105,14 @@ export class Sleeper {
 		const own = this.waiting.get(id);
 		if (!own || own.asked) return;
 		if (tab.active) return this.drop(id);
+		if (hasAddress(tab) && !own.timer) this.startClock(own);
 		if (tab.discarded) {
 			// Firefox made it so, or this is the news of the sleep below
 			own.slept = Math.max(own.slept, 1);
 			if (own.slept >= this.times) this.drop(id);
 			return;
 		}
-		if (!readyToSleep(tab) && !(own.late && tab.url && tab.url !== "about:blank")) return;
+		if (!readyToSleep(tab, own.title) && !(own.late && hasAddress(tab))) return;
 		own.asked = true;
 		const made = await this.api.discard(id).catch(() => null);
 		own.asked = false;
@@ -130,11 +124,30 @@ export class Sleeper {
 			this.waiting.set(made.id, own);
 		}
 	}
-	// tabs.onRemoved
+	// tabs.onActivated: the user went to it, or the browser made it active and
+	// another one since (a window coming back): only the first counts
+	async visited(id : number) : Promise<void> {
+		if (this.waiting.has(id)) await this.look(id);
+	}
+	// tabs.onRemoved, or it is about to be closed
 	drop(id : number) : void {
 		const own = this.waiting.get(id);
 		if (own) clearTimeout(own.timer);
 		this.waiting.delete(id);
+	}
+	private startClock(own : Waiting) : void {
+		// the id may change meanwhile
+		const now = () => [...this.waiting].find(([, w]) => w === own)?.[0];
+		own.timer = setTimeout(() => {
+			own.late = true;
+			own.timer = setTimeout(() => {
+				own.over = true;
+				const at = now();
+				if (at !== undefined) this.drop(at);
+			}, WATCH_MS - TITLE_WAIT_MS);
+			const at = now();
+			if (at !== undefined) void this.look(at);
+		}, TITLE_WAIT_MS);
 	}
 	private async look(id : number) : Promise<void> {
 		const tab = await this.api.get(id).catch(() => undefined);

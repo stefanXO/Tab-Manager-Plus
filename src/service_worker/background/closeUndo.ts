@@ -8,7 +8,7 @@
 import * as S from "@strings";
 import * as browser from 'webextension-polyfill';
 import {holdWindow, releaseWindow} from "@background/limitHold";
-import {createTab, sleepTabs} from "@background/asleep";
+import {createTab, letBe, sleepTabs} from "@background/asleep";
 import {getSetting} from "@helpers/settings";
 import {setLocalStorage} from "@helpers/storage";
 import {REMOVE_WAIT_MS, CloseRecords, Queue, closeAndNote, closedText, plainChrome, startUndo, undoClose, reopenedFromStore, reopenedToStore, replacedTab} from "@helpers/closeUndo";
@@ -30,11 +30,14 @@ async function readReopened() {
 async function writeReopened(reopened : Reopened) {
 	await browser.storage.session.set({ [S.closeUndoReopened]: reopenedToStore(reopened) }).catch((e) => console.error(e));
 }
-// Edge and older Chrome give a tab a new id when it goes to sleep: noted here
-// at once, for an Undo under way, and with what Undos opened again
+// Edge and some versions of Chrome give a tab a new id when it goes to sleep:
+// noted here at once (the new id's old one, the old id's new one), for a close
+// or an Undo under way, and with what Undos opened again
 const replaced = new Map<number, number>();
+const renamed = new Map<number, number>();
 function tabReplaced(added : number, removed : number) : Promise<void> {
 	replaced.set(added, removed);
+	renamed.set(removed, added);
 	return jobs.run(async () => {
 		const reopened = await readReopened();
 		// no Undo to come knows any tab
@@ -103,6 +106,19 @@ function removeWindow(id : number) : Promise<void> {
 	});
 }
 
+// Closes a tab, also one that got a new id since the windows were read. The
+// news of that may come a moment after the browser refused the old one.
+async function removeTab(id : number) : Promise<void> {
+	try {
+		await browser.tabs.remove(id);
+	} catch (e) {
+		if (!renamed.has(id)) await new Promise((r) => setTimeout(r, 100));
+		const now = renamed.get(id);
+		if (now === undefined) throw e;
+		await removeTab(now);
+	}
+}
+
 // Closes the tabs `ids` (or the window `windowId`). Answers the record's id
 // and its notice's text, or nothing when nothing closed. Each close is a
 // record of its own, with its own Undo.
@@ -115,9 +131,11 @@ export function closeTabs(ids : number[] = [], windowId? : number) : Promise<{ i
 			windows: () => browser.windows.getAll({ populate: true }),
 			tabIds: async (id) => (await browser.tabs.query({ windowId: id })).map((t) => t.id!),
 			removeWindow,
-			removeTab: (id) => browser.tabs.remove(id),
+			removeTab,
+			before: (id) => replaced.get(id),
 			closed: async () => record && records.closed(record.id, Date.now()),
 		}, Date.now(), async (s) => {
+			for (const t of s.tabs) letBe(t.id);
 			// storage full or failing: the close goes on, without an Undo
 			record = await records.add(s).catch((e) => { console.error(e); return undefined; });
 		});

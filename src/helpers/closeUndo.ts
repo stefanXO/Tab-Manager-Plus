@@ -37,8 +37,7 @@ export interface ClosedTab {
 	pinned : boolean;
 	active : boolean;
 	incognito : boolean;
-	// it was asleep; its title, for Firefox to show while it is asleep again
-	// (./asleep.ts)
+	// it was asleep; its title, to come back asleep with (./asleep.ts)
 	discarded? : boolean;
 	title? : string;
 	// Firefox container; tab group
@@ -113,8 +112,7 @@ export interface OpenWindow {
 
 // The step for closing `tabs` of `windows` (which carry all their tabs): a
 // window all of whose tabs go closes whole. Null when there is nothing.
-// `titles`: with their titles (Firefox, which needs them for tabs asleep).
-export function closeStep(tabs : readonly OpenTab[], windows : readonly OpenWindow[], at : number, titles = false) : CloseStep | null {
+export function closeStep(tabs : readonly OpenTab[], windows : readonly OpenWindow[], at : number) : CloseStep | null {
 	const ids = new Set(tabs.map((t) => t.id).filter((id) => typeof id === "number"));
 	const closed : ClosedTab[] = [];
 	const seen = new Set<number>();
@@ -127,7 +125,7 @@ export function closeStep(tabs : readonly OpenTab[], windows : readonly OpenWind
 			url: t.pendingUrl || t.url || "",
 			windowId: t.windowId, index: t.index, pinned: !!t.pinned, active: !!t.active, incognito: !!t.incognito,
 			...(t.discarded ? { discarded: true } : {}),
-			...(titles && t.title ? { title: t.title } : {}),
+			...(t.title ? { title: t.title } : {}),
 			...(t.cookieStoreId ? { cookieStoreId: t.cookieStoreId } : {}),
 			...(typeof t.groupId === "number" && t.groupId >= 0 ? { groupId: t.groupId } : {}),
 		});
@@ -192,6 +190,8 @@ export interface CloseBrowser {
 	removeTab(id : number) : Promise<unknown>;
 	// every remove came back
 	closed?() : Promise<unknown>;
+	// as UndoBrowser.before
+	before?(tabId : number) : number | undefined;
 }
 
 // Closes the tabs `ids` (or the window `windowId` with all its tabs) and
@@ -215,7 +215,7 @@ export async function closeAndNote(ids : readonly number[], windowId : number | 
 		if (shown.length && shown.every((t) => want.has(t.id))) for (const t of w.tabs!) want.add(t.id);
 	}
 	const noted = windows.flatMap((w) => w.tabs || []).filter((t) => want.has(t.id));
-	const step = closeStep(noted, windows, at, api.firefox);
+	const step = closeStep(noted, windows, at);
 	if (!step) {
 		for (const t of tabs) await settle(api.removeTab(t.id!));
 		return null;
@@ -226,7 +226,7 @@ export async function closeAndNote(ids : readonly number[], windowId : number | 
 	// window's close button. Such a window is not noted as closed (the note
 	// says tabs); one whose new tab comes while the note is kept still closes
 	// tab by tab.
-	const gained = async (id : number) => (await api.tabIds(id).catch(() => [] as number[])).some((t) => !want.has(t));
+	const gained = async (id : number) => (await api.tabIds(id).catch(() => [] as number[])).some((t) => !want.has(t) && !want.has(api.before?.(t)));
 	const stays = new Set<number>();
 	for (const w of step.windows) if (await gained(w.id)) stays.add(w.id);
 	if (stays.size) step.windows = step.windows.filter((w) => !stays.has(w.id));
@@ -606,9 +606,9 @@ export interface UndoBrowser {
 	moveTab?(tabId : number, index : number) : Promise<unknown>;
 	// the setting: tabs may come back asleep; puts them to sleep
 	asleep? : boolean;
-	sleep?(tabIds : number[]) : void;
+	sleep?(tabs : { id : number, title? : string }[]) : void;
 	// the id tab `tabId` had before the browser gave it that one (putting a
-	// tab to sleep does, in Edge and older Chrome), if any
+	// tab to sleep does, in Edge and some versions of Chrome), if any
 	before?(tabId : number) : number | undefined;
 	// the noted tabs still open, left alone (CloseRecords.watch); told before
 	// anything opens, which takes a while: they may close meanwhile
@@ -733,10 +733,10 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 	const coming = record.steps.flatMap((s) => s.tabs);
 	const flags = comeAsleep(coming, !!api.asleep, openTabs.size);
 	const asleep = new Set(coming.filter((t, i) => flags[i]));
-	const toSleep : number[] = [];
+	const toSleep : { id : number, title? : string }[] = [];
 	const reopen = (t : ClosedTab, to : number | undefined) => {
 		if (typeof to !== "number") return;
-		if (asleep.has(t)) toSleep.push(to);
+		if (asleep.has(t)) toSleep.push({ id: to, ...(t.title ? { title: t.title } : {}) });
 		olds.set(to, [...idsOf(t.id)]);
 		// also for the id an Undo before gave it, closed again since: closes
 		// that noted that one

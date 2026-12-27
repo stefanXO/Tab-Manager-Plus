@@ -13,6 +13,7 @@ const sleeper = new Sleeper({
 // must stay synchronous (registered at worker start, as the other listeners)
 export function setupSleepListeners() {
 	browser.tabs.onUpdated.addListener((tabId, change, tab) => { void sleeper.updated(tabId, tab); });
+	browser.tabs.onActivated.addListener(({tabId}) => { void sleeper.visited(tabId); });
 	browser.tabs.onRemoved.addListener((tabId) => sleeper.drop(tabId));
 }
 
@@ -21,9 +22,15 @@ export async function openTabCount() : Promise<number> {
 	return (await browser.tabs.query({})).length;
 }
 
-// puts these tabs to sleep, each as soon as it can be; not waited for
-export function sleepTabs(ids : readonly (number | undefined)[]) : void {
-	for (const id of ids) if (typeof id === "number") void sleeper.add(id);
+// Puts these tabs to sleep, each as soon as it can be (`title`: the one it had
+// before); not waited for.
+export function sleepTabs(tabs : readonly { id? : number, title? : string }[]) : void {
+	for (const t of tabs) if (typeof t.id === "number") void sleeper.add(t.id, t.title);
+}
+
+// this tab is about to be closed: it needs no sleep (which could change its id)
+export function letBe(id : number) : void {
+	sleeper.drop(id);
 }
 
 // tabs.create for a tab that comes back, `asleep` or not. Firefox makes it

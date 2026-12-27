@@ -31,10 +31,9 @@ describe("what a close notes", () => {
 		assert.deepEqual(s.windows, [{ id: 2, incognito: false, left: 100, top: 0, width: 1000, height: 700, state: "maximized" }]);
 	});
 
-	test("a tab that was asleep is noted so; titles only when asked for (Firefox)", () => {
+	test("a tab that was asleep is noted so, and its title", () => {
 		const ws : OpenWindow[] = [{ id: 9, tabs: [{ id: 5, windowId: 9, index: 0, url: "https://a.test/", title: "A", discarded: true }] }];
-		assert.deepEqual([closeStep(ws[0].tabs!, ws, NOW)!.tabs[0].discarded, closeStep(ws[0].tabs!, ws, NOW)!.tabs[0].title], [true, undefined]);
-		assert.equal(closeStep(ws[0].tabs!, ws, NOW, true)!.tabs[0].title, "A");
+		assert.deepEqual([closeStep(ws[0].tabs!, ws, NOW)!.tabs[0].discarded, closeStep(ws[0].tabs!, ws, NOW)!.tabs[0].title], [true, "A"]);
 	});
 
 	test("a tab that is loading: the address it is going to; its container and group; a popup window's type", () => {
@@ -111,6 +110,12 @@ describe("closing (the worker)", () => {
 		late.api.tabIds = async () => kept2 ? [20, 21, 99] : [20, 21];
 		await closeAndNote([], 2, late.api, NOW, async () => { kept2 = true; });
 		assert.deepEqual(late.calls, [["removeTab", 20], ["removeTab", 21]]);
+	});
+
+	test("a tab that got a new id after the windows were read (it went to sleep) is no new tab: the window still closes whole", async () => {
+		const { api, calls } = closer();
+		await closeAndNote([20, 21], undefined, { ...api, tabIds: async () => [20, 121], before: (id) => id === 121 ? 21 : undefined }, NOW, async () => {});
+		assert.deepEqual(calls, [["removeWindow", 2]]);
 	});
 
 	test("a window's close button: the window with all its tabs", async () => {
@@ -926,17 +931,21 @@ describe("Undos one after the other (each close its own record)", () => {
 			const w = await b.closeWindowOf("t0");
 			w.steps[0].tabs[2].active = true;
 			w.steps[0].tabs[0].pinned = true;
-			const slept : number[][] = [], asked : boolean[] = [];
+			const slept : number[][] = [], asked : boolean[] = [], titles : unknown[] = [], shown : unknown[] = [];
+			for (const t of w.steps[0].tabs) t.title = "T " + t.url;
 			const create = b.undo.createTab;
-			b.undo.createTab = async (d) => { asked.push(!!d.asleep); return create(d); };
+			b.undo.createTab = async (d) => { asked.push(!!d.asleep); if (d.asleep) shown.push(d.title); return create(d); };
 			b.undo.asleep = on;
-			b.undo.sleep = (ids) => { slept.push(ids); };
+			b.undo.sleep = (tabs) => { slept.push(tabs.map((t) => t.id)); titles.push(...tabs.map((t) => t.title)); };
 			await undoClose(w, b.undo, false);
-			return { slept, asked, row: [...b.windows.values()].at(-1)! };
+			return { slept, asked, titles, shown, row: [...b.windows.values()].at(-1)! };
 		};
 		const r = await run(12, true);
 		assert.deepEqual(r.slept, [r.row.filter((_, i) => i !== 0 && i !== 2)]);
 		assert.equal(r.asked.filter((x) => x).length, 10);
+		// with the titles they had
+		const wanted = names(12).filter((_, i) => i !== 0 && i !== 2).map((n) => "T " + n);
+		assert.deepEqual([r.titles, r.shown], [wanted, wanted]);
 		// one tab (X) is open
 		assert.equal((await run(4, true)).slept.length, 1);
 		assert.deepEqual((await run(3, true)).slept, []);

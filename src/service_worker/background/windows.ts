@@ -134,7 +134,7 @@ export async function createWindowWithSessionTabs(session: ISavedSession, tabId:
 	// the saved tabs that opened, for the tab the window shows at the end
 	const restored : RestoredTab[] = [];
 
-	const toSleep : (number | undefined)[] = [];
+	const toSleep : { id? : number, title? : string }[] = [];
 
 	// the tab limit leaves the tabs of a saved window alone (limitHold.ts)
 	holdWindow(newWindow.id);
@@ -173,7 +173,7 @@ export async function createWindowWithSessionTabs(session: ISavedSession, tabId:
 					console.log(error.message);
 				});
 				if (made && made.id !== undefined) restored.push({id: made.id, active: !!fTab.active});
-				if (made && sleeps) toSleep.push(made.id);
+				if (made && sleeps) toSleep.push({id: made.id, title: session.tabs[i].title});
 			} catch (e) {
 				console.log("couldn't restore tab");
 				console.error(e);

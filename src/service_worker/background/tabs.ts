@@ -98,7 +98,7 @@ export async function openSavedTabs(windowId : number, index : number | undefine
 		const asleep = new Set(tabs.filter((t, i) => flags[i]));
 		const opened = await openTabsAt(async (data, tab) => {
 			const made = await createTab(data, asleep.has(tab), tab.title);
-			if (asleep.has(tab)) sleepTabs([made.id]);
+			if (asleep.has(tab)) sleepTabs([{ id: made.id, title: tab.title }]);
 			return made;
 		}, windowId, index, tabs, IS_FIREFOX);
 		return opened.length;

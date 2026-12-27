@@ -40,6 +40,14 @@ describe("when a loading tab can sleep", () => {
 		assert.equal(readyToSleep({ url, title: "a.test/page", status: "complete" }), true);
 		assert.equal(readyToSleep({ url: "about:blank", title: "New Tab", status: "complete" }), false);
 	});
+
+	test("when its title is known: with that one, not with one the page shows before it", () => {
+		const url = "https://a.test/";
+		assert.equal(readyToSleep({ url, title: "Loading", status: "complete" }, "My document"), false);
+		assert.equal(readyToSleep({ url, title: "My document" }, "My document"), true);
+		// noted before its title came: the address says nothing
+		assert.equal(readyToSleep({ url, title: "A" }, "a.test"), true);
+	});
 });
 
 describe("the sleeper", () => {
@@ -112,6 +120,57 @@ describe("the sleeper", () => {
 		assert.deepEqual(slept, []);
 	});
 
+	test("a page that never shows the known title sleeps when the time is over, counted from its server's answer", async (t) => {
+		t.mock.timers.enable({ apis: ["setTimeout"] });
+		const tabs : Record<number, LoadingTab> = { 1: { url: "" } };
+		const { sleeper, slept } = make(tabs);
+		await sleeper.add(1, "Inbox (3)");
+		// a slow server
+		t.mock.timers.tick(3 * WATCH_MS);
+		await new Promise((r) => setImmediate(r));
+		tabs[1] = { url, title: "Loading" };
+		await sleeper.updated(1, tabs[1]);
+		tabs[1] = { url, title: "Inbox (4)", status: "complete" };
+		await sleeper.updated(1, tabs[1]);
+		t.mock.timers.tick(TITLE_WAIT_MS - 1);
+		await new Promise((r) => setImmediate(r));
+		assert.deepEqual(slept, []);
+		t.mock.timers.tick(1);
+		await new Promise((r) => setImmediate(r));
+		assert.deepEqual(slept, [1]);
+		// and is let go of in the end
+		t.mock.timers.tick(WATCH_MS);
+		await sleeper.updated(1, tabs[1]);
+		assert.deepEqual(slept, [1]);
+	});
+
+	test("a tab the user went to and left again stays awake; one the browser made active for a moment does not", async () => {
+		const tabs : Record<number, LoadingTab> = { 1: { url: "", active: false }, 2: { url: "" } };
+		const { sleeper, slept } = make(tabs);
+		await sleeper.add(1);
+		await sleeper.add(2);
+		tabs[1].active = true;
+		await sleeper.visited(1);
+		await sleeper.visited(2);
+		for (const id of [1, 2]) await sleeper.updated(id, { url, title: "A" });
+		assert.deepEqual(slept, [2]);
+	});
+
+	test("while the browser is asked, news of the tab asks no second time; a tab let go of runs no timer", async (t) => {
+		const cleared = t.mock.method(globalThis, "clearTimeout");
+		let done = () => {};
+		const slept : number[] = [];
+		const sleeper = new Sleeper({ get: async () => ({ url, title: "A" }), discard: (id) => { slept.push(id); return new Promise((r) => { done = () => r(undefined); }); } }, true);
+		const first = sleeper.add(1);
+		await new Promise((r) => setImmediate(r));
+		await sleeper.updated(1, { url, title: "A" });
+		assert.deepEqual(slept, [1]);
+		done();
+		await first;
+		sleeper.drop(1);
+		assert.equal(cleared.mock.callCount(), 1);
+	});
+
 	test("a page without a title is waited for only so long; one without an address stays awake", async (t) => {
 		t.mock.timers.enable({ apis: ["setTimeout"] });
 		const { sleeper, slept } = make({ 1: { url, title: "a.test" }, 2: { url: "" } });
@@ -123,6 +182,8 @@ describe("the sleeper", () => {
 		assert.deepEqual(slept, [1]);
 		// its server answers at last
 		await sleeper.updated(2, { url });
+		assert.deepEqual(slept, [1]);
+		await sleeper.updated(2, { url, title: "B" });
 		assert.deepEqual(slept, [1, 2]);
 	});
 });
