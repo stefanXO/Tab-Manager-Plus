@@ -7,7 +7,7 @@ export const manual = (why) => Object.assign(new Error(why), {manual: true})
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
 export function checks(ctx) {
-	const {h, OUT, EXT, sleep, savedRec, DAY, tabSel, savedSel, K, Page, headless} = ctx
+	const {h, OUT, EXT, sleep, savedRec, DAY, tabSel, savedSel, K, Page, Panel, headless} = ctx
 	const page = (t) => h.page(t)
 	const list = []
 	const add = (id, name, patches, fn, extra = {}) => list.push({id, name, patches, fn, ...extra})
@@ -1088,6 +1088,145 @@ export function checks(ctx) {
 		return 'option stored on; after focusing First, Second and Spare are minimized (' + JSON.stringify(states) + ')'
 	})
 
+	// =====================================================================
+	// TAB GROUPS (Firefox 139 and newer; the permission comes with the install)
+	// =====================================================================
+	const groupIds = (w) => h.api(`return (await B.tabs.query({windowId: A})).sort((a, b) => a.index - b.index).map((t) => t.groupId)`, w)
+	const groupsIn = (w) => h.api(`return (await B.tabGroups.query({windowId: A})).map((g) => [g.title, g.color])`, w)
+	// the first two tabs of the window in the red group "Work"; MANUAL where the browser has no tab groups
+	async function makeGroup(w) {
+		if (!await h.api(`return !!(B.tabGroups && B.tabs.group)`)) throw manual('this browser has no tab groups (tabGroups API)')
+		return h.api(`const t = (await B.tabs.query({windowId: A})).sort((a, b) => a.index - b.index); const id = await B.tabs.group({tabIds: [t[0].id, t[1].id], createProperties: {windowId: A}}); await B.tabGroups.update(id, {title: 'Work', color: 'red'}); return id`, w)
+	}
+	add('G01', 'Tab groups: a group made in the browser shows a name label over its two tiles; through the ⋯ menu: rename, recolor, add the selected tab, Ungroup (the tabs stay)', '-', async () => {
+		const {w2} = await fixture({saved: false, prefsWindow: false})
+		const g = await makeGroup(w2)
+		const p = await openPopup('tab', 'tab', {saved: false})
+		await p.waitFor(`document.querySelector('.tab-group-label .group-name') ? true : false`, 8000)
+		expect(await p.ev(`return [...document.querySelectorAll('.tab-group-label .group-name')].map((e) => e.textContent)`), ['Work'], 'group labels')
+		expect(await p.ev(`return document.querySelectorAll('.tab-group-box, .tab-group-header').length`), 0, 'boxes and header rows in Blocks')
+		expect(await titlesWith(p, 'grouped'), ['Delta', 'Echo'], 'tabs marked as grouped')
+		const s = await shot(p, 'G01')
+		await h.api(`await B.tabGroups.update(A, {title: 'Play'})`, g)
+		await p.waitFor(`document.querySelector('.tab-group-label .group-name').textContent === 'Play'`, 8000)
+		// the menu: ⋯ shows on hover
+		const openMenu = async () => {
+			await p.hover('.tab-group-label', 0.25)
+			await p.click('.tab-group-label .group-more')
+			await p.waitFor(`document.querySelector('.group-menu') ? true : false`, 5000)
+		}
+		await openMenu()
+		expect(await p.ev(`return document.activeElement && document.activeElement.classList.contains('group-name-input')`), true, 'the name field has the focus')
+		await p.click('.group-swatch[data-color="green"]')
+		await settleExpect(() => groupsIn(w2), [['Play', 'green']], 'group after a swatch')
+		expect(await p.ev(`return document.querySelectorAll('.group-menu').length`), 1, 'menus open after a swatch')
+		await p.ev(`document.querySelector('.group-name-input').select()`)
+		await p.type('Reading')
+		await p.press(K.Enter)
+		await settleExpect(() => groupsIn(w2), [['Reading', 'green']], 'group after Enter in the name field')
+		await p.waitFor(`document.querySelector('.group-menu') ? false : true`, 5000)
+		// Foxtrot selected by a search (a right-click or Ctrl+click does not select in a headless Firefox on a Mac)
+		await typeIn(p, 'Foxtrot')
+		await settleExpect(() => selectedOf(p), ['Foxtrot'], 'selected tabs')
+		await openMenu()
+		expect(await p.ev(`const e = document.querySelector('.group-menu-item[data-action="add"]'); return e ? e.textContent : null`), 'Add selected tabs1', 'the add entry')
+		await p.click('.group-menu-item[data-action="add"]')
+		await settle(async () => (await groupIds(w2)).every((id) => id === g), true, 6000)
+		expect((await groupIds(w2)).every((id) => id === g), true, 'Foxtrot added to the group')
+		await p.press(K.Escape); await sleep(300)
+		await openMenu()
+		await p.click('.group-menu-item[data-action="ungroup"]')
+		await settleExpect(() => groupIds(w2), [-1, -1, -1], 'group ids after Ungroup')
+		expect(await titlesOf(w2), ['Delta', 'Echo', 'Foxtrot'], 'tabs of the window')
+		await p.waitFor(`document.querySelector('.tab-group-label, .group-menu') ? false : true`, 5000)
+		return 'label "Work" over Delta and Echo, a rename in the browser followed; the menu recolored, renamed, added Foxtrot and ungrouped, three loose tabs left, ' + s
+	})
+	add('G02', 'Tab groups: with the popup in another window, select a tab and "Group selected": the new group is made in the tab\'s own window', '-', async () => {
+		const {w1, w2} = await fixture({saved: false, prefsWindow: false})
+		await makeGroup(w2)
+		const p = await openPopup('tab', 'tab', {saved: false})
+		// selected by a search (a right-click or Ctrl+click does not select in a headless Firefox on a Mac)
+		await typeIn(p, 'Foxtrot')
+		await settleExpect(() => selectedOf(p), ['Foxtrot'], 'selected tabs')
+		await h.api(`await B.windows.update(A, {focused: true})`, w1)
+		try {
+			await p.waitFor(`document.querySelector('#window-${w2} .group-selected') ? true : false`, 8000)
+		} catch (e) {
+			throw new Error('no "Group selected" in the window of the selected tab; its action row: ' + await p.ev(`return document.querySelector('#window-' + arguments[0] + ' .window-actions, #window-' + arguments[0]).outerHTML.replace(/<svg[\s\S]*?<\/svg>/g, '').slice(-900)`, w2) + ' ' + await shot(p, 'G02-fail'))
+		}
+		await p.click('#window-' + w2 + ' .group-selected')
+		await settle(async () => (await groupsIn(w2)).length, 2, 6000)
+		expect(await titlesOf(w2), ['Delta', 'Echo', 'Foxtrot'], 'tabs of the window the tab was in')
+		expect((await groupsIn(w2)).length, 2, 'groups in that window')
+		expect(await titlesOf(w1), ['Alpha', 'Bravo', 'Charlie'], 'tabs of the focused window')
+		return 'Foxtrot stayed in its window, in a second group there; the focused window kept its three tabs, ' + await shot(p, 'G02')
+	})
+	add('G03', 'Tab groups: save a window with a group, close it, restore it: the group is back with its name and color, in the restored window', '-', async () => {
+		const {w1, w2} = await fixture({saved: false, prefsWindow: false})
+		await makeGroup(w2)
+		const p = await openPopup('tab', 'tab', {saved: false})
+		await p.waitFor(`document.querySelector('.tab-group-label') ? true : false`, 8000)
+		await p.click('#window-' + w2 + ' .tabaction.save')
+		const saved = await settle(() => h.api(`const {sessions} = await B.storage.local.get('sessions'); return Object.values(sessions || {}).map((s) => (s.tabGroups || []).map((g) => [g.title, g.color]))`), [[['Work', 'red']]], 6000)
+		expect(saved, [[['Work', 'red']]], 'groups the saved window remembers')
+		const before = await allWindowIds()
+		await h.api(`await B.windows.remove(A)`, w2)
+		await h.api(`await B.windows.update(A, {focused: true})`, w1)
+		await sleep(400)
+		const nw = await h.api(`const {sessions} = await B.storage.local.get('sessions'); return await B.runtime.sendMessage({command: 'create_window_with_session_tabs', session: Object.values(sessions)[0], tab_id: null})`)
+		await settle(() => groupsIn(nw), [['Work', 'red']], 8000)
+		expect(await groupsIn(nw), [['Work', 'red']], 'groups in the restored window')
+		const ids = await groupIds(nw)
+		if (!(ids.length === 3 && ids[0] !== -1 && ids[0] === ids[1] && ids[2] === -1)) throw new Error('group ids in the restored window: ' + JSON.stringify(ids))
+		expect(await titlesOf(w1), ['Alpha', 'Bravo', 'Charlie'], 'tabs of the focused window')
+		expect(await groupIds(w1), [-1, -1, -1], 'group ids of the focused window')
+		return 'saved with [Work, red], restored into window ' + nw + ' with the first two tabs in the group; the focused window untouched'
+	})
+	add('G04', 'Tab groups: a click on the label collapses the group in the browser; expanding it in the browser shows its tabs in the popup again', '-', async () => {
+		const {w2} = await fixture({saved: false, prefsWindow: false})
+		const g = await makeGroup(w2)
+		// the active tab outside the group, as a browser collapses only around it
+		await h.api(`const t = (await B.tabs.query({windowId: A})).sort((a, b) => a.index - b.index); await B.tabs.update(t[2].id, {active: true})`, w2)
+		const p = await openPopup('tab', 'tab', {saved: false})
+		await p.waitFor(`document.querySelector('.tab-group-label') ? true : false`, 8000)
+		await p.click('.tab-group-label', 0.25)
+		await settle(() => h.api(`return (await B.tabGroups.get(A)).collapsed`, g), true, 6000)
+		expect(await h.api(`return (await B.tabGroups.get(A)).collapsed`, g), true, 'the browser\'s group collapsed')
+		await p.waitFor(`document.querySelectorAll('.window:not(.session) .tab.grouped').length === 0`, 6000)
+		expect(await p.ev(`const l = document.querySelector('.tab-group-label'); return [l.classList.contains('collapsed'), (l.querySelector('.group-count') || {}).textContent]`), [true, '2'], 'the label collapsed, with the count')
+		const s = await shot(p, 'G04')
+		await h.api(`await B.tabGroups.update(A, {collapsed: false})`, g)
+		await p.waitFor(`document.querySelectorAll('.window:not(.session) .tab.grouped').length === 2`, 8000)
+		expect(await titlesWith(p, 'grouped'), ['Delta', 'Echo'], 'tabs shown again after expanding in the browser')
+		return 'the label click collapsed the browser\'s group, the popup kept the label with the count; expanded in the browser, Delta and Echo are back, ' + s
+	})
+
+	add('G05', 'Tab groups: "Move to new window" in the group\'s ⋯ menu puts the whole group in a new window with its name and color, and leaves no blank tab (dragging a group is a hand check: real drags are MANUAL in a headless Firefox)', '-', async () => {
+		const {w2} = await fixture({saved: false, prefsWindow: false})
+		const g = await makeGroup(w2)
+		const p = await openPopup('tab', 'tab', {saved: false})
+		await p.waitFor(`document.querySelector('.tab-group-label') ? true : false`, 8000)
+		await p.hover('.tab-group-label', 0.25)
+		await p.click('.tab-group-label .group-more')
+		await p.waitFor(`document.querySelector('.group-menu-item[data-action="move-window"]') ? true : false`, 5000)
+		expect(await p.ev(`return [...document.querySelectorAll('.group-menu-item')].map((e) => e.dataset.action)`), ['new-tab', 'move-window', 'ungroup', 'delete'], 'menu entries')
+		await p.click('.group-menu-item[data-action="move-window"]')
+		// the whole result at once: the group in another window, and that window
+		// holding exactly the group's two tabs (the blank tab gone)
+		let now = w2
+		let done = false
+		for (const t0 = Date.now(); !done && Date.now() - t0 < 10000;) {
+			await sleep(150)
+			now = await h.api(`return (await B.tabGroups.get(A)).windowId`, g)
+			done = now !== w2 && same(await titlesOf(now), ['Delta', 'Echo'])
+		}
+		if (!done) throw new Error('after "Move to new window": the group is in window ' + now + ' (was ' + w2 + '), its tabs: ' + JSON.stringify(await titlesOf(now)) + ', groups: ' + JSON.stringify(await h.api(`return (await B.tabGroups.query({})).map((x) => [x.id, x.title, x.color, x.windowId])`)))
+		expect(await groupsIn(now), [['Work', 'red']], 'groups in the new window')
+		expect(await titlesOf(now), ['Delta', 'Echo'], 'tabs of the new window')
+		expect(await titlesOf(w2), ['Foxtrot'], 'tabs left in the old window')
+		return 'the group moved to window ' + now + ' with [Work, red] and its two tabs, no blank tab; Foxtrot stayed'
+	})
+
 	// ------------------------------------------------------------ Undo for closing open tabs and windows (#362)
 	// Ctrl on Windows and Linux, Cmd on a Mac (the popup reads the platform)
 	const MODK = process.platform === 'darwin' ? K.Meta : K.Ctrl
@@ -1096,6 +1235,81 @@ export function checks(ctx) {
 	// Ctrl+click on Windows and Linux, Cmd+click on a Mac (p.ctrlClick presses Ctrl everywhere)
 	const modClick = async (p, sel) => { const at = await p.point(sel); await p.clickAt(at.x, at.y, 0, [MODK]) }
 	const windowsByTitles = () => h.api(`return (await B.windows.getAll({populate: true})).map((w) => w.tabs.map((t) => t.title || t.url).join(' '))`)
+
+	add('G06', 'Tab groups: "Delete group" in the group\'s ⋯ menu closes its tabs; Undo brings the group back with its name, color and tabs, in its place', '362', async () => {
+		const {w2} = await fixture({saved: false, prefsWindow: false, extraStorage: {closeUndoAsked: true}})
+		await makeGroup(w2)
+		const p = await openPopup('tab', 'tab', {saved: false})
+		await p.waitFor(`document.querySelector('.tab-group-label') ? true : false`, 8000)
+		await p.hover('.tab-group-label', 0.25)
+		await p.click('.tab-group-label .group-more')
+		await p.waitFor(`document.querySelector('.group-menu-item[data-action="delete"]') ? true : false`, 5000)
+		await p.click('.group-menu-item[data-action="delete"]')
+		expect(await undoNotice(p), 'Closed 2 tabs', 'notice')
+		await settleExpect(() => titlesOf(w2), ['Foxtrot'], 'tabs left after Delete group')
+		expect(await groupsIn(w2), [], 'groups after Delete group')
+		await p.click('.notice.undo .notice-undo')
+		await settleExpect(() => titlesOf(w2), ['Delta', 'Echo', 'Foxtrot'], 'tabs after Undo')
+		await settleExpect(() => groupsIn(w2), [['Work', 'red']], 'groups after Undo')
+		const ids = await groupIds(w2)
+		if (!(ids[0] !== -1 && ids[0] === ids[1] && ids[2] === -1)) throw new Error('group ids after Undo: ' + JSON.stringify(ids))
+		const s = await shot(p, 'G06')
+		await p.close()
+		return 'Delta and Echo closed with one notice; Undo brought [Work, red] back around them, before Foxtrot, ' + s
+	})
+
+	add('G07', 'Tab groups: in the real toolbar popup (the panel, not a tab) the group\'s ⋯ menu stays open and works: a swatch recolors the group, typing keeps the menu, Escape closes it', '-', async () => {
+		const {w2} = await fixture({saved: false, prefsWindow: false, extraStorage: {tabWidth: 600, tabHeight: 400}})
+		await makeGroup(w2)
+		const more = '.tab-group-label .group-more'
+		const p = new Panel(h)
+		// MANUAL when Firefox shows no panel
+		await p.open({ready: more})
+		try {
+			// past the opening animation and the scroll to the active tab
+			await sleep(2000)
+			await p.hover('.tab-group-label', 0.25, true)
+			await sleep(500)
+			await p.api(`
+				const s = P.__g07 = {opened: 0, resizes: 0, sameSize: 0, scrolls: 0}
+				let w = P.innerWidth, h = P.innerHeight
+				P.addEventListener('resize', () => { s.resizes++; if (w === P.innerWidth && h === P.innerHeight) s.sameSize++; w = P.innerWidth; h = P.innerHeight }, true)
+				P.document.addEventListener('scroll', () => { s.scrolls++ }, true)
+				new P.MutationObserver((records) => { for (const r of records) for (const n of r.addedNodes) if (n.nodeType === 1 && n.classList.contains('group-menu')) s.opened++ }).observe(P.document.body, {childList: true})
+				return 1`)
+			const seen = () => p.api(`return {...P.__g07, menus: P.document.querySelectorAll('.group-menu').length, cards: P.document.querySelectorAll('.stats-card.shown').length}`)
+			const open = async (when) => {
+				const s = await seen()
+				if (!s.opened) throw new Error('the menu did not open ' + when + ': ' + JSON.stringify(s))
+				if (s.menus !== 1 || s.opened !== 1) throw new Error('the menu closed ' + when + ': ' + JSON.stringify(s))
+				return s
+			}
+			await p.click(more)
+			await sleep(1500)
+			await open('within 1.5 s of the click on ⋯')
+			await p.hover('.group-menu-item')
+			await sleep(800)
+			await open('with the pointer on an entry')
+			// its help card comes up
+			await p.hover(more)
+			await sleep(800)
+			const card = await open('with the pointer on ⋯')
+			await p.click('.group-swatch[data-color="green"]')
+			await settleExpect(() => groupsIn(w2), [['Work', 'green']], 'group after a swatch')
+			await sleep(500)
+			await open('after a swatch')
+			// keys sent to the browser window are not sure to reach the panel: the page gets them as DOM events
+			await p.api(`const i = P.document.querySelector('.group-name-input'); Object.getOwnPropertyDescriptor(P.HTMLInputElement.prototype, 'value').set.call(i, 'Play'); i.dispatchEvent(new P.Event('input', {bubbles: true})); return 1`)
+			await sleep(500)
+			const s = await open('while the name was typed')
+			expect(await p.api(`return P.document.querySelector('.group-name-input').value`), 'Play', 'the name field')
+			await p.api(`P.document.querySelector('.group-name-input').dispatchEvent(new P.KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true})); return 1`)
+			await settleExpect(async () => (await seen()).menus, 0, 'menus after Escape')
+			await sleep(300)
+			expect(await groupsIn(w2), [['Work', 'green']], 'group after Escape (the typed name is dropped)')
+			return 'panel by ' + p.how + ': the menu stayed through ' + s.resizes + ' resize events (' + s.sameSize + ' at the same size) and ' + s.scrolls + ' scrolls, recolored the group and closed on Escape; help cards up over ⋯: ' + card.cards
+		} finally { await p.close() }
+	})
 
 	add('U1', 'Undo a close without the sessions permission: middle click a tab, the Undo notice, the Undo button: the tab is back in its place', '362', async () => {
 		const {w1} = await fixture({extraStorage: {closeUndoAsked: true}})

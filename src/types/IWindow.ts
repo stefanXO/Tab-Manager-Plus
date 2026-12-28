@@ -1,4 +1,5 @@
 import {Layout} from "../helpers/settings";
+import type {TabGroup} from "../helpers/tabGroups";
 import {SearchQuery} from "../popup/search";
 import * as browser from "webextension-polyfill";
 
@@ -12,6 +13,10 @@ export interface IWindow {
 	// compact mode: the automatic name ends in "+ 3" instead of "& 3 more"
 	compact?: boolean,
 	tabs: browser.Tabs.Tab[],
+	// the browser's tab groups and the ones folded in the popup
+	tabGroups?: Map<number, TabGroup>,
+	// the popup uses tab groups: "Group selected" and the saved bars show
+	groupsOn?: boolean,
 	searchActive: boolean,
 	// the search, for the matched parts of a title (bold in List view)
 	query?: SearchQuery | null,

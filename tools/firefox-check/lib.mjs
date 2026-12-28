@@ -42,7 +42,7 @@ export function servePages() {
 const wrap = (body) => `const B = window.wrappedJSObject.browser; const A = arguments[0]; return (async () => { ${body} })().then((r) => JSON.stringify(r === undefined ? null : r))`
 
 export class Harness {
-	constructor({port = 2871, headless = false, profile, extPath, log = console.log} = {}) {
+	constructor({port = Number(process.env.FFCHECK_PORT) || 2871, headless = false, profile, extPath, log = console.log} = {}) {
 		this.port = port; this.headless = headless; this.profile = profile; this.extPath = extPath; this.log = log
 		this.m = new Marionette(port)
 		this.pages = []
@@ -250,6 +250,124 @@ export class Page {
 	}
 	async shot(name) { return this.h.shot(this, name) }
 	async close() { try { await this.h.api(`await B.windows.remove(A)`, this.windowId) } catch {} }
+}
+
+// ---- the real toolbar popup panel. Marionette lists no handle for it: its page is reached from the control page
+// (extension.getViews), real mouse input goes through the browser window (chrome context) the panel is part of
+const short = (e) => String(e && e.message || e).slice(0, 600)
+const timed = (p, ms, what) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(what + ': no answer in ' + ms + ' ms')), ms) })]).finally(() => clearTimeout(t)) }
+const PANEL_PREFS = ['extensions.openPopupWithoutUserGesture.enabled', 'ui.popup.disable_autohide']
+const VIEW = `const P = B.extension.getViews({type: 'popup'}).filter((v) => v.location.pathname === '/popup.html').pop(); if (!P) throw new Error('no popup view');`
+
+export class Panel {
+	constructor(h) { this.h = h; this.how = null; this.errors = [] }
+	// Opens it over the control page's window and waits for `ready` (a selector) in its page. Throws with
+	// `manual` when Firefox showed no panel at all, a plain error when the page came without `ready`.
+	// `pin`: the add-on's button on the toolbar, not in the extensions panel; `autohide`: Firefox may close the
+	// panel on a focus change, as for a user
+	async open({ready, pin = true, autohide = false}) {
+		const {h, errors} = this
+		await h.api(`const w = await B.windows.update((await B.tabs.getCurrent()).windowId, {focused: true}); return w.id`)
+		this.button = await h.chrome(`
+			Services.prefs.setBoolPref(arguments[0].prefs[0], true)
+			Services.prefs.setBoolPref(arguments[0].prefs[1], !arguments[0].autohide)
+			if (window.innerWidth < 1000 || window.innerHeight < 700) window.resizeTo(Math.max(window.outerWidth, 1100), Math.max(window.outerHeight, 740))
+			const id = arguments[0].id.toLowerCase().replace(/[^a-z0-9_-]/g, '_') + '-browser-action'
+			try {
+				if (arguments[0].pin) window.CustomizableUI.addWidgetToArea(id, 'nav-bar')
+				return id + ' in ' + JSON.stringify(window.CustomizableUI.getPlacementOfWidget(id))
+			} catch (e) { return 'not placed: ' + e }`, {id: GECKO_ID, pin, autohide, prefs: PANEL_PREFS})
+		await h.api(`await B.action.setPopup({popup: 'popup.html?popup=true'})`)
+		let page = false
+		const shown = async () => {
+			let last = ''
+			for (const t0 = Date.now(); Date.now() - t0 < 8000;) {
+				try { if (await this.api(`return !!P.document.querySelector(A)`, ready)) return true; page = true; last = 'the popup page has no ' + ready } catch (e) { last = short(e) }
+				await sleep(150)
+			}
+			errors.push('  then: ' + last)
+			return false
+		}
+		const ways = {
+			'action.openPopup({windowId})': () => h.api(`await B.action.openPopup({windowId: (await B.tabs.getCurrent()).windowId})`),
+			'action.openPopup()': () => h.api(`await B.action.openPopup()`),
+			'browserActionFor(extension).openPopup (chrome)': () => h.chrome(`return (async () => {
+				const {ExtensionParent} = ChromeUtils.importESModule('resource://gre/modules/ExtensionParent.sys.mjs')
+				await ExtensionParent.apiManager.global.browserActionFor(WebExtensionPolicy.getByID(arguments[0]).extension).openPopup(window, true)
+				return 1 })()`, GECKO_ID),
+		}
+		for (const [name, open] of Object.entries(ways)) {
+			// an open that never answers may still have shown the panel: shown() decides
+			try { await timed(open(), 10000, name) } catch (e) { errors.push(name + ': ' + short(e)) }
+			if (await shown()) { this.how = name; return this }
+			errors.push(name + ': no usable panel')
+			await this.hide()
+		}
+		await this.close()
+		throw Object.assign(new Error((page ? 'the panel opened, its page was not ready:\n  ' : 'the panel could not be opened:\n  ') + errors.join('\n  ')), {manual: !page})
+	}
+	async hide() {
+		try { await this.h.chrome(`for (const b of document.querySelectorAll('.webextension-popup-browser')) b.closest('panel')?.hidePopup(); return 1`) } catch {}
+		await sleep(700)
+	}
+	async close() {
+		await this.hide()
+		try { await this.h.chrome(`for (const p of arguments[0]) Services.prefs.clearUserPref(p); return 1`, PANEL_PREFS) } catch {}
+	}
+	// async function body over `P` (the popup page's window), `B` and `A`; result as JSON
+	api(body, arg) { return this.h.api(VIEW + body, arg) }
+
+	// page point -> point in the browser window, where the panel's <browser> is
+	async #at(x, y) {
+		const o = await this.h.chrome(`const b = document.querySelector('.webextension-popup-browser'); if (!b) return null; const r = b.getBoundingClientRect(); return {x: r.left + b.clientLeft, y: r.top + b.clientTop}`)
+		if (!o) throw new Error('the panel is gone')
+		return {x: Math.round(o.x + x), y: Math.round(o.y + y)}
+	}
+	// Marionette's pointer actions, then Firefox's own test input (whichever this version has): the second only
+	// when the first brought no real event to the page, two clicks would undo each other. Throws `manual` when
+	// neither did.
+	async #input(type, x, y, actions, types) {
+		const p = await this.#at(x, y)
+		const m = this.h.m
+		await this.api(`if (!P.__input) { const n = P.__input = {mousemove: 0, mousedown: 0}; for (const t of ['mousemove', 'mousedown']) P.document.addEventListener(t, (e) => { if (e.isTrusted) n[t]++ }, true) } return 1`)
+		const count = () => this.api('return P.__input[A]', type)
+		const n = await count()
+		let why = 'nothing reached the page'
+		try {
+			await m.setContext('chrome')
+			try { await m.actions([{type: 'pointer', id: 'mouse', parameters: {pointerType: 'mouse'}, actions: [{type: 'pointerMove', ...p, duration: 0, origin: 'viewport'}, ...actions]}]) } finally { await m.setContext('content') }
+		} catch (e) { why = short(e) }
+		await sleep(150)
+		if (await count() > n) return
+		let why2 = 'nothing reached the page'
+		try {
+			await this.h.chrome(`
+				for (const type of arguments[0].types) {
+					const n = type === 'mousemove' ? 0 : 1
+					if (typeof window.synthesizeMouseEvent === 'function') window.synthesizeMouseEvent(type, arguments[0].x, arguments[0].y, {button: 0, clickCount: n}, {})
+					else window.windowUtils.sendMouseEvent(type, arguments[0].x, arguments[0].y, 0, n, 0)
+				}
+				return 1`, {...p, types})
+		} catch (e) { why2 = short(e) }
+		await sleep(150)
+		if (await count() === n) throw Object.assign(new Error('no real ' + type + ' reached the panel; actions: ' + why + '; test input: ' + why2), {manual: true})
+	}
+	move(x, y) { return this.#input('mousemove', x, y, [], ['mousemove']) }
+	clickAt(x, y) { return this.#input('mousedown', x, y, [{type: 'pointerDown', button: 0}, {type: 'pointerUp', button: 0}], ['mousemove', 'mousedown', 'mouseup']) }
+	// centre (or a fraction of the width) of the first match; `scroll`: into view first
+	async point(sel, fx = 0.5, scroll = false) {
+		const r = await this.api(`
+			const el = P.document.querySelector(A.sel)
+			if (!el) return null
+			if (A.scroll) el.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'})
+			const b = el.getBoundingClientRect()
+			return {x: b.left + b.width * A.fx, y: b.top + b.height / 2, w: b.width}`, {sel, fx, scroll})
+		if (!r) throw new Error('not in the panel: ' + sel)
+		if (!r.w) throw new Error('not shown in the panel: ' + sel)
+		return r
+	}
+	async hover(sel, fx, scroll) { const p = await this.point(sel, fx, scroll); await this.move(p.x, p.y) }
+	async click(sel) { const p = await this.point(sel); await this.clickAt(p.x, p.y) }
 }
 
 // ---- fixtures

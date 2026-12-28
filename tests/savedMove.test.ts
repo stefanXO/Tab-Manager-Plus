@@ -297,6 +297,30 @@ describe("PendingDeletes.renumber while a delete is being written", () => {
 	});
 });
 
+describe("moveSavedTabs: tab groups", () => {
+	const grouped = () : Record<string, W> => {
+		const s = store();
+		(s.s1.tabs[1] as T & { groupId? : number }).groupId = 7;
+		(s.s1.tabs[2] as T & { groupId? : number }).groupId = 7;
+		return s;
+	};
+	const gid = (stored : Record<string, W>, id : string) => stored[id].tabs.map((t) => (t as T & { groupId? : number }).groupId);
+	test("a tab moved to another saved window loses its group", () => {
+		const before = grouped();
+		const r = moveSavedTabs(before, [ref("s1", 1)], { sessionId: "s2", index: 0, before: true })!;
+		assert.deepEqual(gid(r.stored, "s2"), [undefined, undefined, undefined]);
+		assert.equal(Object.hasOwn(r.stored.s2.tabs[0], "groupId"), false);
+		// the stored objects are not changed
+		assert.deepEqual(gid(before, "s1"), [undefined, 7, 7, undefined]);
+		// the one left behind keeps it
+		assert.deepEqual(gid(r.stored, "s1"), [undefined, 7, undefined]);
+	});
+	test("a tab moved inside its saved window keeps its group", () => {
+		const r = moveSavedTabs(grouped(), [ref("s1", 1)], { sessionId: "s1", index: 3, before: false })!;
+		assert.deepEqual(gid(r.stored, "s1"), [undefined, 7, undefined, 7]);
+	});
+});
+
 describe("movedText", () => {
 	test("one tab, several, with the saved windows left empty", () => {
 		assert.deepEqual(movedText(1, "Research", 0), { topText: "Moved 1 saved tab to “Research”", bottomText: " " });

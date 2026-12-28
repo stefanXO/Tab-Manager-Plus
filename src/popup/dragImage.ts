@@ -80,3 +80,28 @@ export function setStackImage(dataTransfer : DataTransfer | null | undefined, ti
 		setTimeout(() => stack.remove(), 0);
 	}
 }
+
+// The drag image of a tab group's drag (TabGroupHeader.tsx): a card with a
+// bar in the group's colour (`color`, a css colour), its name and how many
+// tabs go, like the label it was dragged from (css/components/drag.css).
+// The pointer holds it near its top left corner.
+export function setGroupImage(dataTransfer : DataTransfer | null | undefined, name : string, color : string, count : number) : void {
+	if (!dataTransfer || typeof dataTransfer.setDragImage !== "function") return;
+	const card = document.createElement("div");
+	card.className = "drag-group";
+	card.setAttribute("aria-hidden", "true");
+	card.style.setProperty("--group-color", color);
+	const title = document.createElement("span");
+	title.className = "drag-group-name";
+	title.textContent = name;
+	const tabs = document.createElement("span");
+	tabs.className = "drag-group-count";
+	tabs.textContent = count === 1 ? "1 tab" : stackLabel(count);
+	card.append(title, tabs);
+	document.body.append(card);
+	try {
+		dataTransfer.setDragImage(card, 10, 10);
+	} finally {
+		setTimeout(() => card.remove(), 0);
+	}
+}

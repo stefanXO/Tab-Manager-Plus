@@ -93,7 +93,21 @@ describe("the Chrome manifest", () => {
 	// asking for it up front cannot disable the extension on update
 	test("asks for system.display up front, not as an optional permission", () => {
 		assert.ok(realBase.permissions.includes("system.display"));
-		assert.equal((realBase.optional_permissions || []).includes("system.display"), false);
+		assert.equal((realBase.optional_permissions ?? []).includes("system.display"), false);
+	});
+
+	// the whole lists: a permission added to either is a decision, as a
+	// required one that warns disables the extension on update
+	test("asks for exactly these permissions", () => {
+		assert.deepEqual(realBase.permissions, ["tabs", "contextMenus", "storage", "unlimitedStorage", "favicon", "alarms", "system.display"]);
+		assert.deepEqual(realBase.optional_permissions, ["sessions", "tabGroups"]);
+	});
+
+	// tabGroups shows a question when asked for, so it is only optional,
+	// and the switch in the options asks for it from a click
+	test("offers tabGroups as an optional permission only", () => {
+		assert.ok(realBase.optional_permissions.includes("tabGroups"));
+		assert.equal(realBase.permissions.includes("tabGroups"), false);
 	});
 });
 
@@ -126,9 +140,15 @@ describe("the Firefox manifest", () => {
 	// close; in Firefox also the button in the window's name box).
 	test("offers sessions as an optional permission only, in both browsers", () => {
 		assert.deepEqual(firefox.optional_permissions, ["sessions"]);
-		assert.deepEqual(realBase.optional_permissions, ["sessions"]);
+		assert.ok(realBase.optional_permissions.includes("sessions"));
 		assert.equal(firefox.permissions.includes("sessions"), false);
 		assert.equal(realBase.permissions.includes("sessions"), false);
+	});
+
+	// Firefox asks nothing for tab groups, so it is a plain permission there
+	test("has tabGroups as a plain permission, not an optional one", () => {
+		assert.ok(firefox.permissions.includes("tabGroups"));
+		assert.equal(firefox.optional_permissions.includes("tabGroups"), false);
 	});
 
 	// Firefox opens a tab or window in a container (cookieStoreId: Undo of a

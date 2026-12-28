@@ -45,6 +45,16 @@ const all = [
 	tab(W3, "Ask HN: How many tabs do you keep open?", "https://news.ycombinator.com/item?id=41234567", F("news.ycombinator.com")),
 ];
 for (const w of [W1, W2, W3]) all.filter((t) => t.windowId === w).forEach((t, i) => (t.index = i));
+// The browser's tab groups, only for a state that asks for them (shoot.mjs
+// `fake.groups`, read here as window.__fakeGroups: id, title, color,
+// collapsed and the ids of its tabs): every tab then has its groupId (-1 for
+// none) and chrome.tabGroups exists (at the end). Every other state has
+// neither, as a browser without the permission.
+const fakeGroups = (globalThis.__fakeGroups || []).map((g) => ({ ...g, windowId: all.find((t) => t.id === g.tabs[0]).windowId }));
+if (fakeGroups.length) {
+	for (const t of all) t.groupId = -1;
+	for (const g of fakeGroups) for (const id of g.tabs) all.find((t) => t.id === id).groupId = g.id;
+}
 // a state's own titles, set before load (shoot.mjs `titles`: tab id -> title)
 for (const t of all) if (globalThis.__fakeTitles && globalThis.__fakeTitles[t.id] != null) t.title = globalThis.__fakeTitles[t.id];
 
@@ -135,6 +145,12 @@ const sessions = {
 		sessionTab(2, "Mechanical keyboard - Amazon.com", "https://www.amazon.com/s?k=mechanical+keyboard", F("amazon.com")),
 	], [2400, 0, 1400, 900]),
 };
+// with the tab group states, "Conference reading" keeps two of its tabs in a
+// saved group, so its card shows them on their band with the name
+if ((globalThis.__fakeGroups || []).length) {
+	sessions.s1.tabGroups = [{ id: 601, title: "Wiki", color: "green", collapsed: false }];
+	for (const t of sessions.s1.tabs) t.groupId = t.index === 1 || t.index === 2 ? 601 : -1;
+}
 
 const store = {
 	layout: "blocks", tabWidth: 800, tabHeight: 600, animations: false, windowTitles: true, tabactions: true, badge: true,
@@ -260,5 +276,16 @@ globalThis.__fake = { storage, sessions: clone(sessions) };
 // across runs whatever else draws random numbers first.
 Math.random = () => 0.4218;
 // headless Chrome already defines window.chrome (without .runtime), so merge
-globalThis.chrome = Object.assign({}, globalThis.chrome, { runtime: { id: "demo" }, permissions, system: { display: { async getInfo() { return clone(displays); } } } });
+// The Chrome manifest's optional tabGroups ("Show tab groups" in the options,
+// helpers/tabGroups groupsOptional): only for a shot that asks for it
+// (shoot.mjs `optionalGroups`), so every other options shot is unchanged.
+const runtimeExtra = { getManifest: () => ({ optional_permissions: globalThis.__fakeOptionalGroups ? ["tabGroups"] : [] }) };
+globalThis.chrome = Object.assign({}, globalThis.chrome, { runtime: { id: "demo", ...runtimeExtra }, permissions, system: { display: { async getInfo() { return clone(displays); } } } });
+if (fakeGroups.length) {
+	globalThis.chrome.tabGroups = {
+		async query() { return fakeGroups.map(({ id, windowId, title, color, collapsed }) => ({ id, windowId, title, color, collapsed })); },
+		async update() {},
+		onCreated: event(), onUpdated: event(), onRemoved: event(), onMoved: event(),
+	};
+}
 export default { storage, windows, tabs, runtime, permissions, action, extension, commands };

@@ -3,6 +3,7 @@
 import * as browser from 'webextension-polyfill';
 import * as S from "@strings";
 import {settingsFromStored, Settings, SETTING_READ_KEYS} from "@helpers/settings";
+import {TabGroup, loadGroups, groupEvents, groupsOnNow} from "@helpers/tabGroups";
 import {LiveStorage, LiveMark} from "./liveStorage";
 
 // Everything the first render needs, fetched in parallel before the popup
@@ -24,6 +25,10 @@ export type LiveKey = typeof LIVE_KEYS[number];
 export interface BootData {
 	settings : Settings;
 	windows : browser.Windows.Window[];
+	// the browser's tab groups by id (empty without the tab groups API)
+	tabGroups : Map<number, TabGroup>;
+	// the tab groups are in use (the API is there and, if optional, the permission is granted)
+	groupsOn : boolean;
 	// the window order, the last-active times and the windows' names and
 	// colors, as storage has them now and from now on; of the saved windows
 	// it knows whether they changed (the manager keeps them, savedWrites.ts)
@@ -56,7 +61,7 @@ export function startLive() : LiveStorage<LiveKey> {
 function tabEvents() : { addListener : (fn : () => void) => void, removeListener : (fn : () => void) => void }[] {
 	const t = browser.tabs, w = browser.windows;
 	return [t.onCreated, t.onUpdated, t.onMoved, t.onRemoved, t.onReplaced, t.onDetached, t.onAttached, t.onActivated,
-		w.onFocusChanged, w.onCreated, w.onRemoved] as any[];
+		w.onFocusChanged, w.onCreated, w.onRemoved, ...groupEvents()] as any[];
 }
 
 export async function fetchBootData(version : string, live : LiveStorage<LiveKey>) : Promise<BootData> {
@@ -81,13 +86,14 @@ export async function fetchBootData(version : string, live : LiveStorage<LiveKey
 		const saved = browser.storage.local.get(S.sessions).then(
 			(stored) => stored[S.sessions] ?? {},
 			(e) => { console.error("the saved windows could not be read", e); return null; });
-		const [stored, windows] = await Promise.all([
+		const [stored, windows, { groupsOn, tabGroups }] = await Promise.all([
 			browser.storage.local.get([...SETTING_READ_KEYS, ...FIRST_KEYS]),
-			browser.windows.getAll({ populate: true })
+			browser.windows.getAll({ populate: true }),
+			groupsOnNow().then(async (on) => ({ groupsOn: on, tabGroups: on ? await loadGroups() : new Map<number, TabGroup>() }))
 		]);
 		live.take(stored, mark, FIRST_KEYS);
 		const settings = await settingsFromStored(version, stored);
-		return { settings, windows, live, mark, saved, changed, moved };
+		return { settings, windows, tabGroups, groupsOn, live, mark, saved, changed, moved };
 	} catch (e) {
 		// popup.tsx tries again: with new listeners
 		changed();

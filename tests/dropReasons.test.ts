@@ -194,7 +194,7 @@ describe("dropErrorText: the words of the notice", () => {
 	});
 
 	test("every reason has a short clause that reads on its own", () => {
-		const reasons : Left["reason"][] = ["target-window-gone", "target-tab-gone", "target-open-window-gone", "target-open-tab-gone", "dragged-saved-gone", "dragged-open-gone",
+		const reasons : Left["reason"][] = ["target-window-gone", "target-tab-gone", "target-open-window-gone", "target-open-tab-gone", "dragged-saved-gone", "dragged-open-gone", "dragged-group-gone",
 			"private-to-normal-window", "normal-to-private-window", "private-to-normal-saved", "normal-to-private-saved", "saved-private-to-normal", "saved-normal-to-private",
 			"no-address", "about-page", "move-refused", "open-failed"];
 		for (const reason of reasons) {
@@ -208,6 +208,8 @@ describe("dropErrorText: the words of the notice", () => {
 		assert.equal(leftClause({ reason: "no-address", n: 3 }), "3 tabs have no address");
 		assert.equal(leftClause({ reason: "dragged-open-gone", n: 2 }), "2 dragged tabs are closed");
 		assert.equal(leftClause({ reason: "dragged-open-gone", n: 1 }), "the dragged tab is closed");
+		assert.equal(leftClause({ reason: "dragged-group-gone", n: 3 }), "the dragged group is gone");
+		assert.equal(dropErrorText("moved", "tab", 3, 0, [{ reason: "dragged-group-gone", n: 3 }]), "Nothing moved: the dragged group is gone");
 	});
 
 	test("leftTotal", () => {

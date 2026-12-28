@@ -1,10 +1,10 @@
 "use strict";
 
-// Unit tests for clampPopupSize, frameWidth, capToRoom and roomFrom in src/helpers/popup_size.ts.
+// Unit tests for clampPopupSize, frameWidth, capToRoom, roomFrom and sizeChanged in src/helpers/popup_size.ts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { clampPopupSize, frameWidth, capToRoom, roomFrom, pageMinHeight, hidesTopBar, POPUP_MIN_HEIGHT, POPUP_MAX_HEIGHT } from "../src/helpers/popup_size.ts";
+import { clampPopupSize, frameWidth, capToRoom, roomFrom, pageMinHeight, hidesTopBar, sizeChanged, POPUP_MIN_HEIGHT, POPUP_MAX_HEIGHT } from "../src/helpers/popup_size.ts";
 import { SETTING_RULES } from "../src/popup/settingsFile.ts";
 
 test("the stored size stays in the options' range", () => {
@@ -130,4 +130,17 @@ test("sideways the room is never more than Firefox gives a panel", () => {
 	// 1366x768 at 250%: 546x307 CSS px. Firefox shows the panel 520 wide at
 	// most, 510 of it for the page; the page was 537 wide and cut at the right
 	assert.deepEqual(roomFrom({ left: 0, top: 0, width: 546.4, height: 307.2 }, 1.4, 69), { width: 506, height: 230 });
+});
+
+// Firefox's toolbar popup fires `resize` after every change of the page: the
+// group options menu closed on the one its own opening caused
+test("a resize event at the size the page already has is no new size", () => {
+	assert.equal(sizeChanged({ width: 800, height: 600 }, { width: 800, height: 600 }), false);
+	assert.equal(sizeChanged({ width: 800, height: 600 }, { width: 799, height: 600 }), true);
+	assert.equal(sizeChanged({ width: 800, height: 600 }, { width: 800, height: 420 }), true);
+});
+
+test("Chrome's 25px sizing pass is no new size", () => {
+	assert.equal(sizeChanged({ width: 800, height: 600 }, { width: 25, height: 600 }), false);
+	assert.equal(sizeChanged({ width: 800, height: 600 }, { width: NaN, height: 600 }), false);
 });

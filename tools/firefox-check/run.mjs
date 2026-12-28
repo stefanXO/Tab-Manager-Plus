@@ -9,7 +9,7 @@
 import {mkdirSync, rmSync, writeFileSync, existsSync, readdirSync, readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {spawnSync} from 'node:child_process'
-import {Harness, Page, root, OUT, EXT, sleep, savedRec, DAY, tabSel, savedSel, K, GECKO_ID} from './lib.mjs'
+import {Harness, Page, Panel, root, OUT, EXT, sleep, savedRec, DAY, tabSel, savedSel, K, GECKO_ID} from './lib.mjs'
 import {checks} from './checks.mjs'
 import {upgradeChecks} from './upgrade.mjs'
 import {writeResults} from './report.mjs'
@@ -50,7 +50,7 @@ try {
 		if (!st.ok) { h.noDrags = 'real OS drags do not complete in this session (self-test log ' + JSON.stringify(st.log) + '): screen locked or asleep, mouse touched, or another window on top. Every check that needs a drag is MANUAL for this run.'; console.error('WARNING: ' + h.noDrags) }
 		if (!h.noDrags) console.log('drag self-test ok')
 	}
-	const ctx = {h, OUT, EXT, sleep, savedRec, DAY, tabSel, savedSel, K, Page, headless}
+	const ctx = {h, OUT, EXT, sleep, savedRec, DAY, tabSel, savedSel, K, Page, Panel, headless}
 	const all = checks(ctx)
 	all.sort((a, b) => (a.late ? 1 : 0) - (b.late ? 1 : 0))
 	for (const c of all) {

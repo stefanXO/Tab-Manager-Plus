@@ -10,6 +10,7 @@ import type {StoredPrint, WindowSketch} from "@helpers/windows";
 import {firefoxCanOpen} from "@helpers/aboutPages";
 import {closeEmptyTab, EmptyTabApi, RestoredTab} from "@helpers/restoreActive";
 import {setWindowColor, setWindowName} from "@background/actions";
+import {restorePlan as groupPlan, groupsAvailable, groupNew, updateGroup, moveGroup, getGroup} from "@helpers/tabGroups";
 import {holdWindow, releaseWindow} from "@background/limitHold";
 import {findPopout, popoutOpening} from "@ui/open";
 import * as S from "@strings";
@@ -74,6 +75,31 @@ export async function createWindowWithTabs(tabs : browser.Tabs.Tab[], isIncognit
 	await browser.windows.update(w.id, {focused: true});
 }
 
+// A tab group to a new window of the same kind as its own (private or not, read
+// from the group's window here, not taken from the popup): the window
+// is made, the group moved into it (tabGroups.move keeps its tabs, name and
+// colour), the window's own blank tab closed, and the window focused, as a
+// move of the selected tabs to a new window does. In the worker, so it
+// finishes when the popup closes as the focus leaves it. The new window's id.
+export async function moveGroupToNewWindow(groupId : number) : Promise<number> {
+	if (!groupsAvailable()) throw new Error("this browser has no tab groups");
+	const group = await getGroup(groupId);
+	if (!group) throw new Error("the group is gone");
+	const from = await browser.windows.get(group.windowId);
+	const w = await browser.windows.create({incognito: !!from.incognito, focused: true});
+	const blank = w.tabs?.[0]?.id;
+	try {
+		await moveGroup(groupId, w.id, -1);
+	} catch (e) {
+		// nothing moved: the empty window goes again
+		await browser.windows.remove(w.id).catch(() => {});
+		throw e;
+	}
+	if (blank !== undefined) await closeEmptyTab(emptyTabApi, blank, w.id, []);
+	await browser.windows.update(w.id, {focused: true});
+	return w.id;
+}
+
 // browser.tabs behind the empty-tab step of a restore (helpers/restoreActive.ts)
 const emptyTabApi : EmptyTabApi = {
 	remove: (tabId) => browser.tabs.remove(tabId),
@@ -135,6 +161,8 @@ export async function createWindowWithSessionTabs(session: ISavedSession, tabId:
 	// the tab limit leaves the tabs of a saved window alone (limitHold.ts)
 	holdWindow(newWindow.id);
 	try {
+		// the created tab ids by their position in the saved window
+		const created = new Map<number, number>();
 		for (let i = 0; i < session.tabs.length; i++) {
 			let newTab = Object.keys(session.tabs[i])
 				.filter(function (key) {
@@ -163,10 +191,25 @@ export async function createWindowWithSessionTabs(session: ISavedSession, tabId:
 					console.log(error);
 					console.log(error.message);
 				});
+				if (made && typeof made.id === "number") created.set(i, made.id);
 				if (made && made.id !== undefined) restored.push({id: made.id, active: !!fTab.active});
 			} catch (e) {
 				console.log("couldn't restore tab");
 				console.error(e);
+			}
+		}
+		// the groups come back with a whole window, before the hold ends
+		if (tabId == null && groupsAvailable()) {
+			for (const entry of groupPlan(session.tabs, session.tabGroups)) {
+				try {
+					const ids = entry.positions.map((p) => created.get(p)).filter((id) : id is number => id !== undefined);
+					if (ids.length === 0) continue;
+					const id = await groupNew(ids, newWindow.id);
+					if (id === undefined) continue;
+					await updateGroup(id, {title: entry.group.title, color: entry.group.color, collapsed: entry.group.collapsed});
+				} catch (e) {
+					console.error("could not restore the tab group", entry.group.id, e);
+				}
 			}
 		}
 	} finally {

@@ -17,6 +17,8 @@
 // Unit tested in tests/closeUndo.test.ts.
 
 import { firefoxCanOpen, firefoxNewTab } from "./aboutPages.ts";
+import { savedGroups } from "./tabGroups.ts";
+import type { TabGroup, SavedTabGroup } from "./tabGroups.ts";
 
 export const SESSIONS_PERMISSION = { permissions: ["sessions" as const] };
 // a recently closed entry older than the close by more than this is not ours
@@ -65,6 +67,9 @@ export interface CloseStep {
 	// the tab ids of each window it closed tabs of, in their order: where
 	// each tab goes back, also when other closes came back before it
 	orders? : number[][];
+	// the tab groups its tabs were in (their groupId): name, color, collapsed.
+	// Only while the popup shows tab groups
+	groups? : SavedTabGroup[];
 }
 // what one Undo takes back: one close (undoClose also takes several steps,
 // oldest first)
@@ -106,7 +111,8 @@ export interface OpenWindow {
 
 // The step for closing `tabs` of `windows` (which carry all their tabs): a
 // window all of whose tabs go closes whole. Null when there is nothing.
-export function closeStep(tabs : readonly OpenTab[], windows : readonly OpenWindow[], at : number) : CloseStep | null {
+// `groups`: the open tab groups, to note the ones the tabs are in.
+export function closeStep(tabs : readonly OpenTab[], windows : readonly OpenWindow[], at : number, groups? : ReadonlyMap<number, SavedTabGroup>) : CloseStep | null {
 	const ids = new Set(tabs.map((t) => t.id).filter((id) => typeof id === "number"));
 	const closed : ClosedTab[] = [];
 	const seen = new Set<number>();
@@ -135,7 +141,8 @@ export function closeStep(tabs : readonly OpenTab[], windows : readonly OpenWind
 			if (w.type && w.type !== "normal") out.type = w.type;
 			return out;
 		});
-	return { at, tabs: closed, windows: windowsClosed, ...(orders.length ? { orders } : {}) };
+	const inGroups = groups ? savedGroups(closed, groups) : [];
+	return { at, tabs: closed, windows: windowsClosed, ...(orders.length ? { orders } : {}), ...(inGroups.length ? { groups: inGroups } : {}) };
 }
 
 // the notice's text
@@ -176,6 +183,8 @@ export interface CloseBrowser {
 	// selected tabs that are a whole window close one by one, not as a window
 	oneByOne? : boolean;
 	windows() : Promise<OpenWindow[]>;
+	// the open tab groups by id (none when the popup does not show them)
+	groups?() : Promise<ReadonlyMap<number, SavedTabGroup>>;
 	// the ids of a window's tabs now
 	tabIds(windowId : number) : Promise<number[]>;
 	removeWindow(id : number) : Promise<unknown>;
@@ -191,7 +200,7 @@ export interface CloseBrowser {
 // page asking "Leave?") is waited for REMOVE_WAIT_MS at most, so it holds up
 // no close or Undo after it; whether a tab really closed is seen at Undo.
 export async function closeAndNote(ids : readonly number[], windowId : number | undefined, api : CloseBrowser, at : number, keep : (step : CloseStep) => Promise<unknown>) : Promise<CloseStep | null> {
-	const all = await api.windows();
+	const [all, groups] = await Promise.all([api.windows(), api.groups?.().catch(() => undefined)]);
 	// Firefox View is a hidden tab Firefox makes itself: it goes with its
 	// window, but no Undo brings it back, nor is it in the browser's list
 	const windows = !api.firefox ? all : all.map((w) => ({ ...w, tabs: (w.tabs || []).filter((t) => !(t.hidden && t.url?.startsWith("about:firefoxview"))) }));
@@ -205,7 +214,7 @@ export async function closeAndNote(ids : readonly number[], windowId : number | 
 		if (shown.length && shown.every((t) => want.has(t.id))) for (const t of w.tabs!) want.add(t.id);
 	}
 	const noted = windows.flatMap((w) => w.tabs || []).filter((t) => want.has(t.id));
-	const step = closeStep(noted, windows, at);
+	const step = closeStep(noted, windows, at, groups);
 	if (!step) {
 		for (const t of tabs) await settle(api.removeTab(t.id!));
 		return null;
@@ -295,6 +304,8 @@ export interface WatchedTab {
 	// the window its close noted as closed, and that close's tab orders
 	window? : ClosedWindow;
 	orders? : number[][];
+	// the tab group it was in, as its close noted it
+	group? : SavedTabGroup;
 	// the window it is closing with (tabs.onRemoved comes before
 	// windows.onRemoved)
 	closingIn? : number;
@@ -386,8 +397,9 @@ export class CloseRecords {
 				const step = record.steps.find((x) => x.tabs.includes(t));
 				if (!step) continue;
 				const window = step.windows.find((w) => w.id === t.windowId && !w.byTabs);
+				const group = step.groups?.find((g) => g.id === t.groupId);
 				s.watched = s.watched.filter((w) => w.watch.id !== t.id);
-				s.watched.push({ watch: t, until: this.now() + WATCH_MS, ...(window ? { window } : {}), ...(step.orders ? { orders: step.orders } : {}) });
+				s.watched.push({ watch: t, until: this.now() + WATCH_MS, ...(window ? { window } : {}), ...(step.orders ? { orders: step.orders } : {}), ...(group ? { group } : {}) });
 			}
 		});
 	}
@@ -404,7 +416,7 @@ export class CloseRecords {
 			// the window closes whole or, after Stay, not at all: this one
 			// the user closed
 			s.watched = s.watched.filter((x) => x !== w && !(w.window && x.window?.id === w.window.id));
-			return w.window ? undefined : this.newRecord(s, { at: this.now(), done: this.now(), tabs: [w.watch], windows: [], ...(w.orders ? { orders: w.orders } : {}) });
+			return w.window ? undefined : this.newRecord(s, { at: this.now(), done: this.now(), tabs: [w.watch], windows: [], ...(w.orders ? { orders: w.orders } : {}), ...(w.group ? { groups: [w.group] } : {}) });
 		});
 	}
 	// windows.onRemoved: the watched tabs that closed with window `windowId`
@@ -416,7 +428,8 @@ export class CloseRecords {
 			s.watched = s.watched.filter((w) => w.closingIn !== windowId);
 			const windows = [...new Map(gone.flatMap((w) => w.window ? [[w.window.id, w.window] as const] : [])).values()];
 			const orders = [...new Map(gone.flatMap((w) => w.orders || []).map((o) => [o.join(), o])).values()];
-			return this.newRecord(s, { at: this.now(), done: this.now(), tabs: gone.map((w) => w.watch), windows, orders });
+			const groups = [...new Map(gone.flatMap((w) => w.group ? [[w.group.id, w.group] as const] : [])).values()];
+			return this.newRecord(s, { at: this.now(), done: this.now(), tabs: gone.map((w) => w.watch), windows, orders, ...(groups.length ? { groups } : {}) });
 		});
 	}
 	// `edit` answers false when it changed nothing
@@ -575,6 +588,20 @@ export interface OpenData {
 	cookieStoreId? : string;
 	groupId? : number;
 }
+// the tab group calls of the Undo; every one may reject. Which groups are
+// open is read from the tabs: `list` is empty and `update` does nothing in a
+// worker that has no tabGroups API (yet)
+export interface GroupBrowser {
+	// the open groups by id, for their collapsed state
+	list() : Promise<ReadonlyMap<number, TabGroup>>;
+	// the open tabs by id
+	tabs() : Promise<ReadonlyMap<number, { groupId? : number, windowId? : number, active? : boolean }>>;
+	join(tabIds : number[], groupId : number, windowId : number) : Promise<unknown>;
+	// a new group in that window; its id
+	make(tabIds : number[], windowId : number) : Promise<number | undefined>;
+	update(groupId : number, props : Partial<Pick<TabGroup, "title" | "color" | "collapsed">>) : Promise<unknown>;
+}
+
 // the browser calls the Undo needs; every one may reject
 export interface UndoBrowser {
 	// left out without the "sessions" permission
@@ -594,6 +621,8 @@ export interface UndoBrowser {
 	// the noted tabs still open, left alone (CloseRecords.watch); told before
 	// anything opens, which takes a while: they may close meanwhile
 	stillOpen?(tabs : ClosedTab[]) : Promise<unknown>;
+	// tab groups; left out when the popup does not show them
+	groups? : GroupBrowser;
 	firefox : boolean;
 	log?(...args : unknown[]) : void;
 }
@@ -605,24 +634,26 @@ export interface UndoBrowser {
 export interface Reopened {
 	windows : Map<number, number>;
 	tabs : Map<number, number>;
+	// tab groups made again
+	groups : Map<number, number>;
 	orders : { at : number, ids : number[] }[];
 }
 export function newReopened() : Reopened {
-	return { windows: new Map(), tabs: new Map(), orders: [] };
+	return { windows: new Map(), tabs: new Map(), groups: new Map(), orders: [] };
 }
 // As kept in storage.session (the worker may stop between two Undos): ids
 // and tab orders only, no addresses. An order goes once no record can need
 // it any more: twice PRUNE_MS after its close.
 export function reopenedToStore(r : Reopened) : unknown {
-	return { windows: [...r.windows], tabs: [...r.tabs], orders: r.orders };
+	return { windows: [...r.windows], tabs: [...r.tabs], groups: [...r.groups], orders: r.orders };
 }
 export function reopenedFromStore(value : unknown, now : number) : Reopened {
-	const v = (value && typeof value === "object" ? value : {}) as { windows? : unknown, tabs? : unknown, orders? : unknown };
+	const v = (value && typeof value === "object" ? value : {}) as { windows? : unknown, tabs? : unknown, groups? : unknown, orders? : unknown };
 	const pairs = (x : unknown) => (Array.isArray(x) ? x : []).filter((p) : p is [number, number] =>
 		Array.isArray(p) && p.length === 2 && typeof p[0] === "number" && typeof p[1] === "number");
 	const orders = (Array.isArray(v.orders) ? v.orders : []).filter((o) : o is { at : number, ids : number[] } =>
 		!!o && typeof o.at === "number" && o.at > now - 2 * PRUNE_MS && Array.isArray(o.ids) && o.ids.every((x : unknown) => typeof x === "number"));
-	return { windows: new Map(pairs(v.windows)), tabs: new Map(pairs(v.tabs)), orders };
+	return { windows: new Map(pairs(v.windows)), tabs: new Map(pairs(v.tabs)), groups: new Map(pairs(v.groups)), orders };
 }
 // a map's newest id for `id` (an id opened again, maybe more than once)
 function newest(map : Map<number, number>, id : number) : number {
@@ -659,6 +690,61 @@ async function openTab<D extends OpenData, R>(open : (data : D) => Promise<R>, d
 	return null;
 }
 
+// the groups the open tabs are in, each with its window
+function groupsOf(tabs : ReadonlyMap<number, { groupId? : number, windowId? : number }>) : Map<number, number> {
+	const out = new Map<number, number>();
+	for (const t of tabs.values()) if (t.groupId !== undefined && t.groupId >= 0 && t.windowId !== undefined) out.set(t.groupId, t.windowId);
+	return out;
+}
+
+// Puts the tabs an Undo opened again back into the tab groups their closes
+// noted (`steps`, the newest first). A group that is still open, or that an
+// Undo before made again, takes them and stays as it is now. One that went
+// with its last tab is made again with its name and color, unless the
+// browser's own list brought it back already. Collapsed as before, except a
+// group that holds the active tab. `before`: the groups open when the Undo
+// began, `collapsed`: which of them were collapsed.
+async function regroup(steps : readonly CloseStep[], api : GroupBrowser, before : ReadonlySet<number>, collapsed : ReadonlySet<number>, reopened : Reopened, log : (...a : unknown[]) => void) : Promise<void> {
+	const collapse = new Set<number>();
+	for (const step of steps) for (const saved of step.groups || []) {
+		try {
+			const open = await api.tabs();
+			const back = step.tabs.filter((t) => t.groupId === saved.id).sort((a, b) => a.index - b.index)
+				.map((t) => newest(reopened.tabs, t.id)).filter((id) => open.has(id));
+			if (back.length === 0) continue;
+			// the groups open now, each with its window
+			const now = groupsOf(open);
+			let target = [newest(reopened.groups, saved.id), saved.id].find((id) => now.has(id));
+			// one the browser brought back with a tab
+			if (target === undefined) target = back.map((id) => open.get(id)!.groupId).find((id) => id !== undefined && now.has(id) && !before.has(id));
+			if (target === undefined) {
+				const windowId = open.get(back[0])!.windowId!;
+				target = await api.make(back.filter((id) => open.get(id)!.windowId === windowId), windowId);
+				if (target === undefined) continue;
+			} else {
+				const missing = back.filter((id) => open.get(id)!.groupId !== target);
+				if (missing.length) await api.join(missing, target, now.get(target)!);
+			}
+			if (target !== saved.id) {
+				const last = newest(reopened.groups, saved.id);
+				if (last !== saved.id && last !== target) remember(reopened.groups, last, target);
+				remember(reopened.groups, saved.id, target);
+			}
+			if (!before.has(target)) await api.update(target, { title: saved.title, color: saved.color });
+			if (before.has(target) ? collapsed.has(target) : saved.collapsed) collapse.add(target);
+		} catch (e) {
+			log(e);
+		}
+	}
+	if (collapse.size === 0) return;
+	try {
+		const open = [...(await api.tabs()).values()];
+		for (const id of collapse) if (!open.some((t) => t.active && t.groupId === id)) await api.update(id, { collapsed: true }).catch(log);
+	} catch (e) {
+		log(e);
+	}
+}
+
 // Takes `record` back, the newest close first, so each finds the windows as
 // they were right after it. Through the recently closed list (`useList`) for
 // a window that closed and for a tab whose window is still open; by address
@@ -667,6 +753,9 @@ async function openTab<D extends OpenData, R>(open : (data : D) => Promise<R>, d
 export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser, useList : boolean, reopened : Reopened = newReopened()) : Promise<UndoResult> {
 	const log = api.log || (() => {});
 	const before = await api.openWindows();
+	const groupsBefore = api.groups ? await api.groups.tabs().then(groupsOf, () => undefined) : undefined;
+	const collapsedBefore = new Set<number>();
+	if (api.groups) for (const [id, g] of await api.groups.list().catch(() => new Map<number, TabGroup>())) if (g.collapsed) collapsedBefore.add(id);
 	// a tab still open did not close (its page said "Stay"): left alone; so
 	// is one that the Undo of another close of it opened again
 	const openTabs = new Set(before.flatMap((w) => w.tabIds || []));
@@ -877,6 +966,7 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 		}
 	}
 	for (const tabId of activate.values()) if (typeof tabId === "number") await api.activate(tabId).catch(log);
+	if (api.groups && groupsBefore) await regroup([...record.steps].reverse(), api.groups, new Set(groupsBefore.keys()), collapsedBefore, reopened, log);
 	for (const [from, to] of remap) {
 		if (from === to) continue;
 		// also for the window an Undo before opened for it, closed since

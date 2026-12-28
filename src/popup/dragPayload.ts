@@ -17,6 +17,10 @@
 // for the open windows, the drag type is trusted: a web page could put it in
 // a drag of its own, and at most moves or copies tabs that way.
 //
+// A drag of a tab group (its name label or header line, TabGroupHeader.tsx)
+// carries, under GROUP_DRAG, the group's id, its window and its tabs: the
+// whole group moves with tabGroups.move.
+//
 // Also: which tiles the drag image of a several-tab drag shows. Pure, unit
 // tested in tests/dragPayload.test.ts.
 
@@ -25,7 +29,43 @@ import {SAVED_TAB_DRAG, isSavedTabDrag} from "./savedDrag.ts";
 import {OPEN_TAB_DRAG, isOpenTabDrag} from "./savedAdd.ts";
 import {isSavedWindowDrag} from "./sessionOrder.ts";
 
-export type TabDrag = { kind : "saved", refs : SavedTabRef[] } | { kind : "open", ids : number[] };
+export type TabDrag = { kind : "saved", refs : SavedTabRef[] } | { kind : "open", ids : number[] } | GroupDrag;
+
+// a tab group being dragged: the whole group
+export interface GroupDrag {
+	kind : "group";
+	groupId : number;
+	windowId : number;
+	tabIds : number[];
+}
+
+// The drag data type a tab group's drag carries. Open windows and their tabs
+// take it; saved windows and saved tabs do not.
+export const GROUP_DRAG = "application/x-tab-manager-group";
+
+export function isGroupDrag(types : ArrayLike<string> | null | undefined) : boolean {
+	return !!types && Array.from(types).includes(GROUP_DRAG);
+}
+
+// a group as drag data
+export function encodeGroup(group : Omit<GroupDrag, "kind">) : string {
+	return JSON.stringify({ groupId: group.groupId, windowId: group.windowId, tabIds: group.tabIds });
+}
+
+// The group in `text`; null unless it has a whole group id and window id of 0
+// or more. Tab ids that are not whole numbers of 0 or more are left out.
+export function decodeGroup(text : string | null | undefined) : GroupDrag | null {
+	if (!text) return null;
+	let v : unknown;
+	try { v = JSON.parse(text); } catch { return null; }
+	if (!v || typeof v !== "object") return null;
+	const { groupId, windowId, tabIds } = v as Record<string, unknown>;
+	const whole = (x : unknown) : x is number => Number.isSafeInteger(x) && (x as number) >= 0;
+	if (!whole(groupId) || !whole(windowId)) return null;
+	const ids : number[] = [];
+	if (Array.isArray(tabIds)) for (const id of tabIds) if (whole(id) && !ids.includes(id)) ids.push(id);
+	return { kind: "group", groupId, windowId, tabIds: ids };
+}
 
 // the part of a DataTransfer this reads
 export interface DragDataLike {
@@ -75,11 +115,11 @@ export function decodeIds(text : string | null | undefined) : number[] {
 	return out;
 }
 
-// A drag of Tab Manager's own tabs, open or saved. Anything else (a link, an
-// image, text from a web page, a file) is not for the open windows and tabs:
-// they take no drop from it and show no marker.
+// A drag of Tab Manager's own tabs, open or saved, or of a tab group.
+// Anything else (a link, an image, text from a web page, a file) is not for
+// the open windows and tabs: they take no drop from it and show no marker.
 export function isTabDrag(types : ArrayLike<string> | null | undefined) : boolean {
-	return isSavedTabDrag(types) || isOpenTabDrag(types);
+	return isSavedTabDrag(types) || isOpenTabDrag(types) || isGroupDrag(types);
 }
 
 // Any drag of Tab Manager's own: a tab, open or saved, or a saved window card.
@@ -106,6 +146,7 @@ export function readTabDrag(data : DragDataLike | null | undefined) : TabDrag | 
 			const refs = decodeSaved(data.getData(SAVED_TAB_DRAG));
 			return refs.length ? { kind: "saved", refs } : null;
 		}
+		if (isGroupDrag(data.types)) return decodeGroup(data.getData(GROUP_DRAG));
 		if (isOpenTabDrag(data.types)) {
 			const ids = decodeIds(data.getData(OPEN_TAB_DRAG));
 			return ids.length ? { kind: "open", ids } : null;

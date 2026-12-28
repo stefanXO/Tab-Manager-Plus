@@ -50,6 +50,11 @@ export interface SavedMoveResult<T> {
 	count : number;
 }
 
+function withoutGroup<X extends object>(tab : X) : X {
+	const { groupId, ...rest } = tab as X & { groupId? : number };
+	return rest as unknown as X;
+}
+
 function isMovable(s : unknown) : s is MovableWindow {
 	return !!s && typeof s === "object" && typeof (s as MovableWindow).id === "string" && Array.isArray((s as MovableWindow).tabs);
 }
@@ -130,7 +135,9 @@ export function moveSavedTabs<T extends MovableWindow>(stored : Readonly<Record<
 		const tabs = lists.get(id)!.map((tab, index) => {
 			const old = was.get(tab);
 			if (old && (old.sessionId !== id || old.index !== index)) moves.push({ from: old, to: { sessionId: id, index } });
-			return tab.index === index ? tab : { ...tab, index };
+			// a tab that goes to another saved window leaves its tab group
+			const next = old && old.sessionId !== id && "groupId" in tab ? withoutGroup(tab) : tab;
+			return next.index === index ? next : { ...next, index };
 		});
 		if (tabs.length === 0) emptied.push(id);
 		changed.set(id, tabs.length === 0 ? null : { ...stored[keyOf.get(id)!], tabs });

@@ -2,7 +2,7 @@
 
 import { globalTabsActive, tabsActiveLoaded, persistTabsActive } from '@context'
 import * as S from "@strings";
-import { focusOnWindow, focusOnWindowDelayed, createWindowWithTabs, createWindowWithSessionTabs, restoreDiagnostic } from '@background/windows';
+import { focusOnWindow, focusOnWindowDelayed, createWindowWithTabs, createWindowWithSessionTabs, restoreDiagnostic, moveGroupToNewWindow } from '@background/windows';
 import { windowFingerprint, windowSketch } from "@helpers/windows";
 import type { StoredPrint, WindowSketch } from "@helpers/windows";
 import { workerVersion } from "@helpers/workerVersion";
@@ -82,13 +82,16 @@ function dispatch(request : ICommand) : Promise<unknown> | void {
 		case S.worker_version:
 			return Promise.resolve(workerVersion());
 		case S.close_tabs:
-			return closeTabs(request.tab_ids, request.window_id);
+			return closeTabs(request.tab_ids, request.window_id, request.groups);
 		case S.undo_close:
 			return undoClosedTabs(request.close_id, request.by_address);
 		case S.shown_close:
 			return shownClose(request.close_id);
 		case S.open_saved_tabs:
 			return openSavedTabs(request.window_id, request.index, request.saved_tabs);
+		// the new window's id, or what the browser said; the popup shows it
+		case S.move_group_to_new_window:
+			return moveGroupToNewWindow(request.group_id).then((windowId) => ({ windowId }), (e) => { console.error(e); return { error: e instanceof Error ? e.message : String(e) }; });
 	}
 }
 

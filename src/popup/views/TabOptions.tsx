@@ -16,6 +16,7 @@ import {debugExportNote, sessionsExportNote, settingsExportNote} from "../export
 import {ERROR_MS, refusedText} from "../notices";
 import {optionWrites} from "../optionWrites";
 import {switchShowMonitors} from "@helpers/monitors";
+import {GROUPS_PERMISSION, groupsOptional} from "@helpers/tabGroups";
 import {sizePopup, popupScreen} from "@helpers/popup_size";
 import {restoreDisplays} from "../restoreDisplays";
 import {getShortcuts} from "@helpers/shortcuts";
@@ -63,6 +64,7 @@ const HELP = {
 	badgeCount: "What the number on the icon counts: all your tabs, the tabs of each window on its own icon, or your windows. Default : All tabs",
 	openInOwnTab: "What a click on the Tab Manager Plus icon opens: the popup, its own tab, or the pop-out window. Default : popup",
 	hide: "Automatically minimizes inactive browser windows. Default : off",
+	tabGroups: "Lists your browser's tab groups with their name and color, and lets you change them. Default : off",
 	monitors: "Lets the window card's map show every monitor, not just the one this popup is on. Recommended : on",
 	popupSize: "The size of the popup, from 450x200 up to 800x600 (a browser limit). Default : 800x600",
 	incognito: IS_FIREFOX
@@ -136,6 +138,13 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 		// the private windows setting is changed in the browser's own page: show where it stands
 		window.addEventListener("focus", this.checkIncognito);
 		this.checkIncognito();
+		// "Show tab groups": only where the browser asks for the permission
+		if (groupsOptional()) {
+			this.setState({ groupsOptional: true });
+			browser.permissions.onAdded?.addListener(this.checkGroupAccess);
+			browser.permissions.onRemoved?.addListener(this.checkGroupAccess);
+			this.checkGroupAccess();
+		}
 		if (!IS_FIREFOX) {
 			// "Show all monitors": a setting of its own next to the system.display
 			// permission (required since 7.1.0; older installs could lack it)
@@ -149,6 +158,8 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 		clearTimeout(this.debugCopiedTimer);
 		window.removeEventListener("focus", this.loadShortcuts);
 		window.removeEventListener("focus", this.checkIncognito);
+		browser.permissions.onAdded?.removeListener(this.checkGroupAccess);
+		browser.permissions.onRemoved?.removeListener(this.checkGroupAccess);
 		if (!IS_FIREFOX) {
 			browser.permissions.onAdded?.removeListener(this.checkMonitorAccess);
 			browser.permissions.onRemoved?.removeListener(this.checkMonitorAccess);
@@ -163,6 +174,23 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 		const { setting, enabled } = await currentShowMonitors();
 		if (run !== this.monitorCheck) return;
 		if (enabled !== this.state.monitorAccess || setting !== this.state.showMonitors) this.setState({ monitorAccess: enabled, showMonitors: setting });
+	}
+	// "Show tab groups" is the permission itself: on while it is granted
+	checkGroupAccess = async () => {
+		const groupAccess = await browser.permissions.contains(GROUPS_PERMISSION).catch(() => false);
+		if (this.unmounted) return;
+		if (groupAccess !== this.state.groupAccess) this.setState({ groupAccess });
+	}
+	toggleGroups = async () => {
+		try {
+			if (this.state.groupAccess) await browser.permissions.remove(GROUPS_PERMISSION);
+			else await browser.permissions.request(GROUPS_PERMISSION);
+		} catch (err) {
+			console.error(err);
+			this.context.showError(refusedText("change the tab groups permission", err));
+		}
+		await this.checkGroupAccess();
+		this.showHelp("tabGroups");
 	}
 	// "Allow in private windows / incognito": undefined while unknown or unreadable
 	private unmounted = false;
@@ -520,6 +548,17 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 						description={"Minimized windows are listed after all the others, under the heading \"Minimized windows\". Turned off, they stay in their place in the window order."}
 						notes={["By default: enabled"]}
 					/>
+					{this.state.groupsOptional && (
+						<SwitchOption
+							id="tab_groups"
+							help={this.help("tabGroups")}
+							label="Show tab groups"
+							checked={!!this.state.groupAccess}
+							onChange={this.toggleGroups}
+							description={"The list then shows your tab groups, with their name and color. You can change them from the popup. The browser asks you to allow \"View and manage your tab groups\"."}
+							notes={["By default: disabled"]}
+						/>
+					)}
 					<SwitchOption
 						id="hide_own_window"
 						help={this.help("hideOwnWindow")}

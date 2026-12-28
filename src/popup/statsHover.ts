@@ -5,6 +5,7 @@ import {ITabManagerState, ISavedSession} from "@types";
 import {LAYOUT, currentShowMonitors} from "@helpers/settings";
 import {popupScreen} from "@helpers/popup_size";
 import {onMainScreen} from "./screen";
+import {groupLabel} from "@helpers/tabGroups";
 import {tabStats, savedTabStats, savedWindowStats, savedWindowsWith, windowStats, topSites, monitorMap, Bounds, MonitorMap, Rect} from "./stats";
 import {predictLanding} from "@helpers/geometry";
 import {restoreDisplays} from "./restoreDisplays";
@@ -48,7 +49,9 @@ export interface IStatsTarget {
 // the manager's data the cards are built from, read when a card opens
 export type StatsState = Pick<ITabManagerState,
 	"tabsbyid" | "windowsbyid" | "windows" | "windowrefs" | "lastActive" | "lastOpenWindow" |
-	"selection" | "keyCursor" | "layout" | "optionsActive" | "colorsActive" | "colorsSession" | "compact" | "tabCard" | "windowCard">;
+	"selection" | "keyCursor" | "layout" | "optionsActive" | "colorsActive" | "colorsSession" | "compact" | "tabCard" | "windowCard"> &
+	// the browser's tab groups (the tab card names the tab's group)
+	Partial<Pick<ITabManagerState, "tabGroups">>;
 // the Escape key events that closed an open card (read by TabManager.checkKey)
 export const escapeClosedCard = new WeakSet<Event>();
 
@@ -463,12 +466,14 @@ export class StatsHover {
 			const tab = st.tabsbyid.get(t.id);
 			if (!tab) return null;
 			const win = st.windowsbyid.get(tab.windowId);
+			const group = tab.groupId === undefined ? undefined : st.tabGroups?.get(tab.groupId);
 			const card = tabStats(tab, {
 				now,
 				windowTabs: win && win.tabs ? win.tabs : [tab],
 				allTabs: st.tabsbyid.values(),
 				windowName: (id) => this.windowName(id),
 				zoom,
+				group: group ? groupLabel(group) : undefined,
 				savedIn: savedWindowsWith(tab.url || tab.pendingUrl, this.source.sessions().map((s) => { const hover = this; return { get name() { return hover.savedName(s); }, tabs: s.tabs }; }))
 			});
 			return { card, icon: this.favicon(tab), url: shownUrl(tab.url || tab.pendingUrl) };
