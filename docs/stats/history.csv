@@ -1846,8 +1846,6 @@ date,metric,value
 2026-12-07,stars,522
 2026-12-11,chrome_rating_avg,4.68
 2026-12-11,chrome_ratings,1178
-2026-12-11,firefox_new_5,5
-2026-12-11,firefox_rating_avg,4.52
 2026-12-12,chrome_users,257522
 2026-12-14,chrome_rating,4.8
 2026-12-14,firefox_rating,4.52
@@ -1869,3 +1867,10 @@ date,metric,value
 2026-12-24,chrome_rating_avg,4.67
 2026-12-24,chrome_ratings,1198
 2026-12-24,chrome_users,241939
+2026-12-25,firefox_new_5,6
+2026-12-25,firefox_rating_avg,4.52
+2026-12-28,chrome_rating,4.7
+2026-12-28,firefox_rating,4.52
+2026-12-28,firefox_ratings,272
+2026-12-28,firefox_users,3940
+2026-12-28,stars,526
