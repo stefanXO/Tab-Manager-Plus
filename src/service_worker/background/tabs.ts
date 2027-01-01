@@ -14,7 +14,7 @@ import {getSetting} from "@helpers/settings";
 import {openTabsAt, ISavedTabOpen} from "@helpers/openTabs";
 import {tabLimiter} from "@helpers/tabLimit";
 import {holdWindow, releaseWindow, isHeld} from "@background/limitHold";
-import {createTab, openTabCount, sleepTabs} from "@background/asleep";
+import {createTab, idNow, openTabCount, sleepTabs} from "@background/asleep";
 import {comeAsleep} from "@helpers/asleep";
 
 // must stay synchronous: it runs during the service worker's first event loop
@@ -77,9 +77,9 @@ export async function moveTabsToWindow(windowId, tabs) : Promise<number> {
 	let moved = 0;
 	for (const tab of tabs) {
 		try {
-			await browser.tabs.move(tab.id, {windowId: windowId, index: -1});
+			await browser.tabs.move(idNow(tab.id), {windowId: windowId, index: -1});
 			moved++;
-			await browser.tabs.update(tab.id, {pinned: tab.pinned});
+			await browser.tabs.update(idNow(tab.id), {pinned: tab.pinned});
 		} catch (e) {
 			console.error("could not move the tab", tab.id, e);
 		}

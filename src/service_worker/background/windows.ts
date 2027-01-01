@@ -11,7 +11,7 @@ import {firefoxCanOpen} from "@helpers/aboutPages";
 import {closeEmptyTab, EmptyTabApi, RestoredTab} from "@helpers/restoreActive";
 import {setWindowColor, setWindowName} from "@background/actions";
 import {holdWindow, releaseWindow} from "@background/limitHold";
-import {createTab, openTabCount, sleepTabs} from "@background/asleep";
+import {createTab, idNow, openTabCount, sleepTabs} from "@background/asleep";
 import {comeAsleep} from "@helpers/asleep";
 import {findPopout, popoutOpening} from "@ui/open";
 import * as S from "@strings";
@@ -50,6 +50,8 @@ export async function createWindowWithTabs(tabs : browser.Tabs.Tab[], isIncognit
 		var i = 0;
 		for (let oldTabId of t) {
 			i++;
+			// it may have gone to sleep since (./asleep.ts)
+			oldTabId = idNow(oldTabId);
 			var oldTab = await browser.tabs.get(oldTabId);
 			var tabPinned = oldTab.pinned;
 			var movedTabs : browser.Tabs.Tab | browser.Tabs.Tab[] = [];

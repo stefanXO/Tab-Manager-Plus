@@ -1621,7 +1621,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// the open tabs with these ids, in that order; ids of tabs that are gone
 	// are left out
 	private openTabsById(ids : readonly number[]) : browser.Tabs.Tab[] {
-		return ids.map((id) => this.state.tabsbyid.get(id)).filter((tab) : tab is browser.Tabs.Tab => !!tab);
+		// the ids are from when the drag began: one that went to sleep since
+		// has a new one in Edge
+		return ids.map((id) => this.state.tabsbyid.get(this.newIds.of(id))).filter((tab) : tab is browser.Tabs.Tab => !!tab);
 	}
 	// A drag is over a saved tab (`index` of saved window `sessionId`, `before`
 	// or after it; undefined: its card, the tabs would go at its end): whether
@@ -2159,6 +2161,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			s.tabsbyid.delete(removed);
 			s.tabsbyid.set(added, tab);
 		}
+		// what a drag under way, or a search for recent tabs, took note of
+		for (const t of this.draggingOpen || []) if (t.id === removed) t.id = added;
+		this.recentIds = this.recentIds.map((id) => id === removed ? added : id);
 		renameIn(s.selection, removed, added);
 		renameIn(s.hiddenTabs, removed, added);
 		this.searchPicks.rename(removed, added);
@@ -2428,7 +2433,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		const ids = new Set(this.selectedTabs().map((tab) => tab.id));
 		if (ids.size === 0) return;
 		// read the tabs again, as saving a window does: the popup's copies may be behind
-		const open = (await browser.tabs.query({})).filter((tab) => ids.has(tab.id));
+		const all = await browser.tabs.query({});
+		const open = all.filter((tab) => [...ids].some((id) => this.newIds.of(id) === tab.id));
 		const groups = groupSelection(open, this.state.windows.map((w) => w.id));
 		const saved : ISavedSession[] = [];
 		const now = Date.now();
@@ -2478,7 +2484,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		if (tabs.length) {
 			if (tabs[0].pinned) tabs.reverse();
 			for (let i = 0; i < tabs.length; i++) {
-				await browser.tabs.update(tabs[i].id, { pinned: !tabs[0].pinned });
+				await browser.tabs.update(this.newIds.of(tabs[i].id), { pinned: !tabs[0].pinned });
 			}
 		} else {
 			const t = await this.currentTab();
@@ -3391,9 +3397,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			const places = openMoveIndices(order, kinds.go.map((t) => ({ id: t.id! })), index);
 			for (const [i, t] of kinds.go.entries()) {
 				try {
-					await browser.tabs.move(t.id, { windowId: windowId, index: places[i].index });
+					await browser.tabs.move(this.newIds.of(t.id), { windowId: windowId, index: places[i].index });
 					moved.add(t.id);
-					await browser.tabs.update(t.id, { pinned: t.pinned });
+					await browser.tabs.update(this.newIds.of(t.id), { pinned: t.pinned });
 				} catch (e) {
 					console.error("could not move the tab", t.id, e);
 				}
@@ -3411,14 +3417,14 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 				// some did not (or the worker did not say): the window shows which
 				const there = await browser.tabs.query({ windowId: windowId }).catch(() => [] as browser.Tabs.Tab[]);
 				const ids = new Set(there.map((t) => t.id));
-				for (const t of kinds.go) if (ids.has(t.id)) moved.add(t.id);
+				for (const t of kinds.go) if (ids.has(this.newIds.of(t.id))) moved.add(t.id);
 			}
 		}
 		if (moved.size < kinds.go.length) left.push({ reason: "move-refused", n: kinds.go.length - moved.size });
 		// a moved tab the search does not match stays selected, and so on
 		// screen (../searchPicks.ts movedLeaving); it is the user's now
-		this.leaveSelection(movedLeaving(moved, this.state.hiddenTabs));
-		for (const id of moved) if (this.state.hiddenTabs.has(id)) this.searchPicks.touch(id);
+		this.leaveSelection(movedLeaving([...moved].map((id) => this.newIds.of(id)), this.state.hiddenTabs));
+		for (const id of [...moved].map((x) => this.newIds.of(x))) if (this.state.hiddenTabs.has(id)) this.searchPicks.touch(id);
 		this.leftOut("moved", "tab", asked, moved.size, left);
 		this.update();
 	}
@@ -3426,7 +3432,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// tabs it did not take (left out) stay selected.
 	private leaveSelection(ids : Iterable<number>) {
 		let changed = false;
-		for (const id of ids) if (this.state.selection.delete(id)) changed = true;
+		for (const id of ids) if (this.state.selection.delete(this.newIds.of(id))) changed = true;
 		if (!changed) return;
 		if (this.state.selection.size === 0) this.clearSelection();
 		else this.setState({ dirty: true });
