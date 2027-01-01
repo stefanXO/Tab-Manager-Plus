@@ -8,9 +8,11 @@
 import * as S from "@strings";
 import * as browser from 'webextension-polyfill';
 import {holdWindow, releaseWindow} from "@background/limitHold";
+import {createTab, idBefore, idNow, letBe, sleepTabs} from "@background/asleep";
+import {getSetting} from "@helpers/settings";
 import {setLocalStorage} from "@helpers/storage";
-import {REMOVE_WAIT_MS, CloseRecords, Queue, closeAndNote, closedText, plainChrome, startUndo, undoClose, reopenedFromStore, reopenedToStore} from "@helpers/closeUndo";
-import type {CloseRecord, UndoBrowser, UndoResult, OpenData, Recent} from "@helpers/closeUndo";
+import {REMOVE_WAIT_MS, CloseRecords, Queue, closeAndNote, closedText, plainChrome, startUndo, undoClose, reopenedFromStore, reopenedToStore, replacedTab} from "@helpers/closeUndo";
+import type {CloseRecord, Reopened, UndoBrowser, UndoResult, OpenData, Recent} from "@helpers/closeUndo";
 
 // (an Undo of 800 tabs took 38 s in Firefox)
 const jobs = new Queue(5 * 60000);
@@ -24,6 +26,20 @@ async function readReopened() {
 		console.error(e);
 		return reopenedFromStore(undefined, Date.now());
 	}
+}
+async function writeReopened(reopened : Reopened) {
+	await browser.storage.session.set({ [S.closeUndoReopened]: reopenedToStore(reopened) }).catch((e) => console.error(e));
+}
+// A tab has a new id (./asleep.ts, for a close or an Undo under way): noted with
+// what Undos opened again, for the Undos to come
+function tabReplaced(added : number, removed : number) : Promise<void> {
+	return jobs.run(async () => {
+		const reopened = await readReopened();
+		// no Undo to come knows any tab
+		if (!reopened.tabs.size && await records.next() === undefined) return;
+		replacedTab(reopened, removed, added);
+		await writeReopened(reopened);
+	}).catch((e) => console.error(e));
 }
 const records = new CloseRecords({
 	get: async () => (await browser.storage.session.get(S.closeUndoRecords))[S.closeUndoRecords],
@@ -58,6 +74,7 @@ export function setupCloseUndoListeners() {
 		if (alarm.name === PRUNE_ALARM) records.prune().then(armPrune, (e) => console.error(e));
 	});
 	browser.tabs.onRemoved.addListener((tabId, info) => watchedClosed(records.tabClosed(tabId, info.windowId, info.isWindowClosing)));
+	browser.tabs.onReplaced.addListener(tabReplaced);
 	browser.windows.onRemoved.addListener((windowId) => watchedClosed(records.windowClosed(windowId)));
 }
 
@@ -84,6 +101,19 @@ function removeWindow(id : number) : Promise<void> {
 	});
 }
 
+// Closes a tab, also one that got a new id since the windows were read. The
+// news of that may come a moment after the browser refused the old one.
+async function removeTab(id : number) : Promise<void> {
+	try {
+		await browser.tabs.remove(id);
+	} catch (e) {
+		if (idNow(id) === id) await new Promise((r) => setTimeout(r, 100));
+		const now = idNow(id);
+		if (now === id) throw e;
+		await removeTab(now);
+	}
+}
+
 // Closes the tabs `ids` (or the window `windowId`). Answers the record's id
 // and its notice's text, or nothing when nothing closed. Each close is a
 // record of its own, with its own Undo.
@@ -96,9 +126,11 @@ export function closeTabs(ids : number[] = [], windowId? : number) : Promise<{ i
 			windows: () => browser.windows.getAll({ populate: true }),
 			tabIds: async (id) => (await browser.tabs.query({ windowId: id })).map((t) => t.id!),
 			removeWindow,
-			removeTab: (id) => browser.tabs.remove(id),
+			removeTab,
+			before: idBefore,
 			closed: async () => record && records.closed(record.id, Date.now()),
 		}, Date.now(), async (s) => {
+			for (const t of s.tabs) letBe(t.id);
 			// storage full or failing: the close goes on, without an Undo
 			record = await records.add(s).catch((e) => { console.error(e); return undefined; });
 		});
@@ -147,7 +179,7 @@ export function undoClosedTabs(id : number, byAddress = false) : Promise<UndoRes
 				return windows.map((w) => ({ id: w.id!, activeTabId: (w.tabs || []).find((t) => t.active)?.id, tabIds: (w.tabs || []).map((t) => t.id!) }));
 			},
 			createTab: async (d) => {
-				const tab = await browser.tabs.create({ windowId: d.windowId, index: d.index, pinned: d.pinned, active: false, ...extra(d) });
+				const tab = await createTab({ windowId: d.windowId, index: d.index, pinned: d.pinned, active: false, ...extra(d) }, !!d.asleep, d.title);
 				// back into its tab group, if that is still there (Firefox too:
 				// checked in 162; a browser without tabs.group skips it)
 				// Firefox looks for the group's window in front unless told
@@ -186,6 +218,9 @@ export function undoClosedTabs(id : number, byAddress = false) : Promise<UndoRes
 			placeWindow: (windowId, place) => browser.windows.update(windowId, place as browser.Windows.UpdateUpdateInfoType),
 			windowTabIds: async (windowId) => (await browser.tabs.query({ windowId })).sort((a, b) => a.index - b.index).map((t) => t.id!),
 			moveTab: (tabId, index) => browser.tabs.move(tabId, { index }),
+			asleep: await getSetting("restoreAsleep").catch(() => false),
+			sleep: sleepTabs,
+			before: idBefore,
 			stillOpen: async (tabs) => {
 				await records.watch(record, tabs);
 				await armPrune(await records.next());
@@ -212,7 +247,7 @@ export function undoClosedTabs(id : number, byAddress = false) : Promise<UndoRes
 			return await undoClose(record, api, !byAddress, reopened);
 		} finally {
 			for (const id of held) releaseWindow(id);
-			await browser.storage.session.set({ [S.closeUndoReopened]: reopenedToStore(reopened) }).catch((e) => console.error(e));
+			await writeReopened(reopened);
 		}
 	});
 }

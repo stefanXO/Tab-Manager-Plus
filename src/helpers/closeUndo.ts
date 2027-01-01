@@ -17,6 +17,7 @@
 // Unit tested in tests/closeUndo.test.ts.
 
 import { firefoxCanOpen, firefoxNewTab } from "./aboutPages.ts";
+import { comeAsleep } from "./asleep.ts";
 
 export const SESSIONS_PERMISSION = { permissions: ["sessions" as const] };
 // a recently closed entry older than the close by more than this is not ours
@@ -36,6 +37,9 @@ export interface ClosedTab {
 	pinned : boolean;
 	active : boolean;
 	incognito : boolean;
+	// it was asleep; its title, to come back asleep with (./asleep.ts)
+	discarded? : boolean;
+	title? : string;
 	// Firefox container; tab group
 	cookieStoreId? : string;
 	groupId? : number;
@@ -89,6 +93,8 @@ export interface OpenTab {
 	incognito? : boolean;
 	// Firefox: hidden by an add-on
 	hidden? : boolean;
+	discarded? : boolean;
+	title? : string;
 	cookieStoreId? : string;
 	groupId? : number;
 }
@@ -118,6 +124,8 @@ export function closeStep(tabs : readonly OpenTab[], windows : readonly OpenWind
 			id: t.id,
 			url: t.pendingUrl || t.url || "",
 			windowId: t.windowId, index: t.index, pinned: !!t.pinned, active: !!t.active, incognito: !!t.incognito,
+			...(t.discarded ? { discarded: true } : {}),
+			...(t.title ? { title: t.title } : {}),
 			...(t.cookieStoreId ? { cookieStoreId: t.cookieStoreId } : {}),
 			...(typeof t.groupId === "number" && t.groupId >= 0 ? { groupId: t.groupId } : {}),
 		});
@@ -182,6 +190,8 @@ export interface CloseBrowser {
 	removeTab(id : number) : Promise<unknown>;
 	// every remove came back
 	closed?() : Promise<unknown>;
+	// as UndoBrowser.before
+	before?(tabId : number) : number | undefined;
 }
 
 // Closes the tabs `ids` (or the window `windowId` with all its tabs) and
@@ -197,6 +207,10 @@ export async function closeAndNote(ids : readonly number[], windowId : number | 
 	const windows = !api.firefox ? all : all.map((w) => ({ ...w, tabs: (w.tabs || []).filter((t) => !(t.hidden && t.url?.startsWith("about:firefoxview"))) }));
 	const target = all.find((w) => w.id === windowId);
 	const want = new Set(target ? (target.tabs || []).map((t) => t.id) : ids);
+	// asked for by an id the tab had until a moment ago
+	for (const t of all.flatMap((w) => w.tabs || [])) {
+		for (let was = api.before?.(t.id!), i = 0; was !== undefined && i < 20; was = api.before?.(was), i++) if (want.has(was)) want.add(t.id);
+	}
 	const tabs = all.flatMap((w) => w.tabs || []).filter((t) => want.has(t.id));
 	// Firefox closes a window with its last tab that is not hidden: the hidden
 	// ones go along, so they are in the Undo
@@ -216,7 +230,7 @@ export async function closeAndNote(ids : readonly number[], windowId : number | 
 	// window's close button. Such a window is not noted as closed (the note
 	// says tabs); one whose new tab comes while the note is kept still closes
 	// tab by tab.
-	const gained = async (id : number) => (await api.tabIds(id).catch(() => [] as number[])).some((t) => !want.has(t));
+	const gained = async (id : number) => (await api.tabIds(id).catch(() => [] as number[])).some((t) => !want.has(t) && !want.has(api.before?.(t)));
 	const stays = new Set<number>();
 	for (const w of step.windows) if (await gained(w.id)) stays.add(w.id);
 	if (stays.size) step.windows = step.windows.filter((w) => !stays.has(w.id));
@@ -574,6 +588,9 @@ export interface OpenData {
 	pinned : boolean;
 	cookieStoreId? : string;
 	groupId? : number;
+	// comes back asleep, with this title
+	asleep? : boolean;
+	title? : string;
 }
 // the browser calls the Undo needs; every one may reject
 export interface UndoBrowser {
@@ -591,6 +608,12 @@ export interface UndoBrowser {
 	// the ids of a window's tabs in their order; moves a tab in its window
 	windowTabIds?(windowId : number) : Promise<number[]>;
 	moveTab?(tabId : number, index : number) : Promise<unknown>;
+	// the setting: tabs may come back asleep; puts them to sleep
+	asleep? : boolean;
+	sleep?(tabs : { id : number, title? : string }[]) : void;
+	// the id tab `tabId` had before the browser gave it that one (putting a
+	// tab to sleep does, in Edge and some versions of Chrome), if any
+	before?(tabId : number) : number | undefined;
 	// the noted tabs still open, left alone (CloseRecords.watch); told before
 	// anything opens, which takes a while: they may close meanwhile
 	stillOpen?(tabs : ClosedTab[]) : Promise<unknown>;
@@ -609,6 +632,10 @@ export interface Reopened {
 }
 export function newReopened() : Reopened {
 	return { windows: new Map(), tabs: new Map(), orders: [] };
+}
+// Tab `from` has the id `to` now (tabs.onReplaced).
+export function replacedTab(r : Reopened, from : number, to : number) : void {
+	remember(r.tabs, from, to);
 }
 // As kept in storage.session (the worker may stop between two Undos): ids
 // and tab orders only, no addresses. An order goes once no record can need
@@ -700,9 +727,20 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 		const id = newest(reopened.tabs, from);
 		olds.set(id, [...(olds.get(id) || []), from]);
 	}
-	const idsOf = (id : number) => new Set([id, ...(olds.get(id) || [])]);
+	const idsOf = (id : number) : Set<number> => {
+		const out = new Set([id, ...(olds.get(id) || [])]);
+		// 20: as newest()
+		for (let was = api.before?.(id), i = 0; was !== undefined && i < 20; was = api.before?.(was), i++) for (const x of [was, ...(olds.get(was) || [])]) out.add(x);
+		return out;
+	};
+	// the tabs that come back asleep, and the new ids of those that are back
+	const coming = record.steps.flatMap((s) => s.tabs);
+	const flags = comeAsleep(coming, !!api.asleep, openTabs.size);
+	const asleep = new Set(coming.filter((t, i) => flags[i]));
+	const toSleep : { id : number, title? : string }[] = [];
 	const reopen = (t : ClosedTab, to : number | undefined) => {
 		if (typeof to !== "number") return;
+		if (asleep.has(t)) toSleep.push({ id: to, ...(t.title ? { title: t.title } : {}) });
 		olds.set(to, [...idsOf(t.id)]);
 		// also for the id an Undo before gave it, closed again since: closes
 		// that noted that one
@@ -764,6 +802,7 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 	const data = (t : ClosedTab) : OpenData => ({
 		url: t.url && (!api.firefox || firefoxCanOpen(t.url)) ? t.url : undefined, pinned: t.pinned,
 		...(t.cookieStoreId ? { cookieStoreId: t.cookieStoreId } : {}), ...(t.groupId !== undefined ? { groupId: t.groupId } : {}),
+		...(asleep.has(t) ? { asleep: true, ...(t.title ? { title: t.title } : {}) } : {}),
 	});
 	// a tab that came back without its address (refused, or a Firefox about:
 	// page it will not open) counts as not opened again
@@ -877,6 +916,8 @@ export async function undoClose(all : { steps : CloseStep[] }, api : UndoBrowser
 		}
 	}
 	for (const tabId of activate.values()) if (typeof tabId === "number") await api.activate(tabId).catch(log);
+	// last, when all are in their places and the active ones active
+	if (toSleep.length) api.sleep?.(toSleep);
 	for (const [from, to] of remap) {
 		if (from === to) continue;
 		// also for the window an Undo before opened for it, closed since

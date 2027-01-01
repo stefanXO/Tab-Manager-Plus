@@ -56,6 +56,7 @@ import {addOpenTabs, addedText, SavedAddResult} from "../savedAdd";
 import {openMoveIndices, shownOrder} from "../openMovePlan";
 import {splitByKind, planMove, planAdd, whyUnsavable, dropErrorText, openMoveVerdict, openSavedVerdict, refusalNotice, endedOutside, Left, MovePlan, AddPlan, Refusal, DropVerdict} from "../dropReasons";
 import {SavedWrites, SavedChange} from "../savedWrites";
+import {NewIds, renameIn} from "../tabRename";
 import {stampUpdated} from "../savedUpdated";
 import {moveUndoRecord, undoMove, emptiedText, undoneText, UndoOffers, MoveUndo} from "../moveUndo";
 import {SESSIONS_PERMISSION, STILL_OPEN_TEXT, closedText, notReopenedText, liveRecords} from "@helpers/closeUndo";
@@ -348,6 +349,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			badgeCount: s.badgeCount,
 			hideWindows: hideWindows,
 			sessionsFeature: sessionsFeature,
+			restoreAsleep: s.restoreAsleep,
 			supportLinks: supportLinks,
 			lastOpenWindow: -1,
 			windows: [],
@@ -478,6 +480,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		browser.tabs.onUpdated.removeListener(this.runSlowUpdate);
 		browser.tabs.onMoved.removeListener(this.runSlowUpdate);
 		browser.tabs.onRemoved.removeListener(this.runUpdate);
+		browser.tabs.onReplaced.removeListener(this.tabReplaced);
 		browser.tabs.onReplaced.removeListener(this.runSlowUpdate);
 		browser.tabs.onDetached.removeListener(this.runUpdate);
 		browser.tabs.onAttached.removeListener(this.runUpdate);
@@ -585,7 +588,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		return {
 			layout: st.layout, tabLimit: st.tabLimit, tabWidth: st.tabWidth, tabHeight: st.tabHeight,
 			animations: st.animations, windowTitles: st.windowTitles, tabactions: st.tabactions, badge: st.badge, badgeCount: st.badgeCount,
-			openInOwnTab: st.openInOwnTab, compact: st.compact, theme: st.theme, textSize: st.textSize, textWeight: st.textWeight, sessionsFeature: st.sessionsFeature,
+			openInOwnTab: st.openInOwnTab, compact: st.compact, theme: st.theme, textSize: st.textSize, textWeight: st.textWeight, sessionsFeature: st.sessionsFeature, restoreAsleep: st.restoreAsleep,
 			hideWindows: st.hideWindows, supportLinks: st.supportLinks, "filter-tabs": st.filterTabs,
 			tabCard: st.tabCard, windowCard: st.windowCard, hideOwnWindow: st.hideOwnWindow, openInOwnWindow: st.openInOwnWindow,
 			sortOrder: st.sortOrder, sortReverse: st.sortReverse, separateMinimized: st.separateMinimized,
@@ -632,6 +635,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			badgeCount: s.badgeCount,
 			hideWindows: s.hideWindows,
 			sessionsFeature: s.sessionsFeature,
+			restoreAsleep: s.restoreAsleep,
 			supportLinks: s.supportLinks,
 			filterTabs: s["filter-tabs"]
 		}, relist ? () => this.update() : undefined);
@@ -996,6 +1000,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 						separateMinimized={this.state.separateMinimized}
 						listColumns={this.state.listColumns}
 						sessionsFeature={this.state.sessionsFeature}
+						restoreAsleep={this.state.restoreAsleep}
 						supportLinks={this.state.supportLinks}
 						sessions={sessions}
 						windowCount={this.state.windows.length}
@@ -1303,6 +1308,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		browser.tabs.onUpdated.addListener(this.runSlowUpdate);
 		browser.tabs.onMoved.addListener(this.runSlowUpdate);
 		browser.tabs.onRemoved.addListener(this.runUpdate);
+		browser.tabs.onReplaced.addListener(this.tabReplaced);
 		browser.tabs.onReplaced.addListener(this.runSlowUpdate);
 		browser.tabs.onDetached.addListener(this.runUpdate);
 		browser.tabs.onAttached.addListener(this.runUpdate);
@@ -1615,7 +1621,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// the open tabs with these ids, in that order; ids of tabs that are gone
 	// are left out
 	private openTabsById(ids : readonly number[]) : browser.Tabs.Tab[] {
-		return ids.map((id) => this.state.tabsbyid.get(id)).filter((tab) : tab is browser.Tabs.Tab => !!tab);
+		// the ids are from when the drag began: one that went to sleep since
+		// has a new one in Edge
+		return ids.map((id) => this.state.tabsbyid.get(this.newIds.of(id))).filter((tab) : tab is browser.Tabs.Tab => !!tab);
 	}
 	// A drag is over a saved tab (`index` of saved window `sessionId`, `before`
 	// or after it; undefined: its card, the tabs would go at its end): whether
@@ -2139,10 +2147,36 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			colors: s.sortOrder === "color" ? idMap<string>(this.live.get(S.windowColors)) : undefined
 		});
 	}
+	// A tab has a new id (../tabRename.ts): what the page remembers by the old
+	// one goes on with it, before the next update() takes the tab for a closed
+	// one. With the selection empty, "Close selected tabs" means the current tab.
+	private readonly newIds = new NewIds();
+	private readonly tabReplaced = (added : number, removed : number) => {
+		this.newIds.add(removed, added);
+		const s = this.state;
+		const tab = s.tabsbyid.get(removed);
+		if (tab) {
+			// the tile's own object: its clicks go to the new id at once
+			tab.id = added;
+			s.tabsbyid.delete(removed);
+			s.tabsbyid.set(added, tab);
+		}
+		// what a drag under way, or a search for recent tabs, took note of
+		for (const t of this.draggingOpen || []) if (t.id === removed) t.id = added;
+		this.recentIds = this.recentIds.map((id) => id === removed ? added : id);
+		renameIn(s.selection, removed, added);
+		renameIn(s.hiddenTabs, removed, added);
+		this.searchPicks.rename(removed, added);
+		this.setState((now) => ({
+			lastSelect: now.lastSelect === removed ? added : now.lastSelect,
+			keyCursor: now.keyCursor === removed ? added : now.keyCursor
+		}));
+	}
 	update = async () => {
 		// the order (windowAge) and when each window was last active are the
 		// worker's records, followed in `live`: only the windows are asked for
 		const windows = await browser.windows.getAll({ populate: true });
+		for (const w of windows) this.newIds.apply(w.tabs || []);
 		const patch = this.windowState(this.sorted(windows, this.state));
 		for (let id of this.state.selection.keys()) {
 			// saved tabs are never in tabsbyid (sessionSync drops the ones that are gone)
@@ -2399,7 +2433,8 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		const ids = new Set(this.selectedTabs().map((tab) => tab.id));
 		if (ids.size === 0) return;
 		// read the tabs again, as saving a window does: the popup's copies may be behind
-		const open = (await browser.tabs.query({})).filter((tab) => ids.has(tab.id));
+		const all = await browser.tabs.query({});
+		const open = all.filter((tab) => [...ids].some((id) => this.newIds.of(id) === tab.id));
 		const groups = groupSelection(open, this.state.windows.map((w) => w.id));
 		const saved : ISavedSession[] = [];
 		const now = Date.now();
@@ -2449,7 +2484,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 		if (tabs.length) {
 			if (tabs[0].pinned) tabs.reverse();
 			for (let i = 0; i < tabs.length; i++) {
-				await browser.tabs.update(tabs[i].id, { pinned: !tabs[0].pinned });
+				await browser.tabs.update(this.newIds.of(tabs[i].id), { pinned: !tabs[0].pinned });
 			}
 		} else {
 			const t = await this.currentTab();
@@ -3362,9 +3397,9 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 			const places = openMoveIndices(order, kinds.go.map((t) => ({ id: t.id! })), index);
 			for (const [i, t] of kinds.go.entries()) {
 				try {
-					await browser.tabs.move(t.id, { windowId: windowId, index: places[i].index });
+					await browser.tabs.move(this.newIds.of(t.id), { windowId: windowId, index: places[i].index });
 					moved.add(t.id);
-					await browser.tabs.update(t.id, { pinned: t.pinned });
+					await browser.tabs.update(this.newIds.of(t.id), { pinned: t.pinned });
 				} catch (e) {
 					console.error("could not move the tab", t.id, e);
 				}
@@ -3382,14 +3417,14 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 				// some did not (or the worker did not say): the window shows which
 				const there = await browser.tabs.query({ windowId: windowId }).catch(() => [] as browser.Tabs.Tab[]);
 				const ids = new Set(there.map((t) => t.id));
-				for (const t of kinds.go) if (ids.has(t.id)) moved.add(t.id);
+				for (const t of kinds.go) if (ids.has(this.newIds.of(t.id))) moved.add(t.id);
 			}
 		}
 		if (moved.size < kinds.go.length) left.push({ reason: "move-refused", n: kinds.go.length - moved.size });
 		// a moved tab the search does not match stays selected, and so on
 		// screen (../searchPicks.ts movedLeaving); it is the user's now
-		this.leaveSelection(movedLeaving(moved, this.state.hiddenTabs));
-		for (const id of moved) if (this.state.hiddenTabs.has(id)) this.searchPicks.touch(id);
+		this.leaveSelection(movedLeaving([...moved].map((id) => this.newIds.of(id)), this.state.hiddenTabs));
+		for (const id of [...moved].map((x) => this.newIds.of(x))) if (this.state.hiddenTabs.has(id)) this.searchPicks.touch(id);
 		this.leftOut("moved", "tab", asked, moved.size, left);
 		this.update();
 	}
@@ -3397,7 +3432,7 @@ export class TabManager extends React.Component<ITabManager, ITabManagerState> {
 	// tabs it did not take (left out) stay selected.
 	private leaveSelection(ids : Iterable<number>) {
 		let changed = false;
-		for (const id of ids) if (this.state.selection.delete(id)) changed = true;
+		for (const id of ids) if (this.state.selection.delete(this.newIds.of(id))) changed = true;
 		if (!changed) return;
 		if (this.state.selection.size === 0) this.clearSelection();
 		else this.setState({ dirty: true });

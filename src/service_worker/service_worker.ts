@@ -6,6 +6,7 @@ import * as _w from '@background/windows';
 import * as _t from '@background/tabs';
 import { cleanupDebounce, cleanUp, forgetWindowIds, MATCH_RETRY_ALARM } from '@background/tracking';
 import { setupCloseUndoListeners } from '@background/closeUndo';
+import { setupSleepListeners } from '@background/asleep';
 import { setupWindowValueListeners } from '@background/windowValues';
 import { opensUpdatePage } from "@helpers/updatePage";
 
@@ -33,6 +34,8 @@ _w.setupWindowListeners();
 _c.setupContextMenuListeners();
 _o.setupPopupListeners();
 setupWindowValueListeners();
+// before the Undo's: its listeners go by the ids this one notes
+setupSleepListeners();
 setupCloseUndoListeners();
 
 // A suspended worker discards its timers, which is why the old

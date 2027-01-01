@@ -5,6 +5,7 @@ import * as browser from 'webextension-polyfill';
 import { ICommand, ISavedSession, ITabOptions, ITabOptionsState } from "@types";
 import {ManagerContext, ITabManagerActions, ISettings} from "../context";
 import {getLocalStorageMap} from "@helpers/storage";
+import {SLEEP_FROM} from "@helpers/asleep";
 import type {BadgeCount} from "@helpers/badgeText";
 import type {ListColumns} from "@helpers/listColumns";
 import {currentShowMonitors, saveSetting, Settings, SETTING_DEFAULTS} from "@helpers/settings";
@@ -54,6 +55,7 @@ const HELP = {
 	sortReverse: "Lists the open windows in the chosen order's other direction. Default : off",
 	separateMinimized: "Lists minimized windows after the others, under their own heading. Default : on",
 	supportLinks: "Shows the Donate and Rate buttons at the top of the popup. Default : on",
+	restoreAsleep: "With many tabs open, tabs that come back sleep until you click them. Default : on",
 	sessions: "Allows you to save/restore windows into sessions. ( Tab History will be lost ) Default : on",
 	exportSessions: "Allows you to export your saved windows to an external sessions file",
 	importSessions: "Allows you to restore your saved windows from an external sessions file",
@@ -81,7 +83,7 @@ type HelpKey = keyof typeof HELP;
 
 // The settings the options screen changes through store(); the on/off ones
 // through toggle().
-type SwitchSetting = "animations" | "windowTitles" | "supportLinks" | "compact" | "tabactions" | "badge" | "openInOwnTab" | "sessionsFeature" | "hideWindows" | "tabCard" | "windowCard" | "hideOwnWindow" | "openInOwnWindow" | "sortReverse" | "separateMinimized";
+type SwitchSetting = "animations" | "windowTitles" | "supportLinks" | "compact" | "tabactions" | "badge" | "openInOwnTab" | "sessionsFeature" | "restoreAsleep" | "hideWindows" | "tabCard" | "windowCard" | "hideOwnWindow" | "openInOwnWindow" | "sortReverse" | "separateMinimized";
 type OptionSetting = SwitchSetting | "theme" | "textSize" | "textWeight" | "sortOrder" | "badgeCount" | "listColumns" | "tabLimit" | "tabWidth" | "tabHeight";
 
 // each choice's icon: the system theme, a sun, a moon (the last two are
@@ -383,6 +385,16 @@ export class TabOptions extends React.Component<ITabOptions, ITabOptionsState> {
 						checked={p.sessionsFeature}
 						onChange={this.toggleSessions}
 						description="Allows you to save windows as sessions ( saved windows ). You can restore these saved windows later on. The restored windows won't have the history restored."
+						notes={["By default: enabled"]}
+					/>
+					<SwitchOption
+						id="restore_asleep"
+						help={this.help("restoreAsleep")}
+						icon="discard"
+						label="Bring tabs back asleep"
+						checked={p.restoreAsleep}
+						onChange={() => this.toggle("restoreAsleep", "restoreAsleep")}
+						description={"With " + SLEEP_FROM + " or more tabs open in all, the tabs that come back from a saved window or with Undo stay asleep until you click them. That saves memory. The active tab of a window and pinned tabs load right away."}
 						notes={["By default: enabled"]}
 					/>
 					{p.sessionsFeature && <OptionsRow>

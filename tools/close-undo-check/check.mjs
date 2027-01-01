@@ -459,6 +459,8 @@ async function runMode(mode) {
 		// comes back with its own (the tabs close from the right, so the list
 		// holds each at its place)
 		if (mode === 'sessions') {
+			// awake: only a tab that has loaded can go back (tools/asleep-check has the rest)
+			await api(() => chrome.storage.local.set({restoreAsleep: false}))
 			const ctx = await fresh()
 			const p = await openPopup()
 			try {
@@ -488,6 +490,7 @@ async function runMode(mode) {
 			} catch (e) {
 				report(false, mode + ': the same address twice', String(e && e.stack || e))
 			} finally {
+				await api(() => chrome.storage.local.remove('restoreAsleep'))
 				await p.close().catch(() => {})
 			}
 		}

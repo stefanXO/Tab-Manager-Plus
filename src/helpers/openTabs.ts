@@ -12,6 +12,9 @@ import { firefoxCanOpen } from "./aboutPages.ts";
 export interface ISavedTabOpen {
 	url : string;
 	pinned : boolean;
+	// its title, and whether it was asleep when it was saved (./asleep.ts)
+	title? : string;
+	discarded? : boolean;
 }
 
 // the part of tabs.create's argument used here
@@ -50,13 +53,13 @@ export function createData(tab : ISavedTabOpen, windowId : number, index : numbe
 // after the one just opened when that landed at or after the asked place, and
 // one further than asked when it landed before it (it pushed the asked place
 // one to the right): the unpinned ones stay together at the drop position.
-export async function openTabsAt(create : (data : IOpenCreate) => Promise<IOpenCreated | void>, windowId : number, index : number | undefined, tabs : readonly ISavedTabOpen[], firefox : boolean) : Promise<number[]> {
+export async function openTabsAt(create : (data : IOpenCreate, tab : ISavedTabOpen) => Promise<IOpenCreated | void>, windowId : number, index : number | undefined, tabs : readonly ISavedTabOpen[], firefox : boolean) : Promise<number[]> {
 	const opened : number[] = [];
 	let at = index;
 	for (const tab of tabs) {
 		let made : IOpenCreated | void;
 		try {
-			made = await create(createData(tab, windowId, at, firefox));
+			made = await create(createData(tab, windowId, at, firefox), tab);
 		} catch (e) {
 			console.error("could not open the saved tab", tab.url, e);
 			continue;

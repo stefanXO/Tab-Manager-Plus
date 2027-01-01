@@ -1185,6 +1185,8 @@ export function checks(ctx) {
 			expect(await settle(() => h.api(`return (await B.storage.local.get('closeUndoAsked')).closeUndoAsked`), true), true, 'closeUndoAsked')
 			// the next Undo: through the list, with the history
 			const again = await h.api(`return (await B.tabs.query({windowId: A})).find((t) => t.index === 1).id`, w1)
+			// it came back asleep when five tabs are open (helpers/asleep.ts): loaded first
+			await h.api(`if ((await B.tabs.get(A)).discarded) { await B.tabs.reload(A); await new Promise((r) => setTimeout(r, 800)) }`, again)
 			await h.api(`await B.tabs.update(A.id, {url: A.url})`, {id: again, url: page('Bravo3')})
 			await settleExpect(() => titlesOf(w1), ['Alpha', 'Bravo3', 'Charlie'], 'the tab went on to Bravo3')
 			await p.close()
@@ -1194,6 +1196,7 @@ export function checks(ctx) {
 			await settleExpect(() => titlesOf(w1), ['Alpha', 'Charlie'], 'after the second close')
 			await p.click('.notice.undo .notice-undo')
 			await settleExpect(() => titlesOf(w1), ['Alpha', 'Bravo3', 'Charlie'], 'after the second Undo')
+			await h.api(`const t = (await B.tabs.query({})).find((t) => t.url === A); if (t && t.discarded) { await B.tabs.reload(t.id); await new Promise((r) => setTimeout(r, 800)) }`, page('Bravo3'))
 			const left = await h.api(`return (await B.sessions.getRecentlyClosed()).filter((e) => e.tab && e.tab.url === A).length`, page('Bravo3'))
 			const entries = await settle(() => h.chrome(`
 				for (const win of Services.wm.getEnumerator('navigator:browser')) for (const b of win.gBrowser.browsers) if (b.currentURI.spec === arguments[0]) return b.browsingContext.sessionHistory ? b.browsingContext.sessionHistory.count : -1

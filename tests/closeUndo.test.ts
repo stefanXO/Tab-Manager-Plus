@@ -7,7 +7,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { closeStep, closedText, plainChrome, notReopenedText, closeAndNote, Queue, CloseRecords, liveRecords, matchRecent, undoClose, startUndo, newReopened, reopenedToStore, reopenedFromStore, KEEP_MS, REMOVE_WAIT_MS, PRUNE_MS, WATCH_MS } from "../src/helpers/closeUndo.ts";
+import { closeStep, closedText, plainChrome, notReopenedText, closeAndNote, Queue, CloseRecords, liveRecords, matchRecent, undoClose, startUndo, newReopened, replacedTab, reopenedToStore, reopenedFromStore, KEEP_MS, REMOVE_WAIT_MS, PRUNE_MS, WATCH_MS } from "../src/helpers/closeUndo.ts";
 import type { CloseStep, OpenWindow, Recent, UndoBrowser } from "../src/helpers/closeUndo.ts";
 
 const NOW = 1_900_000_000_000;
@@ -29,6 +29,11 @@ describe("what a close notes", () => {
 		const s = step([20, 21, 12]);
 		assert.deepEqual(s.tabs.find((t) => t.url === "https://c.test/"), { id: 12, url: "https://c.test/", windowId: 1, index: 2, pinned: false, active: true, incognito: false });
 		assert.deepEqual(s.windows, [{ id: 2, incognito: false, left: 100, top: 0, width: 1000, height: 700, state: "maximized" }]);
+	});
+
+	test("a tab that was asleep is noted so, and its title", () => {
+		const ws : OpenWindow[] = [{ id: 9, tabs: [{ id: 5, windowId: 9, index: 0, url: "https://a.test/", title: "A", discarded: true }] }];
+		assert.deepEqual([closeStep(ws[0].tabs!, ws, NOW)!.tabs[0].discarded, closeStep(ws[0].tabs!, ws, NOW)!.tabs[0].title], [true, "A"]);
 	});
 
 	test("a tab that is loading: the address it is going to; its container and group; a popup window's type", () => {
@@ -105,6 +110,21 @@ describe("closing (the worker)", () => {
 		late.api.tabIds = async () => kept2 ? [20, 21, 99] : [20, 21];
 		await closeAndNote([], 2, late.api, NOW, async () => { kept2 = true; });
 		assert.deepEqual(late.calls, [["removeTab", 20], ["removeTab", 21]]);
+	});
+
+	test("a tab that got a new id after the windows were read (it went to sleep) is no new tab: the window still closes whole", async () => {
+		const { api, calls } = closer();
+		await closeAndNote([20, 21], undefined, { ...api, tabIds: async () => [20, 121], before: (id) => id === 121 ? 21 : undefined }, NOW, async () => {});
+		assert.deepEqual(calls, [["removeWindow", 2]]);
+	});
+
+	test("tabs asked for by the ids they had until a moment ago: those close, and are noted", async () => {
+		const { api, calls } = closer();
+		// the page knows 11 as 911, then 811
+		const was = new Map([[11, 811], [811, 911]]);
+		const s = await closeAndNote([911, 13], undefined, { ...api, before: (id) => was.get(id) }, NOW, async () => {});
+		assert.deepEqual(calls, [["removeTab", 11], ["removeTab", 13]]);
+		assert.deepEqual(s!.tabs.map((t) => t.id), [11, 13]);
 	});
 
 	test("a window's close button: the window with all its tabs", async () => {
@@ -826,13 +846,15 @@ function browserState(rows : string[][]) {
 		windowTabIds: async (windowId) => [...(windows.get(windowId) || [])],
 		moveTab: async (tabId, index) => { const w = where(tabId)!; pull(tabId); insert(w[0], tabId, index); },
 	};
+	// the browser gives the tab a new id
+	const rename = (tabId : number) => { const t = nextTab++; urls.set(t, urls.get(tabId)!); return t; };
 	const id = (u : string) => [...urls].filter(([t]) => where(t)).find(([, v]) => v === u)![0];
 	const shape = () => [...windows.values()].map((ids) => ids.map((t) => urls.get(t)).join(" ")).join(" | ");
 	// each close a second after the one before
 	let clock = NOW;
 	const closeTabs = async (names : string[]) => ({ steps: [(await closeAndNote(names.map(id), undefined, close, clock += 1000, async () => {}))!] });
 	const closeWindowOf = async (name : string) => ({ steps: [(await closeAndNote([], where(id(name))![0], close, clock += 1000, async () => {}))!] });
-	return { undo, shape, closeTabs, closeWindowOf, windows };
+	return { undo, shape, closeTabs, closeWindowOf, windows, rename };
 }
 
 describe("Undos one after the other (each close its own record)", () => {
@@ -909,6 +931,50 @@ describe("Undos one after the other (each close its own record)", () => {
 		await undoClose(ab, b.undo, false, reopened);
 		await undoClose(again, b.undo, false, reopened);
 		assert.equal(b.shape(), "X | A B C");
+	});
+
+	test("with five tabs, the open ones counted, they come back asleep, all but the active and pinned ones, told once at the end; fewer or with the setting off none", async () => {
+		const names = (n : number) => Array.from({ length: n }, (_, i) => "t" + i);
+		const run = async (n : number, on : boolean) => {
+			const b = browserState([names(n), ["X"]]);
+			const w = await b.closeWindowOf("t0");
+			w.steps[0].tabs[2].active = true;
+			w.steps[0].tabs[0].pinned = true;
+			const slept : number[][] = [], asked : boolean[] = [], titles : unknown[] = [], shown : unknown[] = [];
+			for (const t of w.steps[0].tabs) t.title = "T " + t.url;
+			const create = b.undo.createTab;
+			b.undo.createTab = async (d) => { asked.push(!!d.asleep); if (d.asleep) shown.push(d.title); return create(d); };
+			b.undo.asleep = on;
+			b.undo.sleep = (tabs) => { slept.push(tabs.map((t) => t.id)); titles.push(...tabs.map((t) => t.title)); };
+			await undoClose(w, b.undo, false);
+			return { slept, asked, titles, shown, row: [...b.windows.values()].at(-1)! };
+		};
+		const r = await run(12, true);
+		assert.deepEqual(r.slept, [r.row.filter((_, i) => i !== 0 && i !== 2)]);
+		assert.equal(r.asked.filter((x) => x).length, 10);
+		// with the titles they had
+		const wanted = names(12).filter((_, i) => i !== 0 && i !== 2).map((n) => "T " + n);
+		assert.deepEqual([r.titles, r.shown], [wanted, wanted]);
+		// one tab (X) is open
+		assert.equal((await run(4, true)).slept.length, 1);
+		assert.deepEqual((await run(3, true)).slept, []);
+		assert.deepEqual((await run(12, false)).slept, []);
+	});
+
+	test("tabs that got a new id when they went to sleep are still known to the next Undo, also while it is not stored yet", async () => {
+		for (const stored of [true, false]) {
+			const b = browserState([["A", "B", "C", "D", "E"], ["X"]]);
+			const reopened = newReopened();
+			const c = await b.closeTabs(["C"]), w = await b.closeWindowOf("A");
+			await undoClose(w, b.undo, false, reopened);
+			const was = new Map<number, number>();
+			const row = [...b.windows.values()].at(-1)!;
+			row.forEach((id, i) => { row[i] = b.rename(id); was.set(row[i], id); });
+			if (stored) for (const [now, id] of was) replacedTab(reopened, id, now);
+			else b.undo.before = (id) => was.get(id);
+			await undoClose(c, b.undo, false, reopened);
+			assert.equal(b.shape(), "X | A B C D E", "stored " + stored);
+		}
 	});
 
 	test("another tab moved far away meanwhile does not take the tab along", async () => {
