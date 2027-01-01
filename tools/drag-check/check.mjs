@@ -27,6 +27,7 @@ import {tmpdir, homedir} from 'node:os'
 import {dirname, join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {monitorChecks} from './monitors.mjs'
+import {launchBrowser} from '../chrome-launch.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const extDir = join(root, 'build', 'chrome')
@@ -76,7 +77,7 @@ const puppeteer = (await import('puppeteer-core')).default
 const {server, origin} = await servePages()
 const page = (name) => origin + '/p/' + encodeURIComponent(name)
 const profile = mkdtempSync(join(tmpdir(), 'tmp-drag-check-'))
-const browser = await puppeteer.launch({
+const browser = await launchBrowser(puppeteer, {
 	headless: true,
 	executablePath: chromePath(),
 	userDataDir: profile,

@@ -22,7 +22,13 @@ export interface ICommand
 	tabs?: browser.Tabs.Tab[],
 	// saved tabs to open in an open window (../helpers/openTabs.ts)
 	saved_tabs?: ISavedTabOpen[],
-	incognito?: boolean
+	incognito?: boolean,
+	// close_tabs: the open tabs to close. undo_close, shown_close: the record
+	// (../helpers/closeUndo.ts); by_address: the first Undo, asking for
+	// "sessions" meanwhile
+	tab_ids?: number[],
+	close_id?: number,
+	by_address?: boolean
 }
 
 export interface IScreenBounds {

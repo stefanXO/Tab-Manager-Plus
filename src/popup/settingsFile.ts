@@ -71,6 +71,7 @@ export const SETTING_RULES : { [K in keyof Settings] : SettingRule } = {
 	textSize: { label: "Text size", choices: TEXT_SIZES },
 	textWeight: { label: "Text weight", choices: TEXT_WEIGHTS },
 	sessionsFeature: { label: "Save Windows for Later" },
+	restoreAsleep: { label: "Bring tabs back asleep" },
 	hideWindows: { label: "Minimize inactive windows", needsDisplay: (v) => v === true },
 	supportLinks: { label: "Donate and Rate buttons" },
 	showMonitors: { label: "Show all monitors", choices: ["unset", "on", "off"], chromeOnly: true, needsDisplay: (v) => v === "on" },

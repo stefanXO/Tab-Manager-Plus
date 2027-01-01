@@ -8,7 +8,7 @@ import type {TabDrag} from "./dragPayload";
 export type ISettings = Pick<ITabManagerState,
 	"layout" | "animations" | "windowTitles" | "tabLimit" | "openInOwnTab" |
 	"tabWidth" | "tabHeight" | "compact" | "theme" | "textSize" | "textWeight" | "tabactions" | "badge" | "badgeCount" |
-	"hideWindows" | "sessionsFeature" | "filterTabs" | "supportLinks" | "tabCard" | "windowCard" | "hideOwnWindow" | "openInOwnWindow" |
+	"hideWindows" | "sessionsFeature" | "restoreAsleep" | "filterTabs" | "supportLinks" | "tabCard" | "windowCard" | "hideOwnWindow" | "openInOwnWindow" |
 	"sortOrder" | "sortReverse" | "separateMinimized" | "listColumns" | "listColumnWidth" | "blocksColumnWidth" | "bigBlocksColumnWidth">;
 
 // What child views may ask the TabManager to do. Children get this through
@@ -21,6 +21,8 @@ export interface ITabManagerActions {
 	// does the same for a modifier or right-click), so Space can select it
 	cursorTo(id : number) : void;
 	deleteTab(id : number) : void;
+	// a window's close button: the window closes, an Undo notice comes up
+	closeWindow(id : number) : Promise<void>;
 	// a tab drag starts: its drag data, the tabs it takes (./dragPayload.ts)
 	drag(e : React.DragEvent<HTMLDivElement>, id : number) : string;
 	// dropped on an open tab / on an open window with no tab next to it;

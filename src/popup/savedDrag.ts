@@ -10,7 +10,7 @@ import type {ISavedTabOpen} from "../helpers/openTabs.ts";
 // the shape of a saved window this needs (ISavedSession has more)
 export interface SavedWindowOpen {
 	id : string;
-	tabs : { index? : number, url? : string, pendingUrl? : string, pinned? : boolean }[];
+	tabs : { index? : number, url? : string, pendingUrl? : string, pinned? : boolean, title? : string, discarded? : boolean }[];
 }
 
 // The saved tabs a drag takes: every selected saved tab when the dragged one
@@ -59,7 +59,7 @@ export function openableSaved(keys : readonly number[], sessions : readonly Save
 			seen++;
 			const url = tab.url || tab.pendingUrl || "";
 			if (!url) continue;
-			tabs.push({ url, pinned: !!tab.pinned });
+			tabs.push({ url, pinned: !!tab.pinned, ...(tab.title ? { title: tab.title } : {}), ...(tab.discarded ? { discarded: true } : {}) });
 			found.push(indexes.get(tab.index)!);
 		}
 	}

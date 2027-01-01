@@ -49,6 +49,8 @@ export interface Settings {
 	textSize : TextSize;
 	textWeight : TextWeight;
 	sessionsFeature : boolean;
+	// with many tabs open, tabs that come back (Undo, a saved window) come asleep (./asleep.ts)
+	restoreAsleep : boolean;
 	hideWindows : boolean;
 	// the header's Donate and Rate buttons
 	supportLinks : boolean;
@@ -98,6 +100,7 @@ export const SETTING_DEFAULTS : Settings = {
 	textSize: "normal",
 	textWeight: "normal",
 	sessionsFeature: true,
+	restoreAsleep: true,
 	hideWindows: false,
 	supportLinks: true,
 	showMonitors: "unset",

@@ -8,8 +8,11 @@ import {RestoreTrace, appendRestoreLog, buildRestoreDiagnostic, RestoreDiagnosti
 import {windowFingerprint, windowSketch, sameSketch} from "@helpers/windows";
 import type {StoredPrint, WindowSketch} from "@helpers/windows";
 import {firefoxCanOpen} from "@helpers/aboutPages";
+import {closeEmptyTab, EmptyTabApi, RestoredTab} from "@helpers/restoreActive";
 import {setWindowColor, setWindowName} from "@background/actions";
 import {holdWindow, releaseWindow} from "@background/limitHold";
+import {createTab, idNow, openTabCount, sleepTabs} from "@background/asleep";
+import {comeAsleep} from "@helpers/asleep";
 import {findPopout, popoutOpening} from "@ui/open";
 import * as S from "@strings";
 import * as browser from 'webextension-polyfill';
@@ -47,6 +50,8 @@ export async function createWindowWithTabs(tabs : browser.Tabs.Tab[], isIncognit
 		var i = 0;
 		for (let oldTabId of t) {
 			i++;
+			// it may have gone to sleep since (./asleep.ts)
+			oldTabId = idNow(oldTabId);
 			var oldTab = await browser.tabs.get(oldTabId);
 			var tabPinned = oldTab.pinned;
 			var movedTabs : browser.Tabs.Tab | browser.Tabs.Tab[] = [];
@@ -73,26 +78,12 @@ export async function createWindowWithTabs(tabs : browser.Tabs.Tab[], isIncognit
 	await browser.windows.update(w.id, {focused: true});
 }
 
-// Edge refuses to close its own new tab page while it is the active tab
-// ("Cannot remove NTP tab."), which left an extra new tab in every restored
-// window whose saved tabs were not active. Then another tab of the window is
-// made active first and the new tab page closed.
-async function removeEmptyTab(tabId : number, windowId : number) : Promise<void> {
-	try {
-		await browser.tabs.remove(tabId);
-		return;
-	} catch (error) {
-		console.error(error);
-	}
-	try {
-		const others = (await browser.tabs.query({windowId})).filter((t) => t.id !== tabId);
-		if (others.length === 0) return;
-		await browser.tabs.update(others[0].id, {active: true});
-		await browser.tabs.remove(tabId);
-	} catch (error) {
-		console.error(error);
-	}
-}
+// browser.tabs behind the empty-tab step of a restore (helpers/restoreActive.ts)
+const emptyTabApi : EmptyTabApi = {
+	remove: (tabId) => browser.tabs.remove(tabId),
+	tabIds: async (windowId) => (await browser.tabs.query({windowId})).map((t) => t.id).filter((id) => id !== undefined),
+	activate: (tabId) => browser.tabs.update(tabId, {active: true})
+};
 
 // resolves with the id of the new window, so the popup can scroll to it
 // `displays`: the list the popup's landing preview went by (see windowGeometry)
@@ -142,10 +133,18 @@ export async function createWindowWithSessionTabs(session: ISavedSession, tabId:
 	if (!newWindow) return undefined;
 
 	let emptyTab = newWindow.tabs[0].id;
+	// the saved tabs that opened, for the tab the window shows at the end
+	const restored : RestoredTab[] = [];
+
+	const toSleep : { id? : number, title? : string }[] = [];
 
 	// the tab limit leaves the tabs of a saved window alone (limitHold.ts)
 	holdWindow(newWindow.id);
 	try {
+		const coming = session.tabs.filter((t) => tabId == null || tabId === t.index);
+		// a tab alone in its window is the active one; the window's empty tab
+		// goes below
+		const asleep = comeAsleep(coming, coming.length > 1 && await getSetting("restoreAsleep"), await openTabCount() - 1);
 		for (let i = 0; i < session.tabs.length; i++) {
 			let newTab = Object.keys(session.tabs[i])
 				.filter(function (key) {
@@ -162,6 +161,7 @@ export async function createWindowWithSessionTabs(session: ISavedSession, tabId:
 				continue;
 			}
 			fTab.windowId = newWindow.id;
+			const sleeps = asleep.shift();
 
 			// Firefox refuses its about: pages (helpers/aboutPages.ts): a new tab instead
 			if (IS_FIREFOX && !firefoxCanOpen(fTab.url)) {
@@ -169,11 +169,13 @@ export async function createWindowWithSessionTabs(session: ISavedSession, tabId:
 				fTab.url = "";
 			}
 			try {
-				await browser.tabs.create(fTab).catch(function (error) {
+				const made = await createTab(fTab, sleeps, session.tabs[i].title).catch(function (error) {
 					console.error(error);
 					console.log(error);
 					console.log(error.message);
 				});
+				if (made && made.id !== undefined) restored.push({id: made.id, active: !!fTab.active});
+				if (made && sleeps) toSleep.push({id: made.id, title: session.tabs[i].title});
 			} catch (e) {
 				console.log("couldn't restore tab");
 				console.error(e);
@@ -183,7 +185,10 @@ export async function createWindowWithSessionTabs(session: ISavedSession, tabId:
 		releaseWindow(newWindow.id);
 	}
 
-	await removeEmptyTab(emptyTab, newWindow.id);
+	await closeEmptyTab(emptyTabApi, emptyTab, newWindow.id, restored);
+	// after that: `restored` goes by the tabs' ids, and Edge gives a tab that
+	// goes to sleep a new one
+	sleepTabs(toSleep);
 
 	if (customName) {
 		console.log("setting name");
